@@ -38,6 +38,7 @@ export const concept = {
     'this-binding',
     'strict-mode',
     'error-handling',
+    'static-private-inheritance',
   ],
   examples: [
     {
@@ -102,7 +103,7 @@ export const concept = {
   simplifications: [
     '객체 리터럴의 get·set과 Object.defineProperty로 만드는 접근자는 프로퍼티 어트리뷰트와 접근자 개념에서, 객체 리터럴 쪽의 상속된 setter는 프로토타입 체인 개념에서 다룹니다. 이 페이지는 클래스 문법에서만 생기는 점에 집중합니다.',
     '`super.v = x`는 부모 쪽에서 setter가 있는 접근자를 찾는 경우만 다룹니다. 부모 쪽에서 그런 접근자를 찾지 못할 때는 결과가 경우마다 달라서 다루지 않습니다.',
-    '계산된 이름의 접근자(`get [key]()`), 심벌 키 접근자, static 블록, static private 요소(필드·접근자) 전반(서브클래스를 this로 읽으면 TypeError가 되는 경우 포함), `#v in obj` 검사는 다루지 않습니다.',
+    '계산된 이름의 접근자(`get [key]()`), 심벌 키 접근자, static private 접근자는 다루지 않습니다. static 블록, static private 필드·메서드를 서브클래스를 this로 읽을 때의 TypeError, `#v in obj` 검사는 static과 private의 상속 개념에서 다룹니다.',
     '명세는 private 메서드와 접근자를 인스턴스의 private 요소 목록에 더하는 것으로 설명하지만, 명세의 NOTE가 밝히듯 이는 명세를 쉽게 쓰기 위한 방식이고 구현은 메서드와 접근자를 하나씩 추적하지 않는 방식을 택할 수 있으며, 함수는 인스턴스끼리 공유되고 새로 복사되지 않습니다. 이 페이지는 "인스턴스마다 접근자 함수가 생긴다"는 뜻으로 쓰지 않고, 확인할 수 있는 동작(다른 객체에서 읽으면 TypeError)만 보입니다.',
     '같은 이름의 메서드와 접근자를 한 클래스에 함께 정의해, 프로토타입의 한 프로퍼티가 메서드(데이터 프로퍼티)와 접근자 사이에서 바뀌는 경우(메서드 `v()`와 `get v` 등)는 다루지 않습니다.',
     '데코레이터와 `accessor` 키워드(제안 단계)는 다루지 않습니다.',

@@ -1744,6 +1744,36 @@ describe('프리렌더 (proxy-reflect)', () => {
   })
 })
 
+// static-private-inheritance: 결과 표·private 요소 위치 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (static-private-inheritance)', () => {
+  const html = read('concepts/static-private-inheritance/index.html')
+  const text = htmlToText(html)
+
+  it('결과 표와 private 요소 위치 표 region이 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', 'private 요소 위치 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(6)
+    for (const answer of [
+      '1 true true / TypeError / 2',
+      '1 2 3',
+      '7 true / TypeError TypeError',
+      'hidden TypeError / TypeError hidden',
+      'true true / true false false false / TypeError',
+      'a,block true,b,after / a b false a',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')
