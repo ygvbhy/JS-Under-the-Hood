@@ -66,6 +66,7 @@ import {
   STATIC_PRIVATE_INHERITANCE_PATH,
   REGEXP_FLAGS_PATH,
   TYPE_CHECKING_PATH,
+  OBJECT_LITERAL_PROTO_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -994,6 +995,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 타입 확인 방법', async ({ page }) => {
       await page.goto(TYPE_CHECKING_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 객체 리터럴의 __proto__ 키', async ({ page }) => {
+      await page.goto(OBJECT_LITERAL_PROTO_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

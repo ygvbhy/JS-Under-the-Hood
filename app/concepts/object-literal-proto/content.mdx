@@ -1,0 +1,446 @@
+같은 글자로 쓴 객체가 객체 리터럴에서는 프로토타입을 정하고 JSON.parse에서는 평범한 프로퍼티가 되는 까닭을 이 페이지에서 확인합니다.
+
+`{ "__proto__": { "shared": 1 } }`를 리터럴로 쓰면 `shared`가 프로토타입에서 읽히지만, 같은 글자를 `JSON.parse`로 읽으면 `__proto__`라는 이름의 자기 프로퍼티가 생깁니다. 이 페이지는 먼저 [프로토타입 체인](/concepts/prototype-chain)에서 본 `Object.prototype`의 `__proto__` 접근자와는 별개로, 리터럴이 키 글자를 보고 프로토타입을 정하는 규칙을 봅니다. 그다음 계산된 키·단축 표기·메서드, [JSON](/concepts/json)의 `JSON.parse`, 객체 스프레드와 `Object.assign`, 대입에서 같은 글자가 어떻게 달라지는지 비교하고, `__proto__: 값`을 두 번 쓰면 SyntaxError가 되는 조건을 확인합니다. 예제 7은 오류 이름을 보이려고 `try…catch`를 쓰며, 이는 [try/catch/finally](/concepts/error-handling)에서 다룹니다. 이 페이지는 예제로 싣지 않고 따로 Node에서 실행해 확인한 코드를 확인용 코드라고 부릅니다.
+
+## 동작 원리
+
+### 리터럴의 `__proto__: 값`은 프로퍼티가 아니라 프로토타입을 정한다
+
+객체 리터럴의 프로퍼티는 PropertyDefinitionEvaluation이 하나씩 처리합니다. `키: 값` 형태에서 키가 `'__proto__'`이고 계산된 키가 아니면(IsComputedPropertyKey가 false) 이 알고리즘은 프로퍼티를 만드는 대신 별도 분기로 갑니다. 식별자(`__proto__: base`)로 쓰든 문자열 리터럴(`'__proto__': base`)로 쓰든 키의 값이 같으면 같은 분기입니다(예제 1 첫 줄과 둘째 줄).
+
+이 분기에서 값이 객체이거나 `null`이면 만들고 있는 객체의 [[SetPrototypeOf]]를 그 값으로 부르고, 자기 프로퍼티는 만들지 않습니다. 그래서 예제 1의 `a`와 `b`는 `greet`를 프로토타입 `base`에서 읽고, `Object.hasOwn(a, '__proto__')`는 `false`입니다. 값이 객체도 `null`도 아니면(예: `5`, `undefined`) 값 식은 평가되지만 프로토타입도 바뀌지 않고 프로퍼티도 생기지 않습니다(예제 2 첫 줄). 값이 `null`이면 프로토타입이 `null`이 되어(확인용 코드: `Object.getPrototypeOf({ __proto__: null })`은 `null`) [프로토타입 체인](/concepts/prototype-chain)의 `Object.create(null)`로 만든 객체와 같은 모양이 됩니다.
+
+### 계산된 키·단축 표기·메서드는 자기 프로퍼티를 만든다
+
+계산된 키(`['__proto__']: base`)는 IsComputedPropertyKey가 true라서 위 분기를 타지 않고 CreateDataPropertyOrThrow로 자기 데이터 프로퍼티를 만듭니다. 계산된 프로퍼티 이름은 [프로퍼티 키](/concepts/property-keys)에서 봤습니다. 단축 표기 `{ x }`는 `{ x: x }`처럼 같은 이름의 변수 값을 값으로 하는 프로퍼티를 정의하는 문법입니다. 단축 표기와 메서드(`__proto__() {}`, [화살표 함수와 메서드 축약](/concepts/arrow-functions)에서 본 형태)는 `키: 값` 형태가 아니라 다른 생성 규칙이고 위 분기가 없어서 역시 자기 프로퍼티를 만듭니다. getter도 접근자 프로퍼티를 정의합니다(확인용 코드: `{ get __proto__() {} }`는 자기 접근자 프로퍼티를 만듭니다).
+
+예제 1 셋째 줄 `undefined true true`의 마지막 값처럼, 자기 데이터 프로퍼티 `__proto__`가 있으면 프로퍼티를 읽을 때 체인 앞에 있는 이 프로퍼티가 `Object.prototype`의 접근자보다 먼저 찾아집니다. 그래서 `c.__proto__`는 접근자가 아니라 이 프로퍼티의 값 `base`입니다. 예제 2의 단축 표기 `s`와 메서드 `m`도 자기 프로퍼티가 있고 프로토타입은 그대로입니다(둘째·셋째 줄).
+
+### 리터럴은 `Object.prototype`의 접근자를 부르지 않는다
+
+`Object.prototype`에는 `__proto__`라는 접근자 프로퍼티가 있습니다(`enumerable`은 `false`, `configurable`은 `true`, 확인용 코드). 명세는 이 접근자를 "Normative Optional, Legacy"로 분류합니다([프로토타입 체인](/concepts/prototype-chain)에서 봤습니다). 리터럴의 `__proto__: 값` 처리는 이 접근자를 거치지 않고 [[SetPrototypeOf]]를 직접 부릅니다. 접근자의 setter를 호출 횟수를 세는 함수로 바꿔 끼우고 확인하면(확인용 코드), setter는 리터럴 `{ __proto__: base }`에서 0번, 대입 `o.__proto__ = base`에서 1번, 자기 `__proto__` 프로퍼티를 가진 `parsed`를 넘긴 `Object.assign`에서 1번 불리고, 같은 `parsed`를 펼친 객체 스프레드에서는 불리지 않습니다.
+
+리터럴의 규칙은 이 접근자와 별개로 정의되어 있으므로, 구현이 이 접근자를 갖지 않아도(웹 브라우저는 일반적으로 구현해야 합니다) 리터럴의 `__proto__: 값`은 같은 규칙으로 동작하고, 접근자가 바꾸는 쪽은 대입입니다. 예제 3은 `delete Object.prototype.__proto__`로 접근자를 지운 상태를 흉내 내어 이를 보입니다. 리터럴은 여전히 프로토타입을 정하고(둘째 줄) 대입은 자기 데이터 프로퍼티를 만듭니다(셋째 줄).
+
+### JSON.parse는 같은 글자를 리터럴로 평가하면서 이 처리를 끈다
+
+명세는 JSON.parse의 결과를 ParseJSON으로 정의합니다. ParseJSON은 먼저 텍스트가 JSON 문법(ECMA-404, [JSON](/concepts/json)에서 봤습니다)에 맞는지 검사하고, 맞으면 텍스트를 괄호로 감싼 스크립트로 파싱해 평가합니다. reviver가 없으면 이 평가 결과 값이 그대로 JSON.parse의 결과가 됩니다. 이 평가에서는 PropertyDefinitionEvaluation이 프로토타입을 정하는 분기를 끄므로(isProtoSetter가 false) `"__proto__": 값`도 CreateDataPropertyOrThrow로 자기 프로퍼티가 됩니다. 명세의 NOTE도 같은 소스 텍스트가 JSON으로 평가될 때와 PrimaryExpression으로 평가될 때 결과가 다를 수 있다고 씁니다. 이것은 명세가 결과를 정의하는 방식이며 엔진이 실제로 텍스트를 이렇게 파싱한다는 뜻은 아닙니다. 값을 그대로 돌려주는 reviver를 넘겨도 자기 프로퍼티가 생깁니다(확인용 코드).
+
+그래서 예제 4의 `parsed`는 프로토타입이 `Object.prototype` 그대로이고 자기 `__proto__` 프로퍼티를 가집니다. 같은 글자의 리터럴 `literal`은 `literal.shared`가 `1`이고 자기 프로퍼티가 없습니다. `JSON.stringify`는 자기 열거 가능 프로퍼티를 키로 그대로 쓰므로 `parsed`는 `{"__proto__":{"shared":1}}`이 되고, 자기 프로퍼티가 없는 `literal`은 `{}`가 됩니다(셋째 줄).
+
+JSON 쪽 표준에도 `"__proto__"`를 다르게 다루는 규칙은 없습니다. ECMA-404는 JSON 객체를 이름과 값의 쌍을 나타내는 표기로 정하고, 이름으로 쓰는 문자열에 제한을 두지 않으며, 이름의 의미는 JSON을 처리하는 쪽에 맡깁니다. JSON 텍스트에서 `"__proto__"`는 다른 이름과 같은 이름이고, `JSON.parse`에서 이 이름이 평범한 자기 프로퍼티가 되는 것은 ECMAScript 명세가 위처럼 정한 결과입니다.
+
+### 객체 스프레드는 정의하고 `Object.assign`은 대입한다
+
+[스프레드와 디스트럭처링](/concepts/spread-destructuring)에서 본 것처럼 객체 스프레드는 CopyDataProperties로 대상에 프로퍼티를 정의하고, `Object.assign`은 대상에 Set으로 대입합니다. `parsed`는 자기 `__proto__` 프로퍼티를 가진 객체이므로 그 프로퍼티를 두 방법으로 복사하면 결과가 갈립니다.
+
+`Object.assign({}, parsed)`는 대상 `{}`에 `'__proto__'` 이름으로 대입하고, 대상의 체인에서 `Object.prototype`의 접근자를 만나 setter가 불립니다. 값이 객체이므로 setter가 대상의 [[SetPrototypeOf]]를 부르고, 그 결과 `assigned`의 프로토타입은 `parsed`의 자기 데이터 프로퍼티 `__proto__`에 든 바로 그 객체가 됩니다(예제 5 첫 줄과 셋째 줄). 스프레드는 정의라서 setter를 부르지 않고(확인용 코드의 호출 수가 늘지 않습니다) `spread`에 자기 `__proto__` 프로퍼티를 만듭니다(둘째 줄). 새로 만든 빈 객체 `({})`의 `shared`가 `undefined`이므로 `Object.prototype`에 `shared`가 생기지 않았습니다(셋째 줄).
+
+### 대입에는 `__proto__`를 위한 특별 규칙이 없다
+
+`o.__proto__ = v`와 `o[key] = v`(`key`가 `'__proto__'`)는 둘 다 `o`의 [[Set]]을 부릅니다. [[Set]]에는 이 이름을 위한 특별한 규칙이 없고, 다른 이름처럼 `o`에서 체인을 따라 `'__proto__'`를 찾아 처음 만난 프로퍼티의 종류에 따라 동작합니다. 접근자이면 그 setter를 `o`를 `this`로 해서 부르고, 쓰기 가능한 데이터 프로퍼티이면 `o` 자신에 자기 데이터 프로퍼티를 만들거나(이미 있으면 그 값을 바꾸거나) 합니다. 프로토타입 쪽에 있는 데이터 프로퍼티 자체는 바뀌지 않고, 쓰기 불가이면 대입이 실패합니다([프로토타입 체인](/concepts/prototype-chain)의 상속된 읽기 전용 프로퍼티). 처음 만난 것이 `Object.prototype`의 접근자일 때(`o`나 중간 프로토타입에 같은 이름의 자기 프로퍼티가 없을 때) 프로토타입이 바뀌는 것은 그 setter가 [[SetPrototypeOf]]를 부르기 때문입니다. 체인에서 찾은 setter가 불린다는 점은 [프로토타입 체인](/concepts/prototype-chain)의 상속된 setter 예제와 같습니다.
+
+반대로 예제 4의 `parsed`처럼 자기 데이터 프로퍼티 `__proto__`를 가진 객체에서는 읽을 때와 마찬가지로 그 프로퍼티가 먼저 찾아집니다. 그래서 `parsed.__proto__ = base`는 그 프로퍼티의 값만 `base`로 바꾸고 프로토타입은 `Object.prototype` 그대로 둡니다. `parsed`를 프로토타입으로 삼은 객체에 대입하면 `parsed`의 프로퍼티는 그대로이고 그 객체에 자기 `__proto__` 프로퍼티가 생깁니다(둘 다 확인용 코드). `parsed`를 펼친 객체 스프레드의 결과나 계산된 키로 만든 객체처럼 자기 `__proto__` 프로퍼티를 가진 객체는 모두 같습니다.
+
+setter는 값이 객체도 `null`도 아니면 아무것도 하지 않고 끝납니다. 그래서 `o.__proto__ = 5`는 sloppy mode와 strict mode 모두 오류 없이 프로토타입을 그대로 둡니다(확인용 코드, 예제 6 둘째 줄). 값이 객체나 `null`이고 `this`가 객체이면 `this`의 [[SetPrototypeOf]]를 부르고, 이것이 `false`를 돌려주면 TypeError입니다. 확장할 수 없는 객체에 지금과 다른 프로토타입을 주거나 프로토타입 순환을 만드는 값 등이 그런 경우입니다(확인용 코드, 예제로는 보이지 않습니다). 체인에 그 접근자가 없는 확장 가능한 객체(`Object.create(null)`로 만든 객체나 접근자를 지운 경우)에 대입하면 자기 데이터 프로퍼티가 생깁니다(예제 6 셋째 줄, 예제 3 셋째 줄). 이 설명은 체인에 Proxy나 직접 정의한 `__proto__` setter가 없는 경우 기준입니다.
+
+### `__proto__: 값`을 두 번 쓰면 SyntaxError
+
+객체 리터럴의 PropertyNameList에 `'__proto__'`가 둘 이상 있고 그중 `키: 값` 형태가 둘 이상이면 SyntaxError입니다. 식별자 키와 문자열 키는 같은 이름으로 셉니다(예제 7 첫 줄과 둘째 줄). 계산된 키는 PropertyNameList에 들어가지 않으므로 세지 않습니다(셋째 줄). 단축 표기·메서드·getter·setter는 이름 목록에 들어가지만 `키: 값` 형태가 아니라서 이 조건에 세지 않습니다(단축 표기를 쓴 넷째 줄). `JSON.parse`가 텍스트를 파싱할 때는 이 규칙이 적용되지 않아 같은 이름이 두 번 나와도 오류 없이 뒤의 값이 남습니다(다섯째 줄). 다른 이름은 같은 리터럴에 두 번 써도 strict mode에서도 오류가 아니고 뒤의 정의가 남습니다(확인용 코드: `{ a: 1, a: 2 }`). 이 early error는 `__proto__: 값`에만 있습니다. 또 리터럴 모양이 디스트럭처링 대입의 패턴으로 쓰일 때는 이 규칙이 적용되지 않습니다(이 페이지에서는 다루지 않습니다).
+
+예제 7은 코드를 실행하지 않고 문법만 검사하려고 Function 생성자(`new Function(code)`, [함수를 정의하는 방법](/concepts/function-definitions))를 쓰고, 오류의 이름만 적습니다. 오류 메시지 문구는 엔진마다 달라 쓰지 않습니다. `new`는 [new 연산자](/concepts/new-operator)에서 다룹니다.
+
+### 쓰는 방식마다 정리하기
+
+표의 칸은 예제 출력이 보인 결과이고, 명세 경로 열은 그 이유입니다. "바뀜"은 체인이 `Object.prototype`으로 이어지는 보통 객체 기준이고, 리터럴의 `__proto__: 값`은 값이 객체나 `null`일 때입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="쓰는 방식별 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'쓰는 방식'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'명세 경로'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'프로토타입'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'자기 프로퍼티'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'{ __proto__: obj }'}</code>
+          {', '}
+          <code>{"{ '__proto__': obj }"}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'리터럴 특별 처리(값이 객체나 null이면 [[SetPrototypeOf]])'}
+        </td>
+        <td className="border-border border px-3 py-2">{'바뀜'}</td>
+        <td className="border-border border px-3 py-2">{'없음'}</td>
+        <td className="border-border border px-3 py-2">{'예제 1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'{ __proto__: 5 }'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'리터럴 특별 처리(값이 객체도 null도 아니면 아무것도 하지 않음)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'없음'}</td>
+        <td className="border-border border px-3 py-2">{'예제 2'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{"{ ['__proto__']: obj }"}</code>
+          {', '}
+          <code>{'{ __proto__ }'}</code>
+          {', '}
+          <code>{'{ __proto__() {} }'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">{'정의(CreateDataPropertyOrThrow 등)'}</td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'생김'}</td>
+        <td className="border-border border px-3 py-2">{'예제 1·2'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'JSON.parse'}</code>
+          {' 텍스트'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'정의(ParseJSON의 평가에서 프로토타입을 정하는 처리를 끔)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'생김'}</td>
+        <td className="border-border border px-3 py-2">{'예제 4'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'{ ...src }'}</code>
+          {'(src에 자기 열거 가능 '}
+          <code>{'__proto__'}</code>
+          {' 프로퍼티가 있을 때)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'정의(CopyDataProperties)'}</td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'생김'}</td>
+        <td className="border-border border px-3 py-2">{'예제 5'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'값이 객체인 '}
+          <code>{'Object.assign({}, src)'}</code>
+          {', '}
+          <code>{'o.__proto__ = obj'}</code>
+          {', '}
+          <code>{'o[key] = obj'}</code>
+          {'(대상에 자기 '}
+          <code>{'__proto__'}</code>
+          {' 프로퍼티가 없을 때)'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'대입 → Object.prototype의 접근자 setter'}
+        </td>
+        <td className="border-border border px-3 py-2">{'바뀜'}</td>
+        <td className="border-border border px-3 py-2">{'없음'}</td>
+        <td className="border-border border px-3 py-2">{'예제 5·6'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'값이 5인 '}
+          <code>{'o.__proto__ = 5'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">{'대입 → 접근자 setter가 무시'}</td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'없음'}</td>
+        <td className="border-border border px-3 py-2">{'예제 6'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'체인에 접근자가 없는 객체에 대입'}</td>
+        <td className="border-border border px-3 py-2">{'대입 → 자기 데이터 프로퍼티'}</td>
+        <td className="border-border border px-3 py-2">{'그대로'}</td>
+        <td className="border-border border px-3 py-2">{'생김'}</td>
+        <td className="border-border border px-3 py-2">{'예제 3·6'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+`Object.setPrototypeOf`와 `Reflect.setPrototypeOf` 자체, 객체 리터럴 메서드의 `super`, `__defineGetter__` 같은 다른 레거시 메서드, 디스트럭처링 패턴의 `__proto__`, 클래스 필드 이름 `__proto__`, 프로토타입 오염 같은 보안 주제, `JSON.rawJSON` 같은 새 판 기능은 다루지 않습니다. 체인에 Proxy가 있거나 `__proto__` setter를 직접 정의한 경우는 대입 설명이 달라질 수 있어 다루지 않습니다. 리터럴의 `__proto__: 값`이 익명 함수일 때 `name`을 받지 않는 것은 [함수의 name](/concepts/function-name)에서 다룹니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과입니다. 7개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+### 예제 1: 리터럴의 `__proto__` 키 세 가지 형태
+
+```js file=./examples/literal-forms.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined true false / undefined true false / undefined true true',
+    'hi false true / hi false true / undefined true true',
+    'hi false true / hi false true / hi false true',
+  ]}
+  answer={1}
+  explanation="계산된 키가 아닌 __proto__: 값은 식별자로 쓰든 문자열로 쓰든 값이 객체면 프로토타입을 정하고 자기 프로퍼티를 만들지 않습니다. 계산된 키 ['__proto__']: base는 이 분기를 타지 않고 자기 데이터 프로퍼티를 만들어서 greet는 undefined이고 자기 프로퍼티가 있으며 c.__proto__가 그 값 base입니다."
+/>
+
+### 예제 2: 값이 5인 `__proto__`, 단축 표기, 메서드
+
+```js file=./examples/other-forms.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true false / undefined true true / function true true',
+    'true true / undefined true true / function true true',
+    'true false / hi false true / function false false',
+  ]}
+  answer={0}
+  explanation="값이 5처럼 객체도 null도 아니면 프로토타입도 바뀌지 않고 프로퍼티도 생기지 않습니다. 단축 표기와 메서드는 키: 값 형태가 아니라서 이 분기가 없고 자기 프로퍼티를 만듭니다."
+/>
+
+### 예제 3: 접근자를 지운 뒤의 리터럴과 대입
+
+이 예제는 접근자를 지운 상태를 흉내 냅니다. 브라우저 콘솔에서 따라 할 때는 새로 연 빈 페이지에서 실행합니다.
+
+```js file=./examples/no-accessor.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false / undefined true / undefined true',
+    'false / hi false / hi false',
+    'false / hi false / undefined true',
+  ]}
+  answer={2}
+  explanation="리터럴은 Object.prototype의 접근자를 거치지 않고 프로토타입을 직접 정하므로 접근자를 지워도 literal.greet는 hi이고 자기 프로퍼티가 없습니다. 대입은 체인에 접근자가 없으면 자기 데이터 프로퍼티를 만들어서 assigned.greet는 undefined이고 자기 프로퍼티가 있습니다."
+/>
+
+### 예제 4: JSON.parse와 같은 글자의 리터럴
+
+```js file=./examples/json-parse.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '1 false false / 1 false / {} {}',
+    'undefined true true / 1 false / {"__proto__":{"shared":1}} {}',
+    'undefined true true / undefined true / {"__proto__":{"shared":1}} {"__proto__":{"shared":1}}',
+  ]}
+  answer={1}
+  explanation="JSON.parse의 결과는 같은 텍스트를 리터럴로 평가하되 프로토타입을 정하는 처리를 끈 것이어서 자기 __proto__ 프로퍼티가 생기고 프로토타입은 Object.prototype 그대로입니다. 같은 글자의 리터럴은 프로토타입을 정하고 프로퍼티가 없어서 stringify 결과가 빈 객체입니다."
+/>
+
+### 예제 5: Object.assign과 객체 스프레드
+
+```js file=./examples/assign-vs-spread.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '1 false 7 / undefined true 7 / true undefined',
+    '1 false 7 / 1 false 7 / true undefined',
+    'undefined true 7 / undefined true 7 / false undefined',
+  ]}
+  answer={0}
+  explanation="Object.assign은 대입이라 대상의 체인에서 접근자를 만나 setter가 불리고 대상의 프로토타입이 parsed의 자기 프로퍼티 값이 됩니다. 스프레드는 정의라서 setter를 부르지 않고 자기 __proto__ 프로퍼티를 만듭니다. 새 빈 객체의 shared가 undefined라 Object.prototype에 shared가 생기지 않았습니다."
+/>
+
+### 예제 6: 대입으로 `__proto__` 쓰기
+
+```js file=./examples/assignment.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined true / false true / undefined true true',
+    'base false / true false / base false false',
+    'base false / true false / undefined true true',
+  ]}
+  answer={2}
+  explanation="대괄호로 써도 대입이라 체인의 접근자 setter가 불려 프로토타입이 바뀌고, 값이 5이면 setter가 아무것도 하지 않아 오류 없이 그대로입니다. Object.create(null)로 만든 객체는 체인에 접근자가 없어 대입이 자기 데이터 프로퍼티를 만듭니다."
+/>
+
+### 예제 7: `__proto__`를 두 번 쓰기
+
+```js file=./examples/duplicate.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었고, 오류로 멈추면 그 줄 자리에 오류 이름을 씁니다.)"
+  choices={[
+    'SyntaxError / SyntaxError / SyntaxError / SyntaxError / ["__proto__"] 2',
+    'SyntaxError / SyntaxError / ok / ok / ["__proto__"] 2',
+    'SyntaxError / SyntaxError / ok / ok / SyntaxError',
+  ]}
+  answer={1}
+  explanation="__proto__: 값 형태가 둘 이상이면 SyntaxError입니다. 계산된 키는 이름 목록(PropertyNameList)에 들어가지 않고, 단축 표기는 키: 값 형태가 아니라서 세지 않습니다. JSON.parse에는 이 규칙이 적용되지 않아 오류 없이 뒤의 값 2가 남습니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄이고, "N번 줄"은 코드의 줄 번호입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 1: 리터럴의 __proto__ 키 세 가지 형태'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'hi false true / hi false true / undefined true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: 값이 5인 __proto__, 단축 표기, 메서드'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'true false / undefined true true / function true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: 접근자를 지운 뒤의 리터럴과 대입'}
+        </td>
+        <td className="border-border border px-3 py-2">{'false / hi false / undefined true'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 4: JSON.parse와 같은 글자의 리터럴'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'undefined true true / 1 false / {"__proto__":{"shared":1}} {}'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 5: Object.assign과 객체 스프레드'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'1 false 7 / undefined true 7 / true undefined'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 6: 대입으로 __proto__ 쓰기'}</td>
+        <td className="border-border border px-3 py-2">
+          {'base false / true false / undefined true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 7: __proto__를 두 번 쓰기'}</td>
+        <td className="border-border border px-3 py-2">
+          {'SyntaxError / SyntaxError / ok / ok / ["__proto__"] 2'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `hi false true`는 `a`가 `base`에서 `greet`를 읽고(`hi`), 자기 `__proto__` 프로퍼티가 없으며(`false`), 프로토타입이 `base`라는 것(`true`)입니다. 둘째 줄은 문자열 키 `'__proto__'`도 같은 결과입니다. 셋째 줄 `undefined true true`는 계산된 키 `c`에서 `c.greet`가 `undefined`(프로토타입이 안 바뀜)이고 자기 프로퍼티가 있다는 것이며, 마지막 값은 그 자기 데이터 프로퍼티가 `Object.prototype`의 접근자보다 앞에서 읽혀 `c.__proto__`가 `base`라는 것입니다. `__proto__`를 보통 키로 보는 모델(식별자·문자열 키도 계산된 키처럼 자기 프로퍼티를 만든다고 보는 모델)이라면 첫 줄과 둘째 줄이 `undefined true false`이고, 키 글자가 `__proto__`면 계산된 키도 프로토타입을 정한다고 보는 모델이라면 셋째 줄이 `hi false true`입니다.
+
+### 예제 2
+
+첫 줄 `true false`는 `{ __proto__: 5 }`의 프로토타입이 그대로 `Object.prototype`이고 자기 프로퍼티도 없다는 것입니다. 둘째 줄 `undefined true true`는 단축 표기로 만든 `s`에서 `s.greet`가 `undefined`이고 자기 프로퍼티가 있으며 `s.__proto__`가 변수 `__proto__`의 값 `base`라는 것입니다. 셋째 줄 `function true true`는 메서드로 만든 `m`에서 `typeof m.__proto__`가 `function`이고 자기 프로퍼티이며 프로토타입은 `Object.prototype` 그대로라는 것입니다. 객체가 아닌 값은 보통 프로퍼티로 남는다고 보는 모델이라면 첫 줄이 `true true`이고, 단축 표기와 메서드도 `__proto__: 값`처럼 다룬다고 보는 모델이라면 둘째 줄이 `hi false true`, 셋째 줄이 `function false false`입니다.
+
+### 예제 3
+
+첫 줄 `false`는 접근자를 지운 뒤 `'__proto__' in {}`가 `false`라는 것입니다. 둘째 줄 `hi false`는 리터럴이 접근자 없이도 `base`를 프로토타입으로 정했고 자기 프로퍼티가 없다는 것입니다. 셋째 줄 `undefined true`는 대입이 프로토타입을 바꾸지 못하고 자기 데이터 프로퍼티를 만들었다는 것입니다. 이 예제는 접근자를 지운 상태를 흉내 냅니다. 리터럴도 대입처럼 접근자를 거친다고 보는 모델이라면 접근자를 지운 뒤 둘째 줄이 `undefined true`이고, 대입도 접근자 없이 프로토타입을 정한다고 보는 모델이라면 셋째 줄이 `hi false`입니다.
+
+### 예제 4
+
+첫 줄 `undefined true true`는 `parsed.shared`가 `undefined`이고 자기 `__proto__` 프로퍼티가 있으며 프로토타입이 `Object.prototype` 그대로라는 것입니다. 둘째 줄 `1 false`는 같은 글자의 리터럴에서 `literal.shared`가 `1`이고 자기 프로퍼티가 없다는 것입니다. 셋째 줄은 `JSON.stringify`가 자기 프로퍼티를 키로 그대로 써서 `parsed`는 `{"__proto__":{"shared":1}}`이고, 자기 프로퍼티가 없는 `literal`은 `{}`라는 것입니다. 두 텍스트의 글자는 같고 평가 방식만 다릅니다. `JSON.parse`도 리터럴처럼 프로토타입을 정한다고 보는 모델이라면 첫 줄이 `1 false false`이고 셋째 줄이 `{} {}`이며, 따옴표 키 리터럴도 JSON처럼 자기 프로퍼티를 만든다고 보는 모델이라면 둘째 줄이 `undefined true`이고 셋째 줄이 `{"__proto__":{"shared":1}} {"__proto__":{"shared":1}}`입니다.
+
+### 예제 5
+
+첫 줄 `1 false 7`은 `assigned.shared`가 `1`이고 자기 `__proto__` 프로퍼티가 없으며 `id`가 `7`이라는 것으로, 대입이 `assigned`의 프로토타입을 `parsed`의 자기 `__proto__` 프로퍼티에 든 객체로 바꾼 결과입니다. 둘째 줄 `undefined true 7`은 스프레드가 정의라서 `spread`에 자기 `__proto__` 프로퍼티가 생기고 프로토타입은 그대로라는 것입니다. 셋째 줄 `true undefined`는 `assigned`의 프로토타입이 `parsed.__proto__`와 같은 객체이고, 새 빈 객체 `({})`의 `shared`가 `undefined`라 `Object.prototype`에는 `shared`가 생기지 않았다는 것입니다. 스프레드도 `Object.assign`처럼 대입한다고 보는 모델이라면 둘째 줄이 `1 false 7`이고, `Object.assign`도 스프레드처럼 정의한다고 보는 모델이라면 첫 줄이 `undefined true 7`, 셋째 줄이 `false undefined`입니다.
+
+### 예제 6
+
+첫 줄 `base false`는 `plain[key] = base`가 프로토타입을 `base`로 바꿨다는 것(`plain.kind`가 `base`)이고 자기 프로퍼티는 없습니다. 둘째 줄 `true false`는 `plain.__proto__ = 5`가 오류 없이 프로토타입을 그대로 두었다는 것입니다. 셋째 줄 `undefined true true`는 `Object.create(null)`로 만든 `dict`에서 체인에 접근자가 없어 대입이 자기 데이터 프로퍼티를 만들었고(`dict.kind`가 `undefined`) 프로토타입이 `null`이라는 것입니다. 대괄호 대입은 계산된 키처럼 정의한다고 보는 모델이라면 첫 줄이 `undefined true`이고 둘째 줄이 `false true`이며, null 프로토타입 객체에서도 접근자가 불린다고 보는 모델이라면 셋째 줄이 `base false false`입니다.
+
+### 예제 7
+
+첫 줄과 둘째 줄 `SyntaxError`는 식별자 키와 문자열 키가 같은 이름으로 세어져 `키: 값` 형태가 둘이라는 것입니다. 셋째 줄 `ok`는 계산된 키가 이름 목록에 들어가지 않는다는 것, 넷째 줄 `ok`는 단축 표기가 `키: 값` 형태가 아니라 세지 않는다는 것입니다. 다섯째 줄 `["__proto__"] 2`는 `JSON.parse`가 중복 이름을 오류 없이 받아 키가 하나이고 뒤의 값 `2`가 남았다는 것입니다. 이름이 같으면 형태와 상관없이 SyntaxError라고 보는 모델이라면 셋째 줄과 넷째 줄이 `SyntaxError`이고, JSON 텍스트도 중복 금지 규칙을 따른다고 보는 모델이라면 `JSON.parse`가 오류로 멈추므로 다섯째 줄 자리에 `SyntaxError`가 옵니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="객체 리터럴의 __proto__는 __proto__라는 이름의 프로퍼티를 만든다">
+
+계산된 키가 아닌 `__proto__: 값`은 값이 객체나 `null`이면 프로토타입을 정하고 자기 프로퍼티를 만들지 않습니다. 예제 1 첫 줄에서 `Object.hasOwn(a, '__proto__')`는 `false`이고, 예제 2 첫 줄에서는 값이 `5`여도 프로토타입이 그대로이고 프로퍼티도 생기지 않았습니다. 자기 프로퍼티가 생기는 쪽은 계산된 키·단축 표기·메서드입니다.
+
+</Callout>
+
+<Callout type="misconception" title="리터럴의 __proto__도 Object.prototype의 접근자가 처리한다">
+
+리터럴은 `Object.prototype`의 접근자를 거치지 않고 [[SetPrototypeOf]]를 직접 부릅니다. 예제 3에서 접근자를 지운 뒤에도 리터럴은 `base`를 프로토타입으로 정하고(둘째 줄), 대입은 자기 프로퍼티를 만듭니다(셋째 줄). 대입이 프로토타입을 바꿀 수 있는 것은 체인에 있는 그 접근자의 setter 덕분입니다.
+
+</Callout>
+
+<Callout type="misconception" title="JSON.parse의 결과는 같은 글자의 객체 리터럴과 같다">
+
+같은 글자라도 평가 방식이 다릅니다. 예제 4에서 `JSON.parse`의 결과는 프로토타입이 그대로이고 자기 `__proto__` 프로퍼티를 가지지만, 같은 글자의 리터럴은 프로토타입을 정하고 프로퍼티가 없습니다(첫 줄과 둘째 줄). `JSON.stringify` 결과도 다릅니다(셋째 줄).
+
+</Callout>
+
+<Callout type="misconception" title="Object.assign 한 번으로 Object.prototype이 바뀐다">
+
+`Object.assign` 한 번에서 `__proto__` 키의 대입이 바꾸는 프로토타입은 대상의 것입니다. 예제 5 셋째 줄에서 `assigned`의 프로토타입이 바뀌었고, 새 빈 객체 `({})`의 `shared`가 `undefined`라 `Object.prototype`에는 `shared`가 생기지 않았습니다. 스프레드는 대입이 아니라 정의라서 자기 프로퍼티를 만듭니다(둘째 줄). 여기서는 이 한 번의 호출만 다루며, 중첩된 객체를 재귀적으로 합치는 코드는 다루지 않습니다.
+
+</Callout>

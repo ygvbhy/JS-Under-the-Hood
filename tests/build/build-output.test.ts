@@ -1834,6 +1834,37 @@ describe('프리렌더 (type-checking)', () => {
   })
 })
 
+// object-literal-proto: 형태별 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (object-literal-proto)', () => {
+  const html = read('concepts/object-literal-proto/index.html')
+  const text = htmlToText(html)
+
+  it('형태별 정리표와 결과 표 region이 HTML에 있다', () => {
+    for (const name of ['쓰는 방식별 정리표', '예제 결과 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 7개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(7)
+    for (const answer of [
+      'hi false true / hi false true / undefined true true',
+      'true false / undefined true true / function true true',
+      'false / hi false / undefined true',
+      'undefined true true / 1 false / {"__proto__":{"shared":1}} {}',
+      '1 false 7 / undefined true 7 / true undefined',
+      'base false / true false / undefined true true',
+      'SyntaxError / SyntaxError / ok / ok / ["__proto__"] 2',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

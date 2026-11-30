@@ -1,0 +1,10 @@
+const base = { kind: 'base' };
+const key = '__proto__';
+const plain = {};
+plain[key] = base;
+console.log(plain.kind, Object.hasOwn(plain, '__proto__'));
+plain.__proto__ = 5;
+console.log(Object.getPrototypeOf(plain) === base, Object.hasOwn(plain, '__proto__'));
+const dict = Object.create(null);
+dict.__proto__ = base;
+console.log(dict.kind, Object.hasOwn(dict, '__proto__'), Object.getPrototypeOf(dict) === null);

@@ -11,7 +11,7 @@ ECMAScript 명세에서 일반 객체(ordinary object)는 `[[Prototype]]`이라�
 
 객체 리터럴로 만든 객체의 `[[Prototype]]`은 `Object.prototype`입니다. 그리고 `Object.prototype`의 `[[Prototype]]`은 `null`입니다(예제 1). `book.toString`처럼 직접 쓰지 않은 메서드를 쓸 수 있는 것은 그 프로퍼티가 `book`이 아니라 `Object.prototype`에 있기 때문입니다.
 
-`__proto__`라는 프로퍼티 이름도 있습니다. 이것은 `Object.prototype`에 있는 접근자 프로퍼티이며, 명세는 이를 "Normative Optional, Legacy"로 분류합니다. `[[Prototype]]` 슬롯 자체가 아니라 그 값을 읽고 쓰는 접근자입니다. 이 페이지의 예제는 `__proto__`를 쓰지 않습니다. 객체 리터럴의 `__proto__:` 문법과 `Object.setPrototypeOf`는 별도 개념입니다.
+`__proto__`라는 프로퍼티 이름도 있습니다. 이것은 `Object.prototype`에 있는 접근자 프로퍼티이며, 명세는 이를 "Normative Optional, Legacy"로 분류합니다. `[[Prototype]]` 슬롯 자체가 아니라 그 값을 읽고 쓰는 접근자입니다. 이 페이지의 예제는 `__proto__`를 쓰지 않습니다. 객체 리터럴의 `__proto__:` 문법은 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다루고, `Object.setPrototypeOf`는 별도 개념입니다.
 
 ### 프로퍼티를 읽을 때: 프로토타입 체인
 
