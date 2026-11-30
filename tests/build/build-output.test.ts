@@ -1804,6 +1804,36 @@ describe('프리렌더 (regexp-flags)', () => {
   })
 })
 
+// type-checking: 결과 표·확인 방법 비교표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (type-checking)', () => {
+  const html = read('concepts/type-checking/index.html')
+  const text = htmlToText(html)
+
+  it('결과 표와 확인 방법 비교표 region이 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', '확인 방법 비교표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(6)
+    for (const answer of [
+      'true false false / true true / true false object',
+      'false false / false false function / true true',
+      'false true false / TypeError TypeError / TypeError false false',
+      'undefined false / true true / false false',
+      'true true false / true false true / true true false / false true',
+      '[object Null] [object Undefined] [object Number] [object String] / [object Arguments] [object Function] [object Error] / [object Array] [object Number] [object Object] / [object Array] false [object List] true',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

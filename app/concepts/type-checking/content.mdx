@@ -1,0 +1,455 @@
+`2 instanceof Even`은 왜 `true`일까요? `2`는 `Even`으로 만든 값이 아니고 숫자인데도, `Even`이 클래스이고 `static [Symbol.hasInstance]` 메서드를 가지면 `instanceof`의 결과가 그 메서드로 정해집니다. 이 페이지는 `instanceof`가 오른쪽 값에서 `Symbol.hasInstance` 메서드를 찾아 부르는 과정을 먼저 보고, 보통 함수에서는 이 과정이 [프로토타입 체인](/concepts/prototype-chain) 비교로 이어진다는 것을 확인합니다. 이 페이지에서 보통 함수는 자기 `Symbol.hasInstance` 없이 `Function.prototype`의 메서드를 상속한 함수를 말합니다. `bind`로 만든 함수도 이 조건에 맞지만 다른 경로를 타므로 보통 함수에서 빼고 아래 bind 절에서 따로 봅니다. 그다음 원시 값과 맞지 않는 오른쪽 값, `bind`로 만든 함수에서의 결과를 보고, 타입을 확인하는 다른 방법인 `Array.isArray`, `Object.prototype.toString`의 태그, `constructor` 비교가 각각 무엇을 보는지 견줍니다. 여기서 타입 확인은 관용적인 표현입니다. 비교표의 여섯 값은 `null`을 빼면 [데이터 타입](/concepts/data-types)에서 본 언어 타입이 모두 Object이고, 이 방법들이 가르는 것은 타입이 아니라 객체의 종류(프로토타입 체인, Array exotic object인지, 내부 슬롯, 프로퍼티)입니다. `Object.create(Array.prototype)`로 만든 객체가 배열이 아닌 이유와 `class extends Array`는 [내장 생성자 상속](/concepts/array-subclass)에서 다룹니다. 예제 3과 비교표 예제는 오류 이름을 보이려고 `try…catch`를 쓰며, 이는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+## 동작 원리
+
+### instanceof는 오른쪽 값의 Symbol.hasInstance 메서드를 부른다
+
+`value instanceof target`을 평가하면 InstanceofOperator가 다음 순서로 일합니다. 이 페이지는 명세의 단계를 풀어 쓰며, 왼쪽 값과 오른쪽 값이라고만 부릅니다.
+
+1. 오른쪽 값이 객체가 아니면 TypeError입니다.
+2. 오른쪽 값에서 `Symbol.hasInstance` 키의 메서드를 GetMethod로 찾습니다. 프로토타입 체인을 따라 상속한 메서드도 찾아집니다. 값이 `undefined`나 `null`이면 메서드가 없는 것으로 보고, 그 밖의 함수가 아닌 값이면 TypeError입니다.
+3. 메서드가 있으면 오른쪽 값을 `this`로, 왼쪽 값을 인수로 불러 그 반환값에 ToBoolean을 적용한 결과가 `instanceof`의 결과입니다.
+4. 메서드가 없고 오른쪽 값이 호출할 수 없는 값이면 TypeError입니다.
+5. 메서드가 없고 오른쪽 값을 호출할 수 있으면 OrdinaryHasInstance를 부른 결과가 결과입니다.
+
+그래서 클래스가 결과를 바꿀 수 있습니다. 예제 1의 `Even`은 `static [Symbol.hasInstance]`로 자기 메서드를 두었고, 이 메서드가 2번 단계에서 찾아지므로 `2 instanceof Even`은 숫자 `2`로 메서드를 부른 결과입니다. 메서드가 `'yes'`를 돌려주어도 결과는 문자열이 아니라 ToBoolean을 거친 `true`입니다(예제 1 둘째 줄). 오른쪽 값이 함수일 필요도 없어서, 메서드를 가진 보통 객체 `one`도 오른쪽에 올 수 있습니다(예제 1 셋째 줄).
+
+보통 함수는 `Symbol.hasInstance`를 자기 프로퍼티로 두지 않지만, 프로토타입 체인으로 `Function.prototype`을 상속하고 `Function.prototype`에 이 키의 메서드가 있습니다. 이 메서드가 하는 일은 `this`와 인수로 OrdinaryHasInstance를 부르는 것입니다. 그래서 보통 함수에서는 2번 단계가 이 상속한 메서드를 찾아 3번 단계로 가고, 그 안에서 OrdinaryHasInstance가 [프로토타입 체인](/concepts/prototype-chain)을 비교합니다. 4번과 5번 단계는 메서드가 없는 값(키의 값이 `undefined`나 `null`인 경우 포함)을 위한 호환 경로입니다. 보통 함수에서는 상속한 메서드를 거치는 경로와 이 호환 경로가 같은 결과를 내서 출력으로 구별되지 않으므로, 이 서술은 예제가 보이는 것이 아니라 명세의 설명입니다(호출할 수 없는 객체에서는 두 경로의 결과가 갈립니다. 아래 원시 값 절에서 봅니다). 명세는 이 메서드의 NOTE에서 클래스가 결과를 정하는 방법을 이렇게 씁니다.
+
+> A constructor function can control which objects are recognized as its instances by instanceof by exposing a different %Symbol.hasInstance% method on the function.
+
+### 상속만 한 Symbol.hasInstance는 대입으로 바뀌지 않는다
+
+이 페이지는 예제로 싣지 않고 따로 Node에서 실행해 확인한 코드를 확인용 코드라고 부릅니다. `Function.prototype`의 `Symbol.hasInstance` 프로퍼티는 `writable`과 `configurable`이 `false`이고(예제 2 둘째 줄) `enumerable`도 `false`입니다(확인용 코드). 이 메서드의 `name`은 `'[Symbol.hasInstance]'`입니다(확인용 코드). 자기 프로퍼티 없이 이 프로퍼티를 상속만 한 함수 `Any`에 `Any[Symbol.hasInstance] = () => true`를 대입하면 OrdinarySet이 상속한 쓰기 불가 데이터 프로퍼티를 만나 실패합니다. 이 실패는 [프로토타입 체인](/concepts/prototype-chain)의 예제 6에서 본 것과 같은 원리이고, sloppy mode에서는 조용히 무시되어 `Any`에 자기 프로퍼티가 생기지 않으며(예제 2 첫 줄의 `false`) `instanceof`의 결과도 그대로입니다. [strict mode](/concepts/strict-mode)에서는 같은 대입이 TypeError입니다(확인용 코드).
+
+자기 메서드를 두려면 대입이 아니라 정의를 씁니다. `Object.defineProperty`는 대입 연산이 아니라 프로퍼티를 직접 정의하는 함수이므로 상속한 쓰기 불가 프로퍼티가 막지 않습니다(예제 2 셋째 줄). 클래스의 `static [Symbol.hasInstance]`와 객체 리터럴의 계산된 키도 자기 프로퍼티를 만드는 정의이며, 이렇게 만든 프로퍼티는 `writable`과 `configurable`이 `true`입니다. 그래서 이런 값에는 대입이 됩니다. `Even[Symbol.hasInstance] = () => false`를 대입하면 `2 instanceof Even`이 `false`가 되고, 객체 리터럴 `one`도 마찬가지입니다(확인용 코드). 예제 2의 `Any`처럼 자기 프로퍼티 없이 `Function.prototype`의 쓰기 불가 프로퍼티를 상속만 한 함수에는 대입이 실패합니다. 또 `Object.defineProperty`에 `writable`을 주지 않으면 기본값이 `false`라서, 예제 2의 `Some`처럼 정의한 메서드도 나중에 대입으로는 바꿀 수 없습니다(확인용 코드).
+
+### 원시 값과 맞지 않는 오른쪽 값
+
+OrdinaryHasInstance는 먼저 오른쪽 값이 호출할 수 없는 값이면 `false`를 돌려주고, 다음으로 bound 함수인지 확인합니다. 오른쪽 값이 bound 함수가 아니면, 왼쪽 값이 원시 값일 때 OrdinaryHasInstance는 래퍼 객체로 바꾸지 않고 `false`를 돌려줍니다(bound 함수이면 그보다 먼저 원래 함수에 다시 묻습니다. 아래 bind 절에서 봅니다). 그래서 `'a' instanceof String`은 `false`이고, `Object('a')`처럼 객체로 만든 값은 `true`입니다(예제 3 첫 줄). 반대로 오른쪽 값에 `Symbol.hasInstance` 메서드가 있으면 그 메서드가 원시 값을 받아 `true`를 돌려줄 수 있습니다(예제 1의 `2 instanceof Even`).
+
+이 페이지의 예제가 보이는 TypeError는 세 경우입니다(`Symbol.hasInstance` 값이 `undefined`·`null`이 아닌 함수 아닌 값이거나 메서드가 오류를 던지는 경우처럼 다른 경우도 있지만 다루지 않습니다). 첫째, 오른쪽 값이 객체가 아니면 InstanceofOperator의 1번 단계에서 TypeError이고(`({}) instanceof 1`), 둘째, 메서드가 없고 호출할 수도 없는 보통 객체는 4번 단계에서 TypeError입니다(`({}) instanceof {}`). 예제 3 둘째 줄이 이 두 경우입니다. 둘째 경우에 메서드가 없다는 조건이 붙는 것은, 호출할 수 없는 객체라도 `Function.prototype`의 메서드를 상속하면 4번 단계로 가지 않기 때문입니다. `Object.create(Function.prototype)`로 만든 객체를 오른쪽에 두면 상속한 메서드가 부른 OrdinaryHasInstance의 첫 단계에서 `false`가 됩니다(`({}) instanceof Object.create(Function.prototype)`이 `false`, 확인용 코드). 메서드가 없는 호환 경로였다면 4번 단계에서 TypeError였을 것입니다. 셋째는 화살표 함수처럼 `prototype` 프로퍼티가 없는 함수입니다(`bind`로 만든 함수도 `prototype`이 없지만 아래 절의 다른 경로를 탑니다). 이 경우는 5번 단계가 아니라, 2번 단계에서 상속한 기본 메서드가 3번 단계에서 OrdinaryHasInstance를 부르는 경로 안에서 일어납니다. OrdinaryHasInstance는 왼쪽 값이 객체일 때만 오른쪽 값의 `"prototype"` 프로퍼티를 읽고, 그 값이 객체가 아니면 TypeError입니다. 그래서 `({}) instanceof (() => {})`는 TypeError이지만 왼쪽이 원시 값인 `1 instanceof (() => {})`는 `prototype`을 읽기 전에 `false`로 끝납니다(예제 3 셋째 줄의 첫째와 마지막 값). `function () {}`로 만든 함수는 `prototype`이 있으므로 TypeError가 아닙니다(셋째 줄 가운데 값). 출력에는 오류의 이름만 나오므로 어느 단계에서 났는지는 명세의 설명입니다.
+
+### bind로 만든 함수는 기본 규칙에서 원래 함수에 다시 묻는다
+
+`Function.prototype.bind`로 만든 bound 함수는 `prototype` 프로퍼티를 갖지 않습니다. `typeof Bound.prototype`이 `'undefined'`이고 자기 프로퍼티도 아닙니다(예제 4 첫 줄). 기본 메서드가 부르는 OrdinaryHasInstance는 오른쪽 값이 bound 함수이면 그 함수의 `prototype`을 읽지 않고, 보관한 `[[BoundTargetFunction]]`(원래 함수)에 대해 InstanceofOperator를 처음부터 다시 부릅니다. 이 확인은 왼쪽 값이 원시 값인지 보기 전에 일어나므로, `Symbol.hasInstance`를 가진 클래스를 `bind`한 함수에는 원시 값도 `true`가 될 수 있습니다(`2 instanceof Even.bind(null)`이 `true`, 확인용 코드). 그래서 `b instanceof Bound`는 `b instanceof Book`과 같은 질문이 되고, 이 질문은 검사하는 시점에 원래 함수의 `prototype`을 읽습니다. 예제 4 셋째 줄은 `Book.prototype`을 새 객체로 바꾼 뒤 `b instanceof Bound`와 `b instanceof Book`이 둘 다 `false`인 것을 보입니다. `bind`할 때 `prototype`이 복사되었다면 `b instanceof Bound`는 `true`로 남았을 것입니다. [this 바인딩](/concepts/this-binding)에서 `new BoundBook()`으로 만든 객체가 `BoundBook`에 대해서도 `instanceof`가 `true`였던 것이 이 경로입니다. 예제 4 둘째 줄의 `new Bound() instanceof Book`이 `true`인 것은 다른 이유로, bound 함수를 `new`로 부르면 원래 함수 `Book`을 `new`로 부르므로 새 객체의 프로토타입이 `Book.prototype`이기 때문입니다.
+
+이 규칙은 기본 메서드를 쓸 때의 규칙입니다. bound 함수의 `[[Prototype]]`은 원래 함수의 `[[GetPrototypeOf]]()` 값이므로, 서브클래스를 `bind`하면 부모 클래스의 `static [Symbol.hasInstance]`가 2번 단계에서 먼저 찾아져 `this`가 bound 함수인 채로 불리고 원래 함수에게 다시 묻지 않습니다(확인용 코드).
+
+### Array.isArray는 그 객체가 배열인지 본다
+
+`Array.isArray`가 쓰는 IsArray는 인수가 객체가 아니면 `false`, Array exotic object이면 `true`이고, Proxy이면 대상으로 다시 판정합니다(취소된 프록시이면 TypeError, [Proxy와 Reflect](/concepts/proxy-reflect)). 프록시가 아니면 프로토타입 체인은 보지 않고 그 객체 자신이 Array exotic object인지를 봅니다. 배열이 Array exotic object인 것은 [배열은 객체다](/concepts/array-index-length)에서 다룹니다.
+
+`Array.prototype`은 Array exotic object이고 `[[Prototype]]`은 `Object.prototype`입니다. 그래서 `Array.isArray(Array.prototype)`은 `true`이지만 `Array.prototype instanceof Array`는 `false`입니다(예제 5 첫 줄과 둘째 줄의 세 번째 값). `Object.create(Array.prototype)`로 만든 객체는 반대로 체인에 `Array.prototype`이 있어 `instanceof Array`가 `true`이고 배열은 아니므로 `Array.isArray`가 `false`입니다(예제 5 첫 줄과 둘째 줄의 두 번째 값). 이 차이의 원인은 [내장 생성자 상속](/concepts/array-subclass)에서 다룹니다.
+
+### Object.prototype.toString은 값의 종류와 Symbol.toStringTag로 태그를 정한다
+
+`Object.prototype.toString.call(value)`는 `[object 태그]` 문자열을 만듭니다. `undefined`는 `[object Undefined]`, `null`은 `[object Null]`이고, 그 밖의 값은 객체로 바꾼 뒤 builtinTag를 정합니다. 명세는 IsArray가 `true`이면 `Array`, 그다음 `arguments` 객체의 `[[ParameterMap]]` 슬롯이 있으면 `Arguments`, `[[Call]]` 내부 메서드가 있으면 `Function`, 이어서 에러의 `[[ErrorData]]`, 래퍼 객체와 Date·정규식의 `[[BooleanData]]`·`[[NumberData]]`·`[[StringData]]`·`[[DateValue]]`·`[[RegExpMatcher]]` 슬롯을 차례로 확인해 `Error`, `Boolean`, `Number`, `String`, `Date`, `RegExp`를 고르고, 어느 것도 해당하지 않으면 `Object`로 정합니다. 이 조건 확인의 순서는 예제의 값마다 해당하는 조건이 하나뿐이어서 출력으로 구별되지 않으므로, 순서는 명세의 설명입니다. 예제 6의 `Array.prototype`은 Array exotic object라서 `[object Array]`, `Number.prototype`은 `[[NumberData]]`를 가진 Number 객체라서 `[object Number]`이고, `Date.prototype`은 Date 인스턴스가 아니라 `[[DateValue]]`가 없어서 `[object Object]`입니다(셋째 줄).
+
+builtinTag를 정한 뒤 이 메서드는 값의 `Symbol.toStringTag`를 읽고, 그 값이 문자열이면 그것이 태그가 됩니다([심벌](/concepts/symbol)). 그래서 `{ [Symbol.toStringTag]: 'Array' }`는 배열이 아닌데도 `[object Array]`이고, 진짜 배열에 `Symbol.toStringTag`를 `'List'`로 달면 `[object List]`가 됩니다(예제 6 넷째 줄). 명세는 이 메서드가 옛 `[[Class]]` 값으로 일부 내장 객체를 검사하던 코드와의 호환을 지키는 것이고, 그 밖의 내장 객체나 프로그램이 정의한 객체의 종류를 믿을 만하게 검사하는 수단은 아니며, `Symbol.toStringTag`가 그런 옛 검사의 신뢰성을 무너뜨릴 수 있다고 설명합니다.
+
+### constructor 비교는 상속한 프로퍼티를 읽는다
+
+`x.constructor === Array`는 `x`에서 `constructor` 프로퍼티를 읽는 일반 프로퍼티 읽기입니다. 배열에는 자기 `constructor` 프로퍼티가 없어서(확인용 코드) `Array.prototype`의 `constructor`를 프로토타입 체인으로 읽으므로 `true`이고, `Object.create(Array.prototype)`로 만든 객체도 같은 데이터 프로퍼티를 읽어 `true`입니다(예제 5 셋째 줄의 첫째와 둘째 값, 둘째 객체는 자기 프로퍼티가 없습니다). 상속한 `constructor`는 쓰기 가능한 프로퍼티라서 `real.constructor = Object`를 대입하면 `real`에 자기 프로퍼티가 생겨 상속한 값을 가립니다. 그래서 진짜 배열인 `real`도 `false`가 되지만 `Array.isArray`는 그대로 `true`입니다(예제 5 넷째 줄). `Array.prototype.constructor`는 바뀌지 않으므로 다른 배열은 영향이 없습니다(확인용 코드). 예제 2의 `Any`는 상속한 프로퍼티가 쓰기 불가라 대입이 실패했고, 여기서는 쓰기 가능이라 자기 프로퍼티가 생깁니다. 같은 대입 규칙의 두 결과입니다.
+
+### 확인 방법마다 보는 것이 다르다
+
+같은 여섯 값에 확인 방법 다섯 가지를 적용한 결과입니다. `typeof` 열은 여섯 값이 모두 `'object'`라서 `typeof`만으로는 이 값들을 구별할 수 없다는 것을 보이려고 둔 열입니다. 칸은 `compare-table.js`의 출력과 행 단위로 같고, 값을 부르는 이름은 첫 칸입니다. 오류는 `try…catch`로 잡아 오류의 이름만 적었습니다.
+
+```js file=./examples/compare-table.js
+
+```
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="확인 방법 비교표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'값'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'typeof'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'instanceof Array'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Array.isArray'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Object.prototype.toString'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'constructor === Array'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'[]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Array]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Object.create(Array.prototype)'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Object]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Array.prototype'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Array]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{"{ [Symbol.toStringTag]: 'Array' }"}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Array]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'arguments'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Arguments]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'null'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'object'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Null]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'TypeError'}</code>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+`null`은 `typeof`가 `'object'`이지만 `instanceof Array`는 `false`이고, `null.constructor`를 읽는 식은 TypeError입니다. 확인 방법마다 묻는 것이 다르므로 같은 값에서 답이 갈립니다.
+
+### 이 페이지가 다루지 않는 것
+
+다른 realm(iframe)의 `instanceof`와 `Array.isArray`, Proxy의 `getPrototypeOf` 트랩이 `instanceof`에 주는 영향, `Error.isError`는 다루지 않습니다. `Symbol.toStringTag`로 태그를 정하는 `Map`·`Promise` 같은 내장 객체와 typed array, DOM 객체의 태그도 다루지 않고, `Symbol.toStringTag` 일반은 [심벌](/concepts/symbol)에서 다룹니다. `Function.prototype`의 `Symbol.hasInstance`가 쓰기 불가인 이유의 세부는 명세 NOTE가 bound 함수의 대상을 노출하는 조작을 막기 위한 것이라고 쓴다는 것까지만 가리킵니다. 어떤 타입 확인 방법을 권장하는지는 다루지 않습니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과입니다. 예제 2만 sloppy mode를 전제로 하고, 나머지 예제는 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+### 예제 1: Symbol.hasInstance로 정하는 instanceof
+
+```js file=./examples/has-instance.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었고, 실행이 오류로 멈추면 출력되지 않은 줄 자리에 오류 이름을 적었습니다.)"
+  choices={[
+    'false false true / false false / TypeError',
+    'true false false / true true / true false object',
+    'true false false / yes yes / true false object',
+  ]}
+  answer={1}
+  explanation="instanceof는 오른쪽 값의 Symbol.hasInstance 메서드를 찾아 부르고 반환값에 ToBoolean을 적용합니다. Even의 메서드가 짝수에 true를 돌려주므로 2는 true이고, new Even()은 나머지 연산이 NaN이라 false입니다. Truthy의 메서드는 yes를 돌려주지만 결과는 ToBoolean을 거친 true이고, 보통 객체 one도 메서드가 있으면 오른쪽에 올 수 있습니다. 메서드를 무시하고 프로토타입 체인만 비교한다고 보는 모델은 메서드만 가진 보통 객체 one이 호출할 수 없는 오른쪽 값이 되어 셋째 줄에서 TypeError로 멈추는 첫 번째 선택지, ToBoolean 없이 반환값을 그대로 쓰는 모델은 세 번째 선택지가 됩니다."
+/>
+
+### 예제 2: 상속만 한 Symbol.hasInstance와 대입
+
+```js file=./examples/has-instance-assign.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? sloppy mode(strict mode가 아닌 스크립트)에서 실행합니다. (여러 줄은 ' / '로 이어 적었고, 실행이 오류로 멈추면 출력되지 않은 줄 자리에 오류 이름을 적었습니다.)"
+  choices={[
+    'false false / false false function / true true',
+    'true true / false false function / true true',
+    'false false / false false function / TypeError',
+  ]}
+  answer={0}
+  explanation="Any는 Function.prototype의 Symbol.hasInstance를 상속만 했고 그 프로퍼티는 writable이 false라서 2번 줄의 대입은 실패합니다. sloppy mode에서는 실패가 조용히 무시되므로 Any에 자기 프로퍼티가 생기지 않고 결과도 그대로 false입니다. Object.defineProperty는 대입이 아니라 직접 정의라서 막히지 않으므로 Some은 자기 메서드를 가져 true true입니다. 대입이 결과를 바꾼다고 보는 모델은 첫 줄이 true true인 두 번째 선택지, 정의도 막힌다고 보는 모델은 Object.defineProperty가 정의에 실패해 TypeError로 멈추는 세 번째 선택지가 됩니다. 파일 첫 줄에 use strict를 쓰면 2번 줄에서 TypeError가 납니다."
+/>
+
+### 예제 3: 원시 값과 맞지 않는 오른쪽 값
+
+```js file=./examples/primitive-rhs.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요?"
+  choices={[
+    'true true true / TypeError TypeError / TypeError false TypeError',
+    'false true false / TypeError TypeError / false false false',
+    'false true false / TypeError TypeError / TypeError false false',
+  ]}
+  answer={2}
+  explanation="기본 규칙은 오른쪽이 bound 함수가 아닐 때 왼쪽 값이 원시 값이면 래퍼로 바꾸지 않고 false를 돌려줍니다. 오른쪽 값이 객체가 아니거나 메서드도 없고 호출할 수도 없으면 TypeError이고, 화살표 함수는 prototype이 없어서 왼쪽이 객체일 때 prototype을 읽는 단계에서 TypeError입니다. 왼쪽이 원시 값인 마지막 값은 prototype을 읽기 전에 false로 끝납니다. 원시 값을 래퍼로 바꾼다고 보는 모델은 첫 줄이 true true true이고 셋째 줄 마지막 값도 TypeError인 첫 번째 선택지, 화살표 함수에도 prototype이 있다고 보는 모델은 셋째 줄이 false false false인 두 번째 선택지가 됩니다."
+/>
+
+### 예제 4: bind로 만든 함수
+
+```js file=./examples/bound.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요?"
+  choices={[
+    'object true / true true / true false',
+    'undefined false / true true / false false',
+    'undefined false / true true / true true',
+  ]}
+  answer={1}
+  explanation="bound 함수는 prototype 프로퍼티를 갖지 않고, 기본 메서드는 bound 함수가 아니라 원래 함수에 대해 instanceof를 다시 평가합니다. 그래서 검사하는 시점의 Book.prototype을 읽으므로 prototype을 새 객체로 바꾼 뒤에는 b가 Bound와 Book 모두에 대해 false입니다. bind할 때 prototype이 복사된다고 보는 모델은 첫 줄이 object true이고 셋째 줄이 true false인 첫 번째 선택지, 이미 만든 b도 새 prototype을 따라간다고 보는 모델은 셋째 줄이 true true인 세 번째 선택지가 됩니다."
+/>
+
+### 예제 5: instanceof·Array.isArray·constructor
+
+```js file=./examples/array-checks.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요?"
+  choices={[
+    'true true false / true false true / true true false / false true',
+    'true true false / true true false / true true false / false true',
+    'true false true / true false true / true true false / false true',
+  ]}
+  answer={0}
+  explanation="instanceof는 프로토타입 체인을 비교하고 Array.isArray는 그 객체가 Array exotic object인지 봅니다. Object.create(Array.prototype)는 체인에 Array.prototype이 있어 instanceof Array가 true이지만 배열이 아니고, Array.prototype은 배열이지만 [[Prototype]]이 Object.prototype이라 instanceof Array가 false입니다. constructor는 체인으로 읽는 프로퍼티라 둘 다 true이고 자기 프로퍼티로 덮으면 배열도 false가 됩니다. isArray도 체인을 본다고 보는 모델은 둘째 줄이 true true false인 두 번째 선택지, instanceof가 배열 판정이라고 보는 모델은 첫 줄이 true false true인 세 번째 선택지가 됩니다."
+/>
+
+### 예제 6: Object.prototype.toString의 태그
+
+```js file=./examples/tostring-tags.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '[object Null] [object Undefined] [object Number] [object String] / [object Arguments] [object Function] [object Error] / [object Array] [object Number] [object Object] / [object Object] false [object Array] true',
+    '[object Object] [object Object] [object Number] [object String] / [object Arguments] [object Function] [object Error] / [object Array] [object Number] [object Object] / [object Array] false [object List] true',
+    '[object Null] [object Undefined] [object Number] [object String] / [object Arguments] [object Function] [object Error] / [object Array] [object Number] [object Object] / [object Array] false [object List] true',
+  ]}
+  answer={2}
+  explanation="null과 undefined는 각각 Null과 Undefined 태그이고, 나머지 값은 IsArray와 내부 슬롯·내부 메서드로 builtinTag를 정한 뒤 Symbol.toStringTag가 문자열이면 그것이 태그가 됩니다. 그래서 toStringTag를 Array로 단 보통 객체는 배열이 아닌데도 태그가 Array이고, 진짜 배열에 List를 달면 태그가 List입니다. Date.prototype은 DateValue 슬롯이 없어 Object입니다. toStringTag를 무시한다고 보는 모델은 마지막 줄이 달라지는 첫 번째 선택지, null과 undefined도 객체로 바꾼다고 보는 모델은 첫 줄이 달라지는 두 번째 선택지가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄이고, "N번 줄"은 코드의 줄 번호입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 1: Symbol.hasInstance로 정하는 instanceof'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'true false false / true true / true false object'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: 상속만 한 Symbol.hasInstance와 대입'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'false false / false false function / true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: 원시 값과 맞지 않는 오른쪽 값'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'false true false / TypeError TypeError / TypeError false false'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: bind로 만든 함수'}</td>
+        <td className="border-border border px-3 py-2">
+          {'undefined false / true true / false false'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 5: instanceof·Array.isArray·constructor'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'true true false / true false true / true true false / false true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 6: Object.prototype.toString의 태그'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '[object Null] [object Undefined] [object Number] [object String] / [object Arguments] [object Function] [object Error] / [object Array] [object Number] [object Object] / [object Array] false [object List] true'
+          }
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `true false false`는 `2 instanceof Even`이 `true`, `3 instanceof Even`이 `false`, `new Even() instanceof Even`이 `false`라는 것입니다. `Even`의 `static [Symbol.hasInstance]`가 `value % 2 === 0`을 돌려주므로 결과는 `Even`으로 만들었는지가 아니라 이 식으로 정해지고, `new Even()`은 나머지 연산에서 숫자로 바뀌면 `NaN`이라 `false`입니다(객체가 숫자로 바뀌는 과정은 [객체를 원시 값으로](/concepts/to-primitive)에서 다룹니다). 둘째 줄 `true true`는 메서드가 `'yes'`를 돌려주는 `Truthy`에서 `{}`와 `null` 모두 `true`라는 것으로, 반환값에 ToBoolean이 적용되었습니다. 셋째 줄 `true false object`에서 `one`은 함수가 아니라 `typeof`가 `'object'`인 보통 객체이고, 메서드가 있어 오른쪽에 올 수 있습니다. 메서드를 무시하고 프로토타입 체인만 비교하는 모델이라면 첫 줄이 `false false true`이고 둘째 줄이 `false false`이며, `one`은 호출할 수 없는 오른쪽 값이라 셋째 줄 대신 `TypeError`로 멈춥니다. ToBoolean 없이 메서드의 반환값을 그대로 쓰는 모델이라면 둘째 줄이 `yes yes`입니다.
+
+### 예제 2
+
+첫 줄 `false false`에서 첫 값은 `{} instanceof Any`가 `false`라는 것이고, 둘째 값은 2번 줄의 대입이 실패해 `Any`에 `Symbol.hasInstance`가 자기 프로퍼티로 생기지 않았다는 것입니다. 둘째 줄 `false false function`은 `Function.prototype`의 이 프로퍼티가 `writable`도 `configurable`도 `false`이고 값은 함수라는 것입니다. 이 가운데 대입이 실패하는 원인은 `writable`이 `false`인 것입니다. 셋째 줄 `true true`는 `Object.defineProperty`로 정의한 `Some`은 자기 프로퍼티를 갖고 `{} instanceof Some`이 `true`라는 것입니다. 대입이 결과를 바꾸는 모델이라면 첫 줄이 `true true`입니다. 정의도 막힌다는 모델이라면 7번 줄의 `Object.defineProperty`가 정의에 실패해 셋째 줄 대신 `TypeError`로 멈춥니다. 이 예제는 sloppy mode를 전제로 하며, 첫 줄에 `'use strict';`를 쓰면 2번 줄이 TypeError를 던집니다.
+
+### 예제 3
+
+첫 줄 `false true false`는 `'a' instanceof String`이 `false`이고 `Object('a') instanceof String`이 `true`이며 `1 instanceof Number`가 `false`라는 것으로, 원시 값은 래퍼로 바뀌지 않습니다. 둘째 줄 `TypeError TypeError`는 오른쪽이 숫자 `1`인 경우와 메서드도 없고 호출할 수도 없는 `{}`인 경우입니다. 셋째 줄 `TypeError false false`에서 첫 값은 화살표 함수에 `prototype`이 없어 왼쪽이 `{}`일 때 TypeError라는 것이고, 둘째 값은 `function () {}`에는 `prototype`이 있어 `false`라는 것이며, 마지막 값은 왼쪽이 원시 값 `1`이라 `prototype`을 읽지 않고 `false`로 끝난다는 것입니다. 원시 값을 래퍼로 바꾸는 모델이라면 첫 줄이 `true true true`이고 셋째 줄이 `TypeError false TypeError`입니다. 화살표 함수도 `prototype`을 가진다는 모델이라면 셋째 줄이 `false false false`입니다. 오른쪽 값을 먼저 모두 검사하는 규칙이었다면 셋째 줄 마지막 값도 `TypeError`였을 것입니다.
+
+### 예제 4
+
+첫 줄 `undefined false`는 bound 함수 `Bound`에 `prototype`이 없고 자기 프로퍼티도 아니라는 것입니다. 둘째 줄 `true true`는 `b instanceof Bound`와 `new Bound() instanceof Book`이 모두 `true`라는 것입니다. 셋째 줄 `false false`는 `Book.prototype`을 새 객체로 바꾼 뒤 `b instanceof Bound`와 `b instanceof Book`이 모두 `false`라는 것으로, `b instanceof Bound`가 검사 시점의 `Book.prototype`을 읽는다는 근거입니다. `bind`할 때 `prototype`이 복사된다는 모델이라면 첫 줄이 `object true`이고 셋째 줄이 `true false`입니다. 이미 만든 `b`도 새 `prototype`을 따라간다는 모델이라면 셋째 줄이 `true true`입니다.
+
+### 예제 5
+
+첫 줄 `true true false`는 `[]`, `Object.create(Array.prototype)`, `Array.prototype`의 `instanceof Array` 결과입니다. 둘째 줄 `true false true`는 같은 세 값의 `Array.isArray` 결과로, 가운데 값이 `instanceof`와 반대이고 셋째 값도 반대입니다. 셋째 줄 `true true false`는 `real.constructor === Array`와 `fake.constructor === Array`가 `true`이고 `fake`에는 자기 `constructor` 프로퍼티가 없다는 것입니다. 넷째 줄 `false true`는 `real.constructor = Object` 뒤 `real.constructor === Array`는 `false`이고 `Array.isArray(real)`은 `true`라는 것입니다. `Array.isArray`도 프로토타입 체인을 본다는 모델이라면 둘째 줄이 `true true false`입니다. `instanceof`가 배열 판정이라는 모델이라면 첫 줄이 `true false true`입니다.
+
+### 예제 6
+
+첫 줄은 `null`, `undefined`, 숫자, 문자열의 태그가 각각 `Null`, `Undefined`, `Number`, `String`이라는 것입니다. 둘째 줄은 `arguments`, 함수, `new Error`로 만든 에러의 태그가 `Arguments`, `Function`, `Error`라는 것입니다. 셋째 줄 `[object Array] [object Number] [object Object]`는 `Array.prototype`이 Array exotic object이고, `Number.prototype`이 `[[NumberData]]`를 가지며, `Date.prototype`은 `[[DateValue]]`가 없어 `Object`라는 것입니다. 넷째 줄 `[object Array] false [object List] true`는 `Symbol.toStringTag`가 `'Array'`인 보통 객체의 태그가 `[object Array]`인데도 `Array.isArray`가 `false`이고, 진짜 배열에 `'List'`를 달면 태그가 `[object List]`가 되지만 `Array.isArray`는 `true`라는 것입니다. `Symbol.toStringTag`를 무시하는 모델이라면 넷째 줄이 `[object Object] false [object Array] true`입니다. `null`과 `undefined`도 객체로 바꾼 뒤 태그를 정하는 모델이라면 첫 줄이 `[object Object] [object Object] [object Number] [object String]`입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="instanceof는 오른쪽 값의 prototype이 체인에 있는지만 본다">
+
+보통 함수에서는 상속한 `Symbol.hasInstance` 메서드가 체인을 비교하지만, 오른쪽 값이 자기 메서드를 가지면 그 메서드의 반환값이 결과를 정합니다. 예제 1에서 `2 instanceof Even`은 `true`이고 `new Even() instanceof Even`은 `false`입니다. 보통 함수에서 `instanceof`가 체인과 무엇을 비교하는지는 [프로토타입 체인](/concepts/prototype-chain)에서 봅니다.
+
+</Callout>
+
+<Callout type="misconception" title="보통 함수에 Symbol.hasInstance를 대입하면 instanceof가 바뀐다">
+
+자기 프로퍼티 없이 `Function.prototype`의 쓰기 불가 프로퍼티를 상속만 한 함수에는 대입이 실패합니다. sloppy mode에서는 조용히 무시되어 예제 2 첫 줄처럼 `instanceof`의 결과도 `Any`의 자기 프로퍼티 여부도 그대로입니다. 메서드를 바꾸려면 `Object.defineProperty`나 클래스의 `static` 메서드처럼 직접 정의해야 합니다(예제 2 셋째 줄).
+
+</Callout>
+
+<Callout type="misconception" title="Object.prototype.toString이 [object Array]면 배열이다">
+
+태그는 `Symbol.toStringTag`로 덮을 수 있습니다. 예제 6 넷째 줄에서 `{ [Symbol.toStringTag]: 'Array' }`는 태그가 `[object Array]`인데도 `Array.isArray`가 `false`이고, 진짜 배열의 태그는 `[object List]`가 될 수 있습니다.
+
+</Callout>
+
+<Callout type="misconception" title="constructor === Array로 배열인지 알 수 있다">
+
+`constructor`는 체인으로 읽는 프로퍼티이고, 대입하면 그 값에 자기 프로퍼티가 생겨 상속한 값을 가립니다. 예제 5 셋째 줄에서 배열이 아닌 `Object.create(Array.prototype)`로 만든 값도 `true`이고, 넷째 줄에서 `real.constructor = Object`를 하면 진짜 배열도 `false`입니다. 이때 `Array.isArray`는 그대로 `true`입니다.
+
+</Callout>

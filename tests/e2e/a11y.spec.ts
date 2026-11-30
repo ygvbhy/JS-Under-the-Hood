@@ -65,6 +65,7 @@ import {
   PROXY_REFLECT_PATH,
   STATIC_PRIVATE_INHERITANCE_PATH,
   REGEXP_FLAGS_PATH,
+  TYPE_CHECKING_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -986,6 +987,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 정규식 플래그', async ({ page }) => {
       await page.goto(REGEXP_FLAGS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 타입 확인 방법', async ({ page }) => {
+      await page.goto(TYPE_CHECKING_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

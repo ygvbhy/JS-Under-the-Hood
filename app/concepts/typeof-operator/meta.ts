@@ -34,7 +34,7 @@ export const concept = {
     { label: '숫자 타입', slug: 'number-type' },
     { label: '함수 선언과 함수 표현식' },
   ],
-  related: ['number-type', 'primitives-and-objects', 'equality-operators', 'tdz'],
+  related: ['number-type', 'primitives-and-objects', 'equality-operators', 'tdz', 'type-checking'],
   examples: [
     {
       id: 'primitives',
@@ -72,7 +72,7 @@ export const concept = {
     '선언은 있지만 그 선언보다 앞에서 let·const 변수에 typeof를 쓰면 ReferenceError가 납니다. 이 동작(TDZ)은 TDZ 개념에서 다루며, 이 페이지의 예제는 선언 뒤에만 typeof를 씁니다.',
     "함수가 'function'인 기준은 명세의 [[Call]] 내부 메서드(호출할 수 있는지)입니다. 이 페이지는 함수 선언과 함수 표현식만 예로 들며, 화살표 함수·클래스·메서드는 다루지 않습니다.",
     "typeof null이 'object'인 것은 명세의 typeof 결과 규칙이 그렇게 정하기 때문입니다. 그렇게 정해진 역사적 배경은 다루지 않습니다(MDN 참고).",
-    '배열·래퍼 객체 등 다른 객체의 typeof 결과와 instanceof 같은 다른 타입 확인 방법은 다루지 않습니다.',
+    '배열·래퍼 객체 등 다른 객체의 typeof 결과는 다루지 않고, instanceof 같은 다른 타입 확인 방법은 타입 확인 방법 개념에서 다룹니다.',
     "브라우저 호스트의 document.all(명세 부록 B [[IsHTMLDDA]])은 typeof가 'undefined'를 돌려주는 예외인데 다루지 않습니다.",
     'console.log는 호스트 API이며 문자열을 따옴표 없이 출력합니다. 예제 출력의 object, number2 등은 모두 문자열입니다.',
   ],

@@ -53,6 +53,7 @@ export const concept = {
     'new-operator',
     'array-method-pitfalls',
     'error-objects',
+    'type-checking',
   ],
   examples: [
     {
