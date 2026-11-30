@@ -1774,6 +1774,36 @@ describe('프리렌더 (static-private-inheritance)', () => {
   })
 })
 
+// regexp-flags: 결과 표·플래그 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (regexp-flags)', () => {
+  const html = read('concepts/regexp-flags/index.html')
+  const text = htmlToText(html)
+
+  it('결과 표와 플래그 표 region이 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', '플래그 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(6)
+    for (const answer of [
+      'false true / false false false / true true',
+      'false true false true / false false true / ["a","b","c"]',
+      'false true true true / false true k true / false true S / false false SS',
+      '2 false true / true false / 1 2 / true true / false 5',
+      'false true / true true / false true false',
+      'gimsuy a true false / false function / gsy / ms SyntaxError SyntaxError',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

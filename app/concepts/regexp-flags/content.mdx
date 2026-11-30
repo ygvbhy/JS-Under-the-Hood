@@ -1,0 +1,416 @@
+`/a.b/.test('a\nb')`는 왜 `false`일까요? `.`은 아무 글자와 매치된다고 생각하기 쉽지만, 문자열 `'a\nb'`의 `\n` 자리에서는 매치되지 않습니다. 이 페이지는 정규식에 붙이는 플래그 네 가지가 무엇을 바꾸는지 확인합니다. s 플래그는 `.`이 매치하는 문자를, m 플래그는 `^`와 `$`가 성공하는 위치를, i 플래그는 비교하기 전에 글자를 바꾸는 규칙을, u 플래그는 패턴과 문자열을 나눠 보는 한 칸의 단위를 바꿉니다. u는 패턴 문법도 바꾸지만 이 페이지는 그 부분을 다루지 않습니다. 이 플래그들을 모아 만드는 `flags` 문자열도 함께 봅니다. g와 y 플래그는 [정규 표현식의 g 플래그](/concepts/regexp-lastindex)에서 다룹니다. 예외를 잡는 `try…catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+## 동작 원리
+
+### .은 줄 끝 문자를 뺀 문자와 매치한다
+
+정규식 객체를 만들 때 RegExpInitialize가 flags 문자열의 글자를 보고 정규식 레코드의 값을 정합니다. flags에 `i`가 있으면 `[[IgnoreCase]]`, `m`이 있으면 `[[Multiline]]`, `s`가 있으면 `[[DotAll]]`, `u`가 있으면 `[[Unicode]]`, `v`가 있으면 `[[UnicodeSets]]`가 true가 되고, 해당 글자가 없으면 false입니다. `u`와 `v`를 함께 주면 SyntaxError이므로 `v`를 쓴 정규식에서 `[[Unicode]]`는 false입니다. 이 절부터 네 절은 패턴을 해석하고 실행하는 단계가 flags의 값을 어떻게 보는지 하나씩 살펴봅니다. 앞의 세 절의 단계는 정규식 레코드의 값을 보고, 네 번째 절(u 플래그)의 패턴 해석과 입력 분할은 flags의 `u`·`v`를 직접 봅니다.
+
+패턴의 `.`은 CompileAtom이 문자 집합으로 바꿉니다. 먼저 AllCharacters가 모든 문자를 모은 집합을 주는데, `u`(또는 `v`)가 없으면 모든 코드 유닛이고 있으면 모든 코드 포인트입니다. 그 뒤 `[[DotAll]]`이 true가 아니면 이 집합에서 LineTerminator에 해당하는 문자를 뺍니다. LineTerminator는 LF(U+000A), CR(U+000D), LS(U+2028), PS(U+2029) 네 개입니다. NEL(U+0085)과 탭은 여기에 들지 않고, 세로 탭과 폼 피드도 들지 않습니다. 이 페이지는 예제로 싣지 않고 따로 Node에서 실행해 확인한 코드를 확인용 코드라고 부릅니다(`/a.b/`가 `'a\u000Bb'`와 `'a\u000Cb'`에서 `true`인 것을 확인용 코드로 확인했습니다).
+
+그래서 `/a.b/.test('a\nb')`가 `false`인 것은 CompileAtom이 `.`의 문자 집합에서 LineTerminator 네 개를 빼기 때문입니다. 특별하게 취급되는 것은 `\n` 하나가 아니라 이 네 문자이고, 그 취급은 이 제외 단계로 정해져 있습니다. 정규식 레코드의 `[[DotAll]]`은 RegExpInitialize가 flags의 `s`로 정하므로, `s` 플래그를 붙이면 이 제외 단계가 일어나지 않아 `/a.b/s.test('a\nb')`는 `true`입니다. 예제 1은 `.`이 `\n`, `\r`, LS, PS에서는 매치하지 못하고 NEL과 탭에서는 매치하는 것을 보이고, s 플래그는 `\n`에서만 확인합니다. 나머지 세 문자에서도 `/a.b/s`가 `true`인 것은 확인용 코드로 확인했습니다.
+
+### m 플래그는 ^와 $가 성공하는 위치만 바꾼다
+
+`^`와 `$`는 문자 하나와 매치하지 않고 위치가 조건을 만족하는지만 봅니다(CompileAssertion). `^`는 위치 `e`가 0이거나, `[[Multiline]]`이 true이고 `e` 바로 앞 문자가 LineTerminator이면 성공합니다. `$`는 `e`가 입력의 길이와 같거나, `[[Multiline]]`이 true이고 `e` 위치의 문자가 LineTerminator이면 성공합니다. `[[Multiline]]`은 flags의 `m`이 정합니다.
+
+그래서 m이 없으면 `^`는 문자열의 맨 앞에서만, `$`는 문자열의 맨 끝에서만 성공합니다. `/a$/.test('a\n')`가 `false`인 것은 `a` 뒤에 줄바꿈이 있어도 위치가 입력의 끝이 아니기 때문입니다. m은 이 두 조건만 바꾸고 `.`의 문자 집합은 건드리지 않으므로, `/a.b/m.test('a\nb')`는 여전히 `false`입니다. `^`와 `$`가 보는 LineTerminator도 위 네 개와 같다는 것은 명세의 서술에 따른 것이고, 예제 2가 보이는 것은 `\n`과 LS입니다.
+
+### i 플래그는 비교하기 전에 글자를 바꾼다
+
+`[[IgnoreCase]]`가 true이면 패턴의 글자와 문자열의 글자를 각각 Canonicalize로 바꾼 값이 같을 때 매치합니다. Canonicalize는 `u`(또는 `v`)가 있는지에 따라 두 갈래입니다.
+
+`u`가 없는 갈래는 글자를 `toUpperCase`한 결과를 쓰되(명세가 쓰는 toUppercase는 Unicode Default Case Conversion이고, `String.prototype.toUpperCase`가 쓰는 것과 같은 변환입니다) 두 가지 예외가 있습니다. 결과가 코드 유닛 하나가 아니면 원래 글자를 그대로 돌려주고, 원래 글자가 128 이상인데 결과가 128 미만이면 원래 글자를 그대로 돌려줍니다. 예제 3은 줄마다 원인이 다릅니다.
+
+- 첫 줄 넷째 값은 `u`가 없는 갈래도 비ASCII 글자를 `toUpperCase`로 바꾼다는 근거입니다. `/\u00E9/i`가 `'\u00C9'`와 `u` 없이도 매치하는데(U+00E9와 U+00C9, 첫 줄 넷째 값 `true`), 둘의 `toUpperCase` 결과가 같기 때문입니다. ASCII 글자만 대소문자를 무시하는 규칙이었다면 이 값은 `false`였을 것입니다.
+- 둘째 줄의 켈빈 기호 U+212A는 `toUpperCase` 결과가 자기 자신입니다(둘째 줄 마지막 값 `true`). `'k'`는 `'K'`(U+004B)가 되어 둘이 다르므로 `/k/i`는 매치하지 못합니다. 같은 줄의 `'k'`는 `toLowerCase` 결과이고, 양쪽을 `toLowerCase`해 비교하는 규칙이었다면 이 글자는 `'k'`와 같아졌을 것입니다.
+- 셋째 줄의 U+017F(LATIN SMALL LETTER LONG S)는 `toUpperCase` 결과가 `'S'`(셋째 줄 출력)입니다. 하지만 원래 값이 128 이상이고 결과가 128 미만이라 위의 두 번째 예외에 걸려 원래 글자 그대로 남고, `'s'`가 바뀐 `'S'`와 달라서 `/s/i`는 매치하지 못합니다. 예외 없이 `toUpperCase` 결과를 그대로 쓰는 규칙이었다면 매치했을 것입니다.
+- 넷째 줄의 `ß`는 `toUpperCase` 결과가 `'SS'`입니다. 이것은 [문자열 길이와 UTF-16](/concepts/string-utf16)에서 본 것과 같은 결과인데, 정규식은 패턴의 글자 하나를 문자열의 글자 하나와 비교하므로 `/ß/i`는 `'SS'`와 매치하지 못합니다(`'SS'`는 코드 유닛 하나가 아니므로 첫 번째 예외에 따라 `ß`는 그대로 남습니다). 이 줄은 문자열 전체를 `toUpperCase`해 비교하는 규칙을 배제하지만, 규칙의 근거는 출력이 아니라 명세의 서술입니다.
+
+`u`가 있는 갈래는 CaseFolding.txt의 simple 또는 common 매핑을 씁니다. 같은 알고리즘의 NOTE가 이 갈래의 한 가지 예를 이렇게 씁니다.
+
+> The simple mapping always maps to a single code point, so it does not map, for example, ß (U+00DF LATIN SMALL LETTER SHARP S) to ss or SS.
+
+이 NOTE는 `u`가 있는 갈래를 설명하는 문장입니다. 예제 3에서 u를 함께 쓴 `/k/iu`와 `/s/iu`는 켈빈 기호와 U+017F에서 `true`이고 `/ß/iu`는 `'SS'`에서 `false`이므로, u는 i의 비교 방식을 바꿉니다. 비교 결과는 구현(엔진)이 따르는 유니코드 데이터 판에 따릅니다.
+
+### u 플래그는 한 칸을 코드 포인트로 바꾼다
+
+RegExpInitialize는 `u`나 `v`가 있으면 패턴 텍스트를 코드 포인트 목록으로 읽고, 없으면 16비트 요소 각각을 BMP 코드 포인트로 해석합니다(서로게이트 쌍을 합치는 디코딩을 하지 않습니다). RegExpBuiltinExec는 문자열 입력도 같은 기준으로 나눕니다. `u`나 `v`가 있으면 코드 포인트 목록으로, 없으면 코드 유닛 목록으로 보고 목록의 각 요소를 문자 하나로 여깁니다.
+
+[문자열 길이와 UTF-16](/concepts/string-utf16)에서 본 것처럼 `'😀'`는 코드 유닛 두 개(서로게이트 쌍)입니다. u가 없으면 이 문자열은 칸 두 개이므로 `/^.$/`는 `false`이고 `/^..$/`는 `true`이며, `match(/./)`가 돌려준 배열의 0번 요소는 코드 유닛 하나인 길이 1짜리 문자열입니다. u가 있으면 이 쌍이 한 칸이라 `/^.$/u`가 `true`이고 `match(/./u)`가 돌려준 배열의 0번 요소는 길이가 2입니다. u는 문자열 자체를 바꾸지 않습니다. `'😀'.length`는 늘 2이고, 바뀌는 것은 정규식이 문자열을 나눠 보는 단위입니다. BMP 문자 `'가'`는 코드 유닛 하나이므로 u가 있든 없든 한 칸입니다(예제 4 넷째 줄).
+
+한 칸은 코드 포인트이지 화면에 보이는 한 글자가 아닙니다. 예를 들어 ZWJ(U+200D)로 이은 가족 이모지 `'\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'`는 화면에는 한 글자처럼 보이지만 코드 포인트가 다섯 개라서 `/^.$/u`가 `false`이고 `match(/./gu).length`가 5입니다(예제 4 다섯째 줄). 이 페이지는 이 이모지가 코드 포인트 여러 개라는 점까지만 가리킵니다.
+
+### u가 없으면 문자 클래스도 코드 유닛을 담는다
+
+패턴 텍스트도 같은 기준으로 읽으므로, u가 없는 `/[😀]/`의 문자 클래스는 이모지 하나가 아니라 코드 유닛 두 개(앞 절의 서로게이트 쌍의 앞쪽과 뒤쪽)를 원소로 가진 클래스입니다. 그래서 예제 5에서 `/^[😀]$/`는 문자열 `'😀'`와 매치하지 못하지만(칸이 둘인데 클래스는 한 칸), `+`를 붙인 `/^[😀]+$/`는 매치합니다. 두 코드 유닛이 모두 클래스의 원소이기 때문에 순서가 거꾸로인 문자열이나 반쪽 하나만 있는 문자열도 매치합니다.
+
+u가 있으면 클래스의 원소는 코드 포인트 U+1F600 하나입니다. `/^[😀]$/u`는 `'😀'`와 매치하고, 짝 없는 서로게이트로만 이뤄진 입력은 그 코드 포인트가 아니므로 매치하지 못합니다. 짝 없는 서로게이트는 호스트마다 출력이 다를 수 있어 예제는 불리언 결과만 출력합니다.
+
+### flags는 정해진 순서로 만든 문자열이다
+
+`flags` 프로퍼티를 읽으면 getter가 정규식 객체의 `hasIndices`, `global`, `ignoreCase`, `multiline`, `dotAll`, `unicode`, `unicodeSets`, `sticky`를 이 순서로 `Get`해서, `ToBoolean`이 true인 것의 글자를 차례로 이어 붙인 문자열을 돌려줍니다. 글자 순서는 `d g i m s u v y`이고 알파벳순과 같습니다. 그래서 `/a/yusmig`의 `flags`는 쓴 순서와 상관없이 `'gimsuy'`입니다(예제 6 첫 줄). getter는 `this`가 객체가 아니면 TypeError입니다. 이 단계는 프로퍼티를 읽는 것이므로, 보통 객체 `{ sticky: true, global: true, dotAll: 1 }`에 getter를 부르면 `'gsy'`가 나옵니다(예제 6 셋째 줄, `dotAll: 1`도 `ToBoolean`으로 true가 됩니다).
+
+`dotAll`, `unicode` 같은 프로퍼티는 정규식 객체의 자기 프로퍼티가 아니라 `RegExp.prototype`의 접근자입니다(예제 6 둘째 줄의 `false function`, [프로퍼티 어트리뷰트와 접근자](/concepts/property-attributes) 참고). 이 접근자들은 정규식 객체의 내부 값(RegExpHasFlag가 보는 `[[OriginalFlags]]`)을 읽으므로, 정규식이 아닌 보통 객체에 `dotAll` getter를 부르면 TypeError이고 `RegExp.prototype` 자신에서는 `undefined`입니다(확인용 코드).
+
+flags 문자열의 검사는 RegExpInitialize가 합니다. `d g i m s u v y` 밖의 글자가 있거나 같은 글자가 두 번 있으면 SyntaxError이고, 예제 6 마지막 줄의 `make('gg')`와 `make('x')`가 이 경우입니다. `u`와 `v`를 함께 주는 것도 패턴을 해석하는 ParsePattern 첫 단계에서 SyntaxError입니다(`new RegExp('a', 'uv')`, 확인용 코드). 정규식 리터럴 `/a/gg`의 중복·모르는 플래그는 스크립트를 실행하기 전에 걸러지는 조기 오류이므로, 예제는 실행 중에 오류를 볼 수 있는 `new RegExp` 생성자를 씁니다.
+
+### 이 페이지가 다루지 않는 것
+
+g와 y 플래그와 `lastIndex`는 [정규 표현식의 g 플래그](/concepts/regexp-lastindex)에서 다루고, d와 v 플래그는 아래 플래그 표의 한 줄로만 다룹니다. ES2025의 패턴 수정자(`(?s:…)`, `(?i:…)`, `(?m:…)`)는 패턴의 일부에서만 `[[DotAll]]`, `[[IgnoreCase]]`, `[[Multiline]]`을 바꿀 수 있으므로, 이 페이지의 설명은 수정자를 쓰지 않은 패턴을 전제로 합니다. u 플래그가 빈 매치 뒤의 다음 위치를 정하는 방식은 [matchAll](/concepts/match-all)에서 다룹니다. 패턴 문법 전반과 부록 B의 웹 호환 문법, 화면에 보이는 한 글자(자소 클러스터) 단위의 분할, 로캘에 따른 대소문자 비교는 다루지 않습니다. 문자열의 `replace`와 `split`에서 정규식을 쓰는 방법은 [문자열 replace와 split](/concepts/string-replace-split)에서 다룹니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과입니다. 모든 예제는 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+### 예제 1: .과 줄 끝 문자, s 플래그
+
+```js file=./examples/dot-line-terminator.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요?"
+  choices={[
+    'false true / true true true / true true',
+    'false true / false false false / true true',
+    'false true / false false false / false true',
+  ]}
+  answer={1}
+  explanation="점은 LF, CR, LS, PS 네 개를 뺀 문자와 매치하므로 s가 없는 /a.b/는 CR, LS, PS를 거부하고 NEL과 탭은 받으며, s가 있으면 LF도 받습니다. LF만 뺀다고 보는 모델은 둘째 줄이 true true true인 첫 번째 선택지, NEL까지 뺀다고 보는 모델은 셋째 줄이 false true인 세 번째 선택지가 됩니다."
+/>
+
+### 예제 2: ^·$와 m 플래그
+
+```js file=./examples/anchors-multiline.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요?"
+  choices={[
+    'false true false true / false false true / ["a","b","c"]',
+    'false true false true / true false true / ["a","b","c"]',
+    'false true false true / false true true / ["a","b","c"]',
+  ]}
+  answer={0}
+  explanation="m 플래그는 ^와 $가 성공하는 위치만 바꾸므로 /a.b/m은 줄바꿈과 매치하지 못해 둘째 줄 첫 값이 false이고, m이 없는 $는 문자열 끝의 줄바꿈 바로 앞에서 성공하지 못해 둘째 값도 false입니다. m이 점도 바꾼다고 보는 모델은 둘째 줄이 true false true인 두 번째 선택지, $가 끝의 줄바꿈 앞에서도 성공한다고 보는 모델은 둘째 줄이 false true true인 세 번째 선택지가 됩니다."
+/>
+
+### 예제 3: i 플래그와 u
+
+```js file=./examples/ignore-case.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요?"
+  choices={[
+    'false true true true / true true k true / false false S / false false SS',
+    'false true true true / false false k true / false false S / false false SS',
+    'false true true true / false true k true / false true S / false false SS',
+  ]}
+  answer={2}
+  explanation="u가 없는 i는 toUpperCase 결과를 쓰는 규칙으로 비교합니다. 켈빈 기호 U+212A는 toUpperCase가 자기 자신이라 k와 달라 둘째 줄 첫 값이 false이고, U+017F는 128 이상에서 128 미만으로 바뀌는 매핑을 쓰지 않는 예외 때문에 s와 달라 셋째 줄 첫 값이 false이며, ß는 SS와 한 글자씩 비교되어 false입니다. U+00E9와 U+00C9는 toUpperCase 결과가 같아 u가 없어도 첫 줄 넷째 값이 true이므로, ASCII 글자만 대소문자를 무시한다고 보는 모델은 배제됩니다. u를 함께 쓰면 simple case folding으로 앞의 두 글자는 true가 됩니다. 양쪽을 toLowerCase해 비교한다고 보는 모델은 첫 번째 선택지, u가 i의 비교 방식을 바꾸지 않는다고 보는 모델은 두 번째 선택지가 됩니다."
+/>
+
+### 예제 4: u 플래그와 .의 매치 단위
+
+```js file=./examples/unicode-dot.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요?"
+  choices={[
+    '2 false false / true true / 1 1 / true true / false 8',
+    '2 false true / true false / 1 2 / true true / false 5',
+    '2 true true / false false / 2 2 / true true / false 5',
+  ]}
+  answer={1}
+  explanation="u가 없으면 패턴과 문자열을 코드 유닛 단위로 나누므로 길이 2인 이모지는 점 하나가 아니라 둘과 매치하고 match(/./)가 돌려준 배열의 0번 요소는 길이 1인 문자열입니다. u가 있으면 코드 포인트 하나가 한 칸이라 ^.$가 true이고 match(/./u)의 0번 요소는 길이 2인 문자열입니다. 가는 코드 유닛 하나라 둘 다 true입니다. 가족 이모지는 코드 포인트가 다섯 개라 u가 있어도 ^.$가 false이고 match(/./gu)의 길이가 5이므로, 화면에 보이는 한 글자 단위로 본다고 하는 모델은 배제됩니다. u가 점의 매치 단위를 바꾸지 않는다고 보는 모델은 첫 번째 선택지, u가 없어도 점이 코드 포인트 하나와 매치한다고 보는 모델은 세 번째 선택지가 됩니다."
+/>
+
+### 예제 5: u 플래그와 문자 클래스
+
+```js file=./examples/unicode-class.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요?"
+  choices={[
+    'false true / true true / false true false',
+    'true true / true false / false false false',
+    'false false / true true / true true true',
+  ]}
+  answer={0}
+  explanation="u가 없으면 이모지 문자 클래스는 코드 유닛 두 개를 원소로 가진 클래스라서 한 칸만 매치하는 ^[이모지]$는 이모지에 false이고, +를 붙이면 true이며, 순서가 거꾸로이거나 반쪽 하나만 있어도 매치합니다. u가 있으면 클래스의 원소는 코드 포인트 하나라 이모지에는 true이고 짝 없는 서로게이트로 된 입력은 매치하지 못합니다. u가 없어도 클래스가 이모지 하나를 담는다고 보는 모델은 두 번째 선택지, u가 문자 클래스에 영향이 없다고 보는 모델은 세 번째 선택지가 됩니다."
+/>
+
+### 예제 6: flags 문자열과 플래그 getter
+
+```js file=./examples/flags.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 전체 출력은 무엇일까요?"
+  choices={[
+    'yusmig a true false / false function / gsy / sm SyntaxError SyntaxError',
+    'gimsuy a true false / false function / gsy / ms g SyntaxError',
+    'gimsuy a true false / false function / gsy / ms SyntaxError SyntaxError',
+  ]}
+  answer={2}
+  explanation="flags getter는 hasIndices부터 sticky까지 차례로 읽어 만들므로 쓴 순서와 무관하게 gimsuy이고 sm은 ms가 되며, 같은 글자를 두 번 쓰거나 모르는 글자를 쓰면 SyntaxError입니다. 쓴 순서 그대로라고 보는 모델은 첫 줄이 yusmig이고 마지막 줄이 sm인 첫 번째 선택지, 중복이 하나로 합쳐진다고 보는 모델은 마지막 줄이 ms g SyntaxError인 두 번째 선택지가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄이고, "N번 줄"은 코드의 줄 번호입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: .과 줄 끝 문자, s 플래그'}</td>
+        <td className="border-border border px-3 py-2">
+          {'false true / false false false / true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: ^·$와 m 플래그'}</td>
+        <td className="border-border border px-3 py-2">
+          {'false true false true / false false true / ["a","b","c"]'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: i 플래그와 u'}</td>
+        <td className="border-border border px-3 py-2">
+          {'false true true true / false true k true / false true S / false false SS'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: u 플래그와 .의 매치 단위'}</td>
+        <td className="border-border border px-3 py-2">
+          {'2 false true / true false / 1 2 / true true / false 5'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: u 플래그와 문자 클래스'}</td>
+        <td className="border-border border px-3 py-2">
+          {'false true / true true / false true false'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 6: flags 문자열과 플래그 getter'}</td>
+        <td className="border-border border px-3 py-2">
+          {'gimsuy a true false / false function / gsy / ms SyntaxError SyntaxError'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `false true`는 `'a\nb'`에서 s가 없는 `/a.b/`는 `false`이고 `/a.b/s`는 `true`라는 것입니다. 둘째 줄 `false false false`는 `.`이 CR, LS(U+2028), PS(U+2029)와 매치하지 못한다는 것입니다. 셋째 줄 `true true`는 NEL(U+0085)과 탭에서는 `.`이 매치한다는 것입니다. 줄 끝 문자가 LF 하나뿐이라고 보는 모델이라면 둘째 줄이 `true true true`이고, NEL까지 줄 끝 문자라고 보는 모델이라면 셋째 줄이 `false true`입니다. 이 예제에서 s 플래그가 보인 것은 LF뿐이며, CR, LS, PS에서도 `/a.b/s`가 `true`인 것은 확인용 코드로 확인했습니다.
+
+### 예제 2
+
+첫 줄 `false true false true`는 `'a\nb'`에서 `/^b/`가 `false`이고 `/^b/m`이 `true`이며, `/a$/`가 `false`이고 `/a$/m`이 `true`라는 것입니다. 둘째 줄 첫 값 `false`는 m이 있어도 `/a.b/m`이 줄바꿈과 매치하지 못한다는 것이고, 둘째 값 `false`는 m이 없는 `/a$/`가 `'a\n'`에서 매치하지 못한다는 것입니다. 셋째 값 `true`는 m의 `^`가 LS(U+2028) 바로 뒤에서도 성공한다는 것입니다. 셋째 줄 `["a","b","c"]`는 `'a\nb\nc'.match(/^./gm)`이 세 줄의 첫 글자를 모두 모았다는 것입니다. m이 `.`도 바꾼다고 보는 모델이라면 둘째 줄이 `true false true`이고, `$`가 끝의 줄바꿈 앞에서도 성공한다고 보는 모델이라면 둘째 줄이 `false true true`입니다.
+
+### 예제 3
+
+첫 줄 `false true true true`는 i가 있어야 `/abc/`와 `'ABC'`가 매치하고 `/ABC/i`와 `'abc'`도 매치한다는 것입니다. 넷째 값 `true`는 `/\u00E9/i`가 `'\u00C9'`와 `u` 없이도 매치한다는 것으로, 비ASCII 글자도 `toUpperCase`로 바뀝니다. ASCII 글자만 대소문자를 무시하는 모델이라면 첫 줄이 `false true true false`입니다. 둘째 줄에서 `/k/i`는 켈빈 기호 U+212A와 `false`이고 `/k/iu`는 `true`입니다. 이어지는 `k`는 `toLowerCase` 결과, 마지막 `true`는 `toUpperCase` 결과가 자기 자신이라는 것으로, 원인은 앞의 켈빈 기호 단락과 같습니다. 셋째 줄에서 `/s/i`는 U+017F와 `false`이고 `/s/iu`는 `true`이며, 출력 `S`는 U+017F의 `toUpperCase` 결과입니다. 첫 줄 넷째 값에서 비ASCII 글자도 `toUpperCase` 결과로 바뀐다는 것이 보이는데도 이 줄의 `/s/i`가 U+017F와 매치하지 못하므로, 128 이상에서 128 미만으로 바뀌는 매핑을 쓰지 않는 예외가 있다는 것이 첫 줄과 셋째 줄에서 함께 드러납니다. 이 결과를 그대로 쓰는 규칙이었다면 셋째 줄 첫 값이 `true`였을 것입니다. 넷째 줄 `false false SS`에서 `/ß/i`와 `/ß/iu` 모두 `'SS'`와 매치하지 못하고, `ß`의 `toUpperCase`는 `SS`입니다. 양쪽을 `toLowerCase`해 비교하는 모델이라면 둘째 줄이 `true true k true`이고 셋째 줄이 `false false S`입니다. 문자열 전체를 `toUpperCase`해 비교하는 모델이라면 셋째 줄이 `true true S`이고 넷째 줄이 `true true SS`입니다. u가 i의 비교 방식을 바꾸지 않는다는 모델이라면 둘째 줄이 `false false k true`이고 셋째 줄이 `false false S`입니다.
+
+### 예제 4
+
+첫 줄 `2 false true`에서 `2`는 `'😀'.length`, `false`는 u가 없는 `/^.$/`가 칸이 둘인 문자열과 매치하지 못한다는 것, `true`는 u가 있으면 한 칸이라는 것입니다. 둘째 줄 `true false`는 `/^..$/`가 u 없이는 `true`이고 u가 있으면 `false`라는 것입니다. 셋째 줄 `1 2`는 `match(/./)`가 돌려준 배열의 0번 요소의 길이가 u 없이는 1이고 u가 있으면 2라는 것입니다. 넷째 줄 `true true`는 `'가'`가 u와 상관없이 한 칸이라는 것입니다. 다섯째 줄 `false 5`는 ZWJ로 이은 가족 이모지(코드 포인트 다섯 개)에서 `/^.$/u`가 `false`이고 `match(/./gu)`가 다섯 개를 돌려준다는 것으로, u가 있어도 `.`의 한 칸은 화면의 한 글자가 아니라 코드 포인트입니다. u가 `.`의 매치 단위를 바꾸지 않는다는 모델이라면 첫 줄이 `2 false false`이고 다섯째 줄이 `false 8`입니다. u가 없어도 `.`이 코드 포인트 하나와 매치한다는 모델이라면 첫 줄이 `2 true true`입니다. u가 있으면 `.`이 화면에 보이는 한 글자(자소 클러스터)와 매치한다는 모델이라면 다섯째 줄이 `true 1`입니다.
+
+### 예제 5
+
+첫 줄 `false true`는 `/^[😀]$/`가 `'😀'`와 u 없이는 매치하지 못하고 u가 있으면 매치한다는 것입니다. 둘째 줄 `true true`에서 첫 값은 u 없는 `/^[😀]+$/`가 `'😀'`와 매치한다는 것이고, 둘째 값은 코드 유닛 순서가 거꾸로인 문자열 `'\uDE00\uD83D'`와도 매치한다는 것입니다. 셋째 줄 `false true false`에서 첫 값은 u가 있는 클래스가 그 거꾸로인 문자열과 매치하지 못한다는 것이고, 둘째 값은 u 없는 `/[😀]/`가 서로게이트의 반쪽 `'\uD83D'`와도 매치한다는 것이며, 셋째 값은 u가 있으면 그 반쪽과 매치하지 못한다는 것입니다. u가 없어도 클래스가 이모지 하나를 담는다고 보는 모델이라면 첫 줄이 `true true`이고, u가 문자 클래스에 영향이 없다는 모델이라면 첫 줄이 `false false`입니다.
+
+### 예제 6
+
+첫 줄 `gimsuy a true false`에서 `gimsuy`는 `/a/yusmig`의 `flags`로, 쓴 순서(`yusmig`)와 상관없이 getter의 순서로 나옵니다. `a`는 `source`이고, 이어지는 `true`와 `false`는 `dotAll`이 s가 있는 정규식에서는 `true`이고 `/a/`에서는 `false`라는 것입니다. 둘째 줄 `false function`은 `re`가 `dotAll`을 자기 프로퍼티로 갖지 않고 `RegExp.prototype`에 getter 함수가 있다는 것입니다. 셋째 줄 `gsy`는 5번 줄에서 보통 객체에 `flags` getter를 불렀을 때 프로퍼티를 읽어 불리언으로 본 결과입니다. 넷째 줄은 `make('sm')`의 `flags`가 getter의 순서대로 `ms`가 되고 `make('gg')`와 `make('x')`가 `SyntaxError`라는 것입니다. `flags`가 쓴 순서 그대로라는 모델이라면 첫 줄이 `yusmig a true false`이고 마지막 줄이 `sm SyntaxError SyntaxError`입니다. 중복이 하나로 합쳐진다는 모델이라면 마지막 줄이 `ms g SyntaxError`입니다.
+
+### 플래그 표
+
+`flags` getter가 읽는 순서대로 여덟 개입니다. d와 v는 이 페이지의 예제로 다루지 않습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="플래그 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'플래그'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'getter'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'바꾸는 것'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'다루는 곳'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'d'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'hasIndices'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'매치 결과에 매치와 캡처 그룹의 시작·끝 위치(indices)를 더한다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'다루지 않음'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'g'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'global'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'lastIndex부터 찾고 lastIndex를 바꾼다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'정규 표현식의 g 플래그'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'i'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'ignoreCase'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'비교 전에 글자를 Canonicalize로 바꾼다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'예제 3'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'m'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'multiline'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'^'}</code>
+          {'는 줄 끝 문자 바로 뒤, '}
+          <code>{'$'}</code>
+          {'는 바로 앞에서도 성공한다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'예제 2'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'s'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'dotAll'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'.'}</code>
+          {'이 줄 끝 문자와도 매치한다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'예제 1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'u'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'unicode'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '패턴과 문자열의 한 칸을 코드 포인트로 보고, i의 비교 규칙을 simple case folding으로 바꾼다. 패턴 문법도 달라진다(코드 포인트 이스케이프와 유니코드 속성 이스케이프를 쓸 수 있고 부록 B의 웹 호환 문법은 쓸 수 없음, 이 페이지에서는 다루지 않음)'
+          }
+        </td>
+        <td className="border-border border px-3 py-2">{'예제 3·4·5'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'v'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'unicodeSets'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '입력은 u처럼 코드 포인트 단위로 나누지만, 문자 클래스 문법을 넓혀 클래스가 코드 포인트 여러 개로 된 문자열과도 매치할 수 있다(u와 함께 쓸 수 없음)'
+          }
+        </td>
+        <td className="border-border border px-3 py-2">{'다루지 않음'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'y'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'sticky'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">{'lastIndex 위치에서만 시도한다'}</td>
+        <td className="border-border border px-3 py-2">{'정규 표현식의 g 플래그'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 흔한 오해
+
+<Callout type="misconception" title="m 플래그를 붙이면 .이 줄바꿈과 매치된다">
+
+m은 `^`와 `$`가 성공하는 위치만 바꾸고 `.`이 고르는 문자 집합은 바꾸지 않습니다. 플래그 중에서 `.`이 줄 끝 문자와 매치하게 하는 것은 s 플래그입니다. 예제 2 둘째 줄의 `/a.b/m.test('a\nb')`가 `false`이므로, m을 붙여도 `.`은 여전히 줄바꿈과 매치하지 않습니다.
+
+</Callout>
+
+<Callout type="misconception" title="$는 문자열 끝의 줄바꿈 바로 앞에서도 매치된다">
+
+m이 없으면 `$`는 입력의 끝에서만 성공하므로 `/a$/.test('a\n')`는 `false`입니다(예제 2 둘째 줄). m이 있으면 줄 끝 문자 바로 앞에서도 성공합니다. 예제 2 첫 줄의 `/a$/m`은 `'a\nb'`에서 `true`입니다.
+
+</Callout>
+
+<Callout type="misconception" title="i 플래그는 양쪽을 toLowerCase해 비교한다">
+
+u가 없는 i는 글자를 `toUpperCase`한 결과를 쓰고 두 가지 예외가 있으며, u가 있으면 simple case folding을 씁니다. 켈빈 기호 U+212A의 `toLowerCase` 결과는 `'k'`이지만 `/k/i`는 이 글자와 매치하지 못합니다(예제 3 둘째 줄). 양쪽을 `toLowerCase`해 비교한다면 둘째 줄의 첫 값이 `true`였을 것입니다.
+
+</Callout>
+
+<Callout type="misconception" title="u 플래그를 붙이면 .이 화면에 보이는 한 글자와 매치된다">
+
+u가 있으면 한 칸은 코드 포인트 하나이고, 화면에 보이는 한 글자와는 다릅니다. u는 서로게이트 쌍을 한 칸으로 보게 하지만(예제 4), ZWJ로 이은 이모지처럼 코드 포인트 여러 개로 이뤄진 글자는 u가 있어도 `.` 하나와 매치하지 않습니다. 또 u는 문자열 자체를 바꾸지 않으므로 `'😀'.length`는 늘 2입니다.
+
+</Callout>
