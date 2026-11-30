@@ -356,7 +356,7 @@ expectedOutput: `['a,block true,b,after', 'a b false a']`
 ## 구현 결과
 
 ### 계획 대비 실제 구현
-- 계획대로 구현했다. ecmascript 예제 6개·퀴즈 6개·결과 표 6행·private 요소 위치 표 5행·흔한 오해 4개, 시뮬레이터 없음, order 247(38번째/85), class-basics·class-accessors·class-inheritance simplifications 연결. reviewedAt은 사용자 결정으로 null 유지.
+- 계획대로 구현했다. ecmascript 예제 6개·퀴즈 6개·결과 표 6행·private 요소 위치 표 5행·흔한 오해 4개, 시뮬레이터 없음, order 247(38번째/85), class-basics·class-accessors·class-inheritance simplifications 연결. reviewedAt은 사용자 결정으로 null 유지(2026-11-30에 사용자 요청으로 2026-11-30 기록).
 - 계획과 달라진 점(모두 변경 이력에 기록, 요구사항·범위 변화 없음):
   - Opus 리뷰로 예제 3·4·5에 `heir = Object.create(c)`, `Object.create(Box.prototype).reveal()`, `heir = Object.create(new Point())`를 더해 체인 탐색·숨은 키 모델을 실행으로 배제했다. 예제 4의 `getOwnPropertyNames`·`JSON.stringify`는 뺐다.
   - 외부 검토로 "생성자가 만든 객체만 private 요소를 가진다"로 읽히는 문장을 "생성 과정의 초기화 단계가 그 객체에 더했는지"로 고치고, return override와 HostEnsureCanAddPrivateElement의 용도를 다루지 않는 것·simplifications에 밝혔다. references에 TC39 제안 저장소를 더했다.

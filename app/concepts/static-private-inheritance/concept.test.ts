@@ -485,11 +485,11 @@ describe('메타와 본문 조건', () => {
     ])
   })
 
-  it('order는 247이고 summary는 160자 이하이며 category는 objects, reviewedAt은 null이다', () => {
+  it('order는 247이고 summary는 160자 이하이며 category는 objects, reviewedAt은 2026-11-30이다', () => {
     expect(concept.order).toBe(247)
     expect(concept.summary.length).toBeLessThanOrEqual(160)
     expect(concept.category).toBe('objects')
-    expect(concept.reviewedAt).toBeNull()
+    expect(concept.reviewedAt).toBe('2026-11-30')
   })
 
   it('goals가 4개이고 백틱이 없으며 simplifications가 7개이다', () => {

@@ -128,5 +128,5 @@ export const concept = {
       url: 'https://github.com/tc39/proposal-private-fields-in-in',
     },
   ],
-  reviewedAt: null,
+  reviewedAt: '2026-11-30',
 } satisfies ConceptMeta
