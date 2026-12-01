@@ -67,6 +67,7 @@ import {
   REGEXP_FLAGS_PATH,
   TYPE_CHECKING_PATH,
   OBJECT_LITERAL_PROTO_PATH,
+  OPERATOR_PRECEDENCE_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1002,6 +1003,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 객체 리터럴의 __proto__ 키', async ({ page }) => {
       await page.goto(OBJECT_LITERAL_PROTO_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 연산자 우선순위와 평가 순서', async ({ page }) => {
+      await page.goto(OPERATOR_PRECEDENCE_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

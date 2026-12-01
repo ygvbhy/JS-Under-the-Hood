@@ -79,6 +79,7 @@ export const STATIC_PRIVATE_INHERITANCE_PATH = '/concepts/static-private-inherit
 export const REGEXP_FLAGS_PATH = '/concepts/regexp-flags'
 export const TYPE_CHECKING_PATH = '/concepts/type-checking'
 export const OBJECT_LITERAL_PROTO_PATH = '/concepts/object-literal-proto'
+export const OPERATOR_PRECEDENCE_PATH = '/concepts/operator-precedence'
 export const NUMBER_PITFALLS_PATH = '/concepts/number-pitfalls'
 export const NUMBER_PITFALLS_VIEW_NAME = '반올림 판정 보기'
 export const BIGINT_PATH = '/concepts/bigint'

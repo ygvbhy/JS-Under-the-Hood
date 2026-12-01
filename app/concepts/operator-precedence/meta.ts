@@ -1,0 +1,135 @@
+import type { ConceptMeta } from '~/lib/concepts'
+
+const SPEC = 'https://tc39.es/ecma262/multipage/ecmascript-language-expressions.html#'
+const MDN = 'https://developer.mozilla.org/ko/docs/Web/JavaScript/Reference/Operators/'
+
+export const concept = {
+  slug: 'operator-precedence',
+  title: '연산자 우선순위와 평가 순서: 곱셈이 먼저 묶이는데 왜 왼쪽 피연산자가 먼저 평가될까',
+  summary:
+    '1 + 2 * 3이 1 + (2 * 3)으로 묶이는 것은 문법이 정하고, 그 피연산자는 묶음과 상관없이 왼쪽부터 평가되며 산술 연산은 안쪽 묶음부터 적용됩니다. 쉼표 연산자로 평가 순서를 기록해 괄호, 지수 연산자, 대입, 논리 연산자에서 둘이 어떻게 갈리는지 봅니다.',
+  category: 'fundamentals',
+  order: 75,
+  tags: [
+    '연산자 우선순위',
+    '우선순위',
+    '결합 방향',
+    '결합성',
+    '평가 순서',
+    '피연산자',
+    '쉼표 연산자',
+    '그룹 연산자',
+    '괄호',
+    '지수 연산자',
+    '**',
+    '복합 대입',
+    '대입 연산자',
+    '단축 평가',
+    'EvaluateStringOrNumericBinaryExpression',
+    'ExponentiationExpression',
+    'operator precedence',
+    'associativity',
+  ],
+  goals: [
+    '우선순위와 결합 방향은 식을 묶는 방식이고, 이 페이지의 산술·지수·논리 연산자는 묶음과 상관없이 왼쪽 피연산자를 먼저 평가하며, 산술 연산은 두 피연산자 값이 준비된 뒤 안쪽 묶음부터 적용된다는 것을 구분할 수 있다.',
+    '쉼표 연산자가 왼쪽부터 평가하고 마지막 값을 남긴다는 것과, 선언과 인수 목록의 쉼표는 쉼표 연산자가 아니라는 것을 설명할 수 있다.',
+    '괄호와 지수 연산자의 오른쪽 결합이 묶음과 결과를 바꾸어도 피연산자 평가 순서는 바꾸지 않는다는 것과, 증감 연산자를 뺀 단항 연산자로 만든 단항 식을 통째로 괄호로 감싸지 않고 지수 연산자 왼쪽에 쓰면 SyntaxError라는 것을 예측할 수 있다.',
+    '구조 분해가 아닌 대입은 오른쪽보다 왼쪽 대상을 먼저 평가하고 복합 대입은 왼쪽 값을 먼저 읽는다는 것, 논리 연산자는 왼쪽 값으로 그 연산자의 결과가 정해지면 그 연산자의 오른쪽 피연산자를 평가하지 않는다는 것을 예측할 수 있다.',
+  ],
+  prerequisites: [
+    { label: '표현식과 문', slug: 'expressions-statements' },
+    { label: '증감 연산자', slug: 'increment-decrement' },
+    { label: '단축 평가', slug: 'short-circuit-evaluation' },
+    { label: 'typeof 연산자', slug: 'typeof-operator' },
+  ],
+  related: [
+    'increment-decrement',
+    'short-circuit-evaluation',
+    'typeof-operator',
+    'expressions-statements',
+    'relational-comparison',
+    'function-calls',
+    'this-binding',
+    'primitives-and-objects',
+    'spread-destructuring',
+  ],
+  examples: [
+    {
+      id: 'comma',
+      file: 'comma.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['3 [ab]'],
+    },
+    {
+      id: 'precedence',
+      file: 'precedence.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['7 abc'],
+    },
+    {
+      id: 'grouping',
+      file: 'grouping.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['9 abc 14 abc'],
+    },
+    {
+      id: 'exponent',
+      file: 'exponent.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['512 abc', '64 3 9'],
+    },
+    {
+      id: 'assignment-target',
+      file: 'assignment-target.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['ab 1'],
+    },
+    {
+      id: 'compound',
+      file: 'compound.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['11 20'],
+    },
+    {
+      id: 'logical',
+      file: 'logical.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['true a'],
+    },
+  ],
+  simplifications: [
+    '우선순위와 결합 방향은 명세에 따로 정의된 용어가 아니라 문법 규칙이 식을 묶는 방식에서 나옵니다. 전체 우선순위 표는 싣지 않고(MDN 참고) 예제에 쓴 연산자만 다룹니다. 비트·시프트 연산자, 조건 연산자, in·instanceof는 다루지 않습니다.',
+    '명세는 피연산자를 평가하고, 평가 결과가 참조(Reference Record)이면 GetValue로 값을 읽습니다. 이 페이지는 이를 "피연산자를 평가한다"로 줄여 씁니다. 괄호는 참조를 그대로 두고 쉼표 연산자는 값을 꺼내는 차이는 this 개념에서 다룹니다.',
+    '쉼표로 남긴 기록은 피연산자를 평가하는 시점만 보여 줍니다. 피연산자가 객체이면 원시 값으로 바꾸는 일은 연산을 적용할 때 일어나 묶음을 따르는데, 이 페이지는 원시 값 피연산자만 써서 그 단계는 다루지 않습니다.',
+    '예제 5는 대입 대상을 보이려고 원시 값과 객체 개념에서 본 객체와 점 표기 대입을 씁니다. 대괄호 키로 대입할 때 키 식을 평가하는 시점과 키 변환은 다루지 않습니다.',
+    '왼쪽이 배열·객체 모양인 구조 분해 할당은 오른쪽을 먼저 평가한 뒤 패턴에 대입하며, 스프레드와 디스트럭처링 개념에서 다룹니다.',
+    '함수 호출의 인수를 왼쪽부터 평가하는 것은 함수 호출 개념에서, 연쇄 대입 p = q = 7과 x = x++는 증감 연산자 개념에서, ??를 &&·||와 괄호 없이 섞을 때의 SyntaxError는 단축 평가 개념에서, typeof의 우선순위는 typeof 연산자 개념에서 다룹니다.',
+    "예제는 첫 줄에 'use strict';를 붙여도 출력이 같습니다. console.log는 호스트 API이고 문자열을 따옴표 없이 출력합니다.",
+  ],
+  references: [
+    {
+      label: 'ECMAScript 명세 — EvaluateStringOrNumericBinaryExpression',
+      url: `${SPEC}sec-evaluatestringornumericbinaryexpression`,
+    },
+    { label: 'ECMAScript 명세 — 지수 연산자', url: `${SPEC}sec-exp-operator` },
+    {
+      label: 'ECMAScript 명세 — 곱셈 연산자',
+      url: `${SPEC}sec-multiplicative-operators`,
+    },
+    { label: 'ECMAScript 명세 — 덧셈 연산자', url: `${SPEC}sec-additive-operators` },
+    { label: 'ECMAScript 명세 — 쉼표 연산자', url: `${SPEC}sec-comma-operator` },
+    { label: 'ECMAScript 명세 — 그룹 연산자', url: `${SPEC}sec-grouping-operator` },
+    {
+      label: 'ECMAScript 명세 — 대입 연산자의 평가',
+      url: `${SPEC}sec-assignment-operators-runtime-semantics-evaluation`,
+    },
+    {
+      label: 'ECMAScript 명세 — 이항 논리 연산자',
+      url: `${SPEC}sec-binary-logical-operators`,
+    },
+    { label: 'ECMAScript 명세 — 단항 연산자', url: `${SPEC}sec-unary-operators` },
+    { label: 'MDN — 연산자 우선순위', url: `${MDN}Operator_precedence` },
+    { label: 'MDN — 쉼표 연산자', url: `${MDN}Comma_operator` },
+  ],
+  reviewedAt: '2026-12-01',
+} satisfies ConceptMeta
