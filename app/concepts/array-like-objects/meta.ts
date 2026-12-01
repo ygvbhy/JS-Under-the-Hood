@@ -1,0 +1,165 @@
+import type { ConceptMeta } from '~/lib/concepts'
+
+const SPEC = 'https://tc39.es/ecma262/multipage/'
+const COLLECTIONS = `${SPEC}indexed-collections.html#`
+const MDN = 'https://developer.mozilla.org/ko/docs/Web/JavaScript/Reference/'
+
+export const concept = {
+  slug: 'array-like-objects',
+  title: '유사 배열 객체: 배열이 아닌데 왜 빌려 쓴 배열 메서드는 동작할까',
+  summary:
+    '객체 리터럴로 만든 유사 배열 객체에는 배열 메서드가 없지만, map·slice·push 같은 메서드는 this의 length와 인덱스 키만 다뤄 call로 빌려 쓸 수 있습니다. 결과가 진짜 배열인 이유, push의 length 처리, 빈 인덱스·문자열·concat의 차이를 봅니다.',
+  category: 'objects',
+  order: 274,
+  tags: [
+    '유사 배열',
+    '유사 배열 객체',
+    'array-like',
+    '배열 메서드 빌려 쓰기',
+    '범용 메서드',
+    'generic',
+    'call',
+    'Array.from',
+    'Array.prototype.map',
+    'push',
+    'pop',
+    'slice',
+    'concat',
+    'length',
+    'LengthOfArrayLike',
+    'ToLength',
+    'ArraySpeciesCreate',
+    'arguments',
+    '문자열',
+  ],
+  goals: [
+    '객체 리터럴로 만든 유사 배열 객체에는 배열 메서드가 없지만 map·slice·push 같은 배열 메서드는 this의 length와 인덱스 키만 다루므로 call로 빌려 쓸 수 있고, 그 length는 ToLength로 바꿔 읽는다는 것을 설명할 수 있다.',
+    'this가 배열이 아니면 빌려 쓴 map·slice·filter의 결과가 진짜 배열이고 Array.from도 진짜 배열을 만들지만 그 결과를 만드는 곳이 다르다는 것과, push와 pop이 length를 직접 읽고 고친다는 것을 예측할 수 있다.',
+    '빈 인덱스를 map·slice·filter·indexOf는 건너뛰고 Array.from과 join은 읽는다는 것과, Array(3)과 Array.from({ length: 3 })의 차이를 구분할 수 있다.',
+    '문자열에는 읽는 메서드를 빌려 쓸 수 있지만 길이 2 이상의 문자열에 reverse를 쓰거나 문자열에 push를 쓰면 sloppy mode에서도 TypeError라는 것과, concat은 유사 배열을 this든 인수든 펼치지 않는다는 것을 예측할 수 있다.',
+  ],
+  prerequisites: [
+    { label: 'this 바인딩', slug: 'this-binding' },
+    { label: '화살표 함수와 메서드 축약', slug: 'arrow-functions' },
+    { label: '배열은 객체다', slug: 'array-index-length' },
+    { label: '배열 고차 함수', slug: 'array-higher-order-functions' },
+  ],
+  related: [
+    'array-index-length',
+    'array-higher-order-functions',
+    'array-method-pitfalls',
+    'array-subclass',
+    'arrow-functions',
+    'arguments-object',
+    'this-binding',
+    'primitive-methods',
+    'iterable-for-of',
+    'live-html-collection',
+    'string-utf16',
+    'symbol',
+    'json',
+    'error-handling',
+    'property-order',
+    'type-checking',
+  ],
+  examples: [
+    {
+      id: 'borrow-map',
+      file: 'borrow-map.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['undefined false', '["A","B"] true', '["a","b"] true'],
+    },
+    {
+      id: 'length-only',
+      file: 'length-only.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['[]', '["a","b"]', '["a","b"]'],
+    },
+    {
+      id: 'push-pop',
+      file: 'push-pop.js',
+      runtime: 'ecmascript',
+      expectedOutput: [
+        '1 {"0":"x","length":1}',
+        '{"0":"a","3":"b","length":4}',
+        'b {"0":"a","length":1}',
+        '{"length":0}',
+      ],
+    },
+    {
+      id: 'missing-index',
+      file: 'missing-index.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['[null,"B",null] false', '[null,"b",null] true', 'false true'],
+    },
+    {
+      id: 'from-map-fn',
+      file: 'from-map-fn.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['[0,2,4]', '[null,null,null]', '["undefined","undefined"]'],
+    },
+    {
+      id: 'strings',
+      file: 'strings.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['["aa","bb","cc"]', 'a-b-c -1 1', 'TypeError', 'TypeError', 'abc'],
+    },
+    {
+      id: 'arguments-slice',
+      file: 'arguments-slice.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['["a","b"] true false'],
+    },
+    {
+      id: 'concat',
+      file: 'concat.js',
+      runtime: 'ecmascript',
+      expectedOutput: ['3 true y', '2 true'],
+    },
+  ],
+  simplifications: [
+    "유사 배열 객체의 정의와 배열의 length 동작은 '배열은 객체다' 개념에서 다룹니다. 이 페이지는 배열 메서드를 Array.prototype의 메서드에 call을 붙여 빌려 쓰는 경우만 보이고, apply·bind로 빌리는 방법은 같은 원리라 따로 보이지 않습니다.",
+    "Array.from은 인수가 이터러블이면 이터레이터로 읽으며 이터러블과 for...of 개념에서 다룹니다. arguments와 문자열은 이터러블이라 Array.from에 넘기면 그 경로로 읽힙니다. 이 페이지는 Symbol.iterator가 없는 객체 리터럴을 Array.from에 넘겨 length와 인덱스로 읽는 경로만 다룹니다. Array.from의 this(생성자)는 내장 생성자 상속 개념에서, Array.of는 '배열은 객체다' 개념에서 다룹니다.",
+    'this가 배열일 때 결과 배열을 species로 만드는 경우는 내장 생성자 상속 개념에서 다룹니다. 다른 realm은 다루지 않습니다.',
+    'concat이 항목을 펼칠지는 Symbol.isConcatSpreadable 프로퍼티가 있으면 그 값으로 정합니다. 이 경로는 별도 개념이고(심벌 자체는 심벌 개념에서 다룹니다), 이 페이지는 그 프로퍼티가 없는 경우만 다룹니다. toString처럼 length와 인덱스를 직접 읽지 않는 배열 메서드도 있으며, 이 페이지는 본문에 이름을 쓴 메서드만 다룹니다.',
+    'length의 상한(2^53 − 1)과 그것을 넘길 때의 TypeError, this가 null이나 undefined일 때의 TypeError, 문자열에 빌려 쓴 pop·sort 같은 다른 쓰기 메서드는 다루지 않습니다.',
+    "문자열은 UTF-16 코드 유닛 단위로 인덱스가 매겨지며 '문자열 길이와 UTF-16' 개념에서 다룹니다. 예제는 ASCII 문자만 씁니다. DOM 컬렉션에 배열 메서드를 빌려 쓰는 경우는 'HTMLCollection은 살아 있다' 개념에서 다룹니다.",
+    "JSON.stringify는 배열 요소 자리의 빈 인덱스와 undefined를 모두 null로 쓰므로 빈 인덱스인지는 in으로 따로 확인합니다. JSON.stringify의 키 순서는 JSON 개념에서 다룹니다(예제 3의 정수 키가 length보다 앞에 오는 순서는 프로퍼티 순서 개념에서 본 Object.keys와 같은 규칙으로 정해집니다). try와 catch는 오류 이름을 보이는 용도로만 쓰며 오류 처리는 try/catch/finally 개념에서 다룹니다. 예제는 첫 줄에 'use strict';를 붙여도 출력이 같습니다. console.log는 호스트 API입니다.",
+  ],
+  references: [
+    { label: 'ECMAScript 명세 — Array.from', url: `${COLLECTIONS}sec-array.from` },
+    {
+      label: 'ECMAScript 명세 — Array.prototype.map',
+      url: `${COLLECTIONS}sec-array.prototype.map`,
+    },
+    {
+      label: 'ECMAScript 명세 — ArraySpeciesCreate',
+      url: `${SPEC}ordinary-and-exotic-objects-behaviours.html#sec-arrayspeciescreate`,
+    },
+    {
+      label: 'ECMAScript 명세 — Array.prototype.push',
+      url: `${COLLECTIONS}sec-array.prototype.push`,
+    },
+    {
+      label: 'ECMAScript 명세 — Array.prototype.pop',
+      url: `${COLLECTIONS}sec-array.prototype.pop`,
+    },
+    {
+      label: 'ECMAScript 명세 — Array.prototype.concat',
+      url: `${COLLECTIONS}sec-array.prototype.concat`,
+    },
+    { label: 'ECMAScript 명세 — IsConcatSpreadable', url: `${COLLECTIONS}sec-isconcatspreadable` },
+    {
+      label: 'ECMAScript 명세 — LengthOfArrayLike',
+      url: `${SPEC}abstract-operations.html#sec-lengthofarraylike`,
+    },
+    { label: 'ECMAScript 명세 — ToLength', url: `${SPEC}abstract-operations.html#sec-tolength` },
+    {
+      label: 'ECMAScript 명세 — String 이그조틱 객체',
+      url: `${SPEC}ordinary-and-exotic-objects-behaviours.html#sec-string-exotic-objects`,
+    },
+    { label: 'MDN — Array.from()', url: `${MDN}Global_Objects/Array/from` },
+    { label: 'MDN — Function.prototype.call()', url: `${MDN}Global_Objects/Function/call` },
+  ],
+  reviewedAt: '2026-12-01',
+} satisfies ConceptMeta

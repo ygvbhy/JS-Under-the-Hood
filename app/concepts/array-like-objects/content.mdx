@@ -1,0 +1,421 @@
+객체 리터럴로 만든 유사 배열 객체에는 map 메서드가 없는데, 왜 Array.prototype의 map을 빌려 쓰면 동작하고 진짜 배열까지 돌려줄까요?
+
+`{ 0: 'a', 1: 'b', length: 2 }`처럼 `length`와 인덱스 키만 가진 객체에서 `al.map(…)`을 부르면 `map`이 없어 TypeError입니다. 그런데 `Array.prototype.map.call(al, …)`은 `["A","B"]` 같은 진짜 배열을 돌려줍니다. 이 페이지는 `Array.prototype`의 `map`·`filter`·`slice`·`indexOf`·`join`·`push`·`pop`이 `this`에서 무엇을 읽고 무엇을 쓰는지를 명세의 단계로 따라가며, 결과가 진짜 배열인 이유, `push`가 `length`를 고치는 방식, 빈 인덱스와 `Array.from`, 문자열에 빌려 쓰기, 그리고 `this`를 다르게 다루는 `concat`을 실행 결과로 확인합니다. 유사 배열 객체의 정의는 [배열은 객체다](/concepts/array-index-length)에서 다룹니다. 이 페이지는 예제로 싣지 않고 따로 실행해 확인한 코드를 확인용 코드라고 부릅니다.
+
+## 동작 원리
+
+### 객체 리터럴로 만든 유사 배열 객체는 Array.prototype을 상속하지 않는다
+
+유사 배열 객체(array-like object)는 흔히 `length` 프로퍼티와 인덱스 키를 가졌지만 배열 객체는 아닌 객체를 가리킵니다. 이것은 관용적 정의이고, 명세는 이 말을 더 넓게 써서 다음 절에서 볼 LengthOfArrayLike가 정상적으로 완료되는 객체를 모두 유사 배열 객체라고 부릅니다. 그래서 `length`가 없는 객체(예제 3의 `box`·`empty`, 예제 2의 `noLength`)나 배열 자체도 같은 경로로 처리됩니다. 예제 1의 `al`은 객체 리터럴이라 `[[Prototype]]`이 `Object.prototype`이고, 그 체인에 `Array.prototype`이 없어서 `al.map`은 `undefined`입니다(예제 1의 첫 줄). `Array.isArray(al)`이 `false`인 것은 이 프로토타입 때문이 아니라 `al`이 배열 객체(Array exotic object)로 만들어지지 않았기 때문입니다([타입 확인 방법](/concepts/type-checking)). 확인용 코드: 프로토타입을 `Array.prototype`으로 바꾼 유사 배열 객체는 `map`이 함수가 되지만 `Array.isArray`는 여전히 `false`이고, 반대로 `Object.setPrototypeOf([], null)`로 프로토타입을 없앤 배열도 `Array.isArray`는 `true`입니다. `like[5] = 'c'`처럼 인덱스에 대입해도 `length`가 따라 바뀌지 않는다는 것도 [배열은 객체다](/concepts/array-index-length)에서 본 대로입니다. 이 페이지에서 '유사 배열 객체'라고만 쓰면 관용적 의미, 곧 배열이 아닌 객체를 가리킵니다.
+
+### 유사 배열 객체에서 map·slice·push는 this의 length와 인덱스 키만 다룬다
+
+배열 메서드는 `Array.prototype`의 프로퍼티이고, `Array.prototype.map.call(al, …)`처럼 `call`로 부르면 `this`가 `al`이 됩니다([this 바인딩](/concepts/this-binding)). 명세는 이 페이지가 쓰는 `map`·`filter`·`slice`·`indexOf`·`join`·`push`·`pop`·`reverse`와 `concat`에 이 메서드가 의도적으로 범용(generic)이라는 노트를 붙입니다. `this`가 배열일 필요가 없고 다른 종류의 객체에 옮겨 메서드로 쓸 수 있다는 뜻입니다(확인용 코드: 이 메서드들은 `al`에 빌려 써도 오류 없이 돕니다).
+
+`concat`을 뺀 이 메서드들이 `this`로 하는 첫 일은 두 가지입니다. 먼저 `this`에 ToObject를 적용하고, 이어서 LengthOfArrayLike로 길이를 구합니다. LengthOfArrayLike는 `this`의 `length` 프로퍼티를 읽어 ToLength로 바꾼 정수를 돌려줍니다. 그래서 `length`가 없으면 `undefined`가 0이 되고, 문자열 `'2'`는 2가 되며(예제 2의 `noLength`와 `textLength`), 음수는 0, 소수는 버린 정수가 됩니다(확인용 코드: `length`가 `-1`이면 `slice`의 결과는 `[]`이고 `1.9`이면 길이 1). 인덱스 키가 몇 개 있는지는 보지 않습니다. 이 메서드들이 읽는 인덱스는 0부터 그 길이 미만까지이므로, 예제 2의 `extraKey`에 `5: 'f'`가 있어도 `length`가 2이면 `slice`는 인덱스 0과 1만 읽습니다(확인용 코드: 읽힌 키는 `length`, `0`, `1`뿐). `concat`은 유사 배열인 `this`의 `length`를 읽지 않으며 아래에서 따로 봅니다.
+
+### 결과 배열은 this가 아니라 ArraySpeciesCreate가 만든다
+
+`map`·`filter`·`slice`·`concat`은 결과 배열을 ArraySpeciesCreate로 만듭니다. 이 연산은 `this`가 배열(IsArray)인지부터 확인하고, 배열이 아니면 `constructor`를 읽지 않고 보통 배열을 바로 만듭니다. 유사 배열 객체는 배열이 아니므로 빌려 쓴 `map`·`filter`·`slice`의 결과는 `this`가 배열이 아닌 객체이면 어떤 객체이든 보통 배열입니다. 예제 1 둘째 줄의 `Array.isArray(upper)`가 `true`인 이유입니다(확인용 코드: 네 메서드는 배열이 아닌 `this`의 `constructor`를 한 번도 읽지 않습니다). `Array.prototype.slice.call(arguments)`가 진짜 배열을 만드는 것도 같은 이유로, `arguments`는 배열 객체가 아닙니다([화살표 함수와 메서드 축약](/concepts/arrow-functions), [arguments 객체](/concepts/arguments-object), 예제 7). `this`가 배열이면 `constructor`와 `Symbol.species`를 읽어 결과의 생성자를 고르는데, 이는 [내장 생성자 상속](/concepts/array-subclass)에서 다룹니다.
+
+### push와 pop은 length를 직접 읽고 고친다
+
+`push`는 `this`의 길이 `len`을 읽은 뒤, 인수를 하나씩 `len` 위치부터 키로 써 넣고, 마지막에 `length`를 `len`에 인수 개수를 더한 값으로 씁니다. 예제 3의 `box`는 `length`가 없어 0으로 읽히므로 인덱스 0에 `'x'`가 쓰이고 `length`가 1이 됩니다(첫 줄). `gap`은 `length`가 3이라 인덱스 3에 `'b'`가 쓰이고 `length`가 4가 되며, 인덱스 1과 2는 비어 있습니다(둘째 줄). `push`는 새 `length`를 돌려줍니다(첫 줄의 `1`). `pop`은 길이가 0이면 `length`에 0을 쓰고 `undefined`를 돌려주므로 `empty`에 `length` 프로퍼티가 생깁니다(넷째 줄). 길이가 0이 아니면 마지막 인덱스 `len - 1`의 값을 읽고, 그 키를 지우고, `length`를 `len - 1`로 씁니다(셋째 줄의 `stack`). `push`와 `pop`은 `this`가 배열이든 아니든 마지막에 `length`를 직접 쓰므로, 인덱스에 대입해도 `length`가 따라오지 않는 일반 객체([배열은 객체다](/concepts/array-index-length)의 예제 5)에서도 `length`가 바뀝니다(확인용 코드: 배열에서도 `push`는 인덱스를 쓴 뒤 `length`를 씁니다).
+
+### Array.from은 length만큼 인덱스를 읽어 새 배열을 만든다
+
+`Array.from(items)`는 `items`에 `Symbol.iterator` 메서드가 없으면 배열처럼 생긴 객체로 보고 ToObject와 LengthOfArrayLike로 길이를 구합니다. 이때 `this`가 생성자이면(`Array.from`으로 부르면 `Array`) 그 생성자에 길이를 넘겨 결과를 만들고, 인덱스 0부터 길이 미만까지 `Get`으로 읽은 값을 새 프로퍼티로 넣은 뒤 `length`를 씁니다. 결과를 만드는 곳이 ArraySpeciesCreate가 아니라 `this`인 점이 `map`과 다릅니다(`this`의 처리는 [내장 생성자 상속](/concepts/array-subclass)에서 다룹니다). `mapFn`이 있으면 읽은 값과 인덱스로 `mapFn`을 불러 그 결과를 넣습니다(예제 5 첫 줄). `Symbol.iterator`가 있는 `arguments`나 문자열은 이터레이터로 읽는 다른 경로를 타며, 이는 [이터러블과 for...of](/concepts/iterable-for-of)에서 다룹니다.
+
+### 빈 인덱스는 메서드마다 다르다
+
+`map`·`filter`·`slice`·`indexOf`는 인덱스마다 HasProperty로 그 키가 있는지 확인하고, 없으면 건너뜁니다. `map`과 `slice`는 건너뛴 자리를 결과에도 빈 인덱스로 남기고(그 자리도 결과의 길이에 셉니다), `filter`는 건너뛴 인덱스에서 콜백을 부르지 않고 콜백의 반환값이 truthy인 요소만 앞에서부터 모으며, `indexOf`는 건너뛴 인덱스를 비교하지 않습니다. 예제 4의 `mapped`가 그 경우로, 콜백은 인덱스 1에서만 불리고 인덱스 0과 2는 결과에도 비어 있어 `0 in mapped`가 `false`입니다(콜백이 `undefined`를 받았다면 `toUpperCase`에서 TypeError가 났을 것입니다). 반면 `join`은 HasProperty 없이 `Get`으로 읽고 `undefined`와 `null`을 빈 문자열로 씁니다(확인용 코드: `{ 1: 'b', length: 3 }`의 `join('-')`은 `-b-`). `Array.from`의 유사 배열 경로도 `Get`으로 읽어 모든 인덱스에 프로퍼티를 만듭니다. 그래서 예제 4의 `copied`는 인덱스 0에 `undefined`가 값으로 들어 있어 `0 in copied`가 `true`입니다.
+
+이 차이는 `Array(3)`과 `Array.from({ length: 3 })`의 차이이기도 합니다. `Array(3)`은 `length`만 3이고 요소 프로퍼티가 없어서([배열은 객체다](/concepts/array-index-length)의 예제 6) `1 in Array(3)`이 `false`이고, 그래서 `Array(3).map`은 콜백을 한 번도 부르지 않습니다(예제 5 둘째 줄). `Array.from({ length: 3 })`은 인덱스 0, 1, 2에 `undefined`를 값으로 넣어 `1 in …`이 `true`이고(예제 4 셋째 줄), `mapFn`이 있으면 모든 인덱스에서 불립니다(예제 5 첫 줄). 이때 `mapFn`이 받는 첫 인수는 `undefined`입니다(예제 5 셋째 줄).
+
+### 문자열에는 읽는 메서드를 빌려 쓸 수 있다
+
+`String.prototype`에는 `map`이 없어 `word.map`은 `undefined`이지만, `Array.prototype.map.call(word, …)`의 첫 단계 ToObject가 문자열로 String 객체를 만들므로([원시 값의 메서드 호출](/concepts/primitive-methods)) 그 객체의 `length`와 인덱스 프로퍼티를 읽을 수 있습니다. `map`, `join`, `indexOf`처럼 읽는 메서드는 그대로 동작합니다(예제 6의 첫 두 줄). 다만 빌려 쓴 `indexOf`는 String 객체의 요소, 곧 한 글자씩을 `'bc'`와 엄격 동등 비교하므로 `-1`이고, 문자열 자신의 `String.prototype.indexOf`는 부분 문자열을 찾으므로 `1`입니다. 예제 6의 둘째 줄은 빌려 쓴 메서드와 문자열 자신의 메서드가 다르다는 것을 보입니다.
+
+String 객체의 인덱스 프로퍼티와 `length`는 쓰기 불가(`writable`이 `false`)이고 지울 수도 없습니다(`configurable`이 `false`). 그래서 길이 2 이상의 문자열에서 `reverse`는 인덱스 0에 값을 쓰는 단계에서 실패합니다. `push`는 문자열의 길이나 인수 개수와 상관없이 마지막에 `length`를 쓰는 단계에서 실패하며, 인수가 있으면 그 전에 새 인덱스에는 값을 씁니다(확인용 코드: `Object('abc')`에 `push`를 부르면 TypeError가 나고 `w[3]`은 `'d'`, `w.length`는 3이며, 빈 문자열에 부른 `push`와 인수 없이 부른 `push`도 TypeError). 배열 메서드는 쓰기가 실패하면 던지라는 인수를 `true`로 주고 `Set`을 부르므로 sloppy mode에서도 TypeError입니다(예제 6의 셋째와 넷째 줄). 같은 `length`에 대한 대입 `str.length = 1`이 sloppy mode에서 조용히 무시되는 것([원시 값의 메서드 호출](/concepts/primitive-methods))과는 쓰는 방식이 다릅니다. 길이 1 이하의 문자열에서는 `reverse`가 쓸 인덱스가 없어 오류가 나지 않습니다(확인용 코드). 마지막 줄에서 `word`가 `abc` 그대로인 것은 원시 값은 바뀌지 않고 메서드가 만든 String 객체에 쓰려 했기 때문입니다. 오류가 막아서 그대로인 것이 아니므로, 이 줄은 오류가 변경을 막았다는 증거가 아닙니다.
+
+### concat은 유사 배열을 펼치지 않는다
+
+`concat`은 `this`를 첫 항목, 인수를 그 뒤 항목으로 두고 항목마다 IsConcatSpreadable로 펼칠지 정합니다. 항목이 객체이면 `Symbol.isConcatSpreadable` 프로퍼티를 먼저 읽고, 그 값이 `undefined`이면 IsArray의 결과로 정합니다. 이 페이지의 유사 배열 객체는 그 프로퍼티가 없고 배열도 아니므로 `this`로 오든 인수로 오든 펼쳐지지 않고 요소 하나로 들어갑니다. 예제 8의 첫 줄은 `['x'].concat(al, ['y'])`의 길이가 3이고 `joined[1]`이 `al` 자체이며 `joined[2]`가 `'y'`라는 것입니다. 둘째 줄의 `Array.prototype.concat.call(al, ['y'])`는 `this`인 `al`도 펼쳐지지 않아 길이 2이고 `self[0]`이 `al`입니다. 펼쳐지지 않는 항목은 `length`를 읽지 않으므로 `concat`은 이 경우 `this`의 `length`를 읽지 않습니다(확인용 코드: `length` getter가 던져도 오류가 나지 않습니다). `Symbol.isConcatSpreadable`로 결과를 바꾸는 경로는 이 페이지가 다루지 않는 별도 개념이고, 심벌 자체는 [심벌](/concepts/symbol)에서 다룹니다.
+
+### 빌려 쓴 배열 메서드 정리하기
+
+표의 칸은 `this`나 인수가 유사 배열 객체일 때 이 페이지가 이름을 쓴 메서드를 실행해 확인한 결과입니다. `concat`의 둘째 칸은 `this`와 인수를 펼칠지 정하는 기준을 뜻합니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="빌려 쓴 배열 메서드 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'메서드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'읽는 대상'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'빈 인덱스'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'map'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'건너뛰고 결과에도 빈 인덱스로 남김'}</td>
+        <td className="border-border border px-3 py-2">{'새 배열(길이는 this의 length)'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'filter'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'건너뜀'}</td>
+        <td className="border-border border px-3 py-2">
+          {'콜백의 반환값이 truthy인 요소만 앞에서부터 모은 새 배열'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'slice'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'건너뛰고 결과에도 빈 인덱스로 남김'}</td>
+        <td className="border-border border px-3 py-2">{'새 배열'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'indexOf'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'건너뜀(비교하지 않음)'}</td>
+        <td className="border-border border px-3 py-2">{'찾은 인덱스, 없으면 -1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'join'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'읽고 빈 문자열로 씀'}</td>
+        <td className="border-border border px-3 py-2">{'문자열'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'push'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length'}</td>
+        <td className="border-border border px-3 py-2">{'읽지 않음'}</td>
+        <td className="border-border border px-3 py-2">
+          {'length 위치부터 쓰고 length를 고침, 새 length를 돌려줌'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'pop'}</td>
+        <td className="border-border border px-3 py-2">{'this의 length와 마지막 인덱스'}</td>
+        <td className="border-border border px-3 py-2">
+          {'마지막 인덱스가 비어 있으면 undefined를 돌려줌'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'마지막 인덱스를 지우고 length를 줄임, length가 0이면 length에 0을 씀'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'concat'}</td>
+        <td className="border-border border px-3 py-2">{'this와 인수가 배열인지'}</td>
+        <td className="border-border border px-3 py-2">{'읽지 않음'}</td>
+        <td className="border-border border px-3 py-2">
+          {'유사 배열은 펼치지 않고 요소 하나로 담은 새 배열'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Array.from'}</td>
+        <td className="border-border border px-3 py-2">{'인수의 length와 인덱스'}</td>
+        <td className="border-border border px-3 py-2">{'읽고 undefined를 넣음'}</td>
+        <td className="border-border border px-3 py-2">
+          {'Array로 만든 새 배열(인덱스마다 프로퍼티가 생김)'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+이름을 쓰지 않은 배열 메서드(`toString`처럼 `length`와 인덱스를 직접 읽지 않는 것을 포함), `apply`와 `bind`로 빌리는 방법, `Symbol.isConcatSpreadable`, `length`의 상한 2^53 − 1과 그 TypeError, `this`가 `null`이나 `undefined`일 때의 TypeError, 문자열에 빌려 쓴 `pop`·`sort` 같은 다른 쓰기 메서드, 타입 있는 배열, 다른 realm은 다루지 않습니다. 이터러블에서 배열을 만드는 방법은 [이터러블과 for...of](/concepts/iterable-for-of)에서, 문자열의 인덱스가 UTF-16 코드 유닛 단위라는 것은 [문자열 길이와 UTF-16](/concepts/string-utf16)에서, DOM 컬렉션에 `forEach`를 빌려 쓰는 경우는 [HTMLCollection은 살아 있다](/concepts/live-html-collection)에서 다룹니다. `JSON.stringify`의 결과 문자열에서 정수 키가 `length`보다 앞에 오는 순서는 [JSON](/concepts/json)에서, 예제 6의 `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과입니다. 8개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 배열과 객체는 `JSON.stringify`로 문자열로 만들어 출력하며, `JSON.stringify`는 배열 요소 자리의 빈 인덱스와 `undefined`를 모두 `null`로 쓰므로 빈 인덱스인지는 `in`으로 따로 확인합니다. 예제 6의 `try`와 `catch`는 오류 이름을 보이는 용도로만 씁니다.
+
+### 예제 1: 유사 배열 객체에 빌려 쓴 map
+
+```js file=./examples/borrow-map.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'function true / ["A","B"] true / ["a","b"] true',
+    'undefined false / ["A","B"] true / ["a","b"] true',
+    'undefined false / {"0":"A","1":"B","length":2} false / ["a","b"] true',
+  ]}
+  answer={1}
+  explanation="al은 객체 리터럴이라 Array.prototype이 체인에 없어 map이 없고 배열도 아닙니다. 빌려 쓴 map은 length 2만큼 인덱스를 읽고, al이 배열이 아니므로 결과 배열은 ArraySpeciesCreate가 보통 배열로 만듭니다. Array.from은 Symbol.iterator가 없는 al을 length와 인덱스로 읽습니다. length와 인덱스가 있으면 배열로 취급된다고 보는 모델은 첫 줄이 function true인 첫 번째 선택지, 빌려 쓴 map이 this와 같은 일반 객체를 돌려준다고 보는 모델은 세 번째 선택지가 됩니다."
+/>
+
+### 예제 2: 배열 메서드가 읽는 length
+
+```js file=./examples/length-only.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '[] / ["a","b"] / ["a","b"]',
+    '["a","b"] / ["a","b","c"] / ["a","b",null]',
+    '[] / [] / ["a","b"]',
+  ]}
+  answer={0}
+  explanation="배열 메서드는 인덱스 키의 개수가 아니라 length 프로퍼티를 ToLength로 바꾼 값만큼 읽습니다. length가 없으면 0이라 빈 배열이고, 문자열 2는 숫자 2가 되며, 길이 밖의 키는 읽지 않습니다. 인덱스 키의 개수를 길이로 보는 모델은 두 번째 선택지, length가 숫자가 아니면 0으로 보는 모델은 둘째 줄이 빈 배열이 되는 세 번째 선택지가 됩니다."
+/>
+
+### 예제 3: push와 pop이 쓰는 length
+
+```js file=./examples/push-pop.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '1 {"0":"x","length":1} / {"0":"a","1":"b","length":2} / b {"0":"a","length":1} / {"length":0}',
+    '1 {"0":"x","length":1} / {"0":"a","3":"b","length":4} / b {"0":"a","length":1} / {}',
+    '1 {"0":"x","length":1} / {"0":"a","3":"b","length":4} / b {"0":"a","length":1} / {"length":0}',
+  ]}
+  answer={2}
+  explanation="push는 length 위치에 쓰고 length를 고치며 새 length를 돌려줍니다. length가 3인 gap에서는 인덱스 3에 쓰입니다. pop은 length가 0이면 length에 0을 써서 length 프로퍼티를 만들고, 아니면 마지막 인덱스를 지우고 length를 줄입니다. 인덱스 키의 개수를 길이로 보는 모델은 둘째 줄이 달라지는 첫 번째 선택지, pop이 length 없는 객체를 바꾸지 않는다고 보는 모델은 마지막 줄이 빈 객체가 되는 두 번째 선택지가 됩니다."
+/>
+
+### 예제 4: 빈 인덱스를 건너뛰는 map과 읽는 Array.from
+
+```js file=./examples/missing-index.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었고, 실행이 오류로 멈추면 출력되지 않은 줄 자리에 오류 이름을 적었습니다.)"
+  choices={[
+    'TypeError',
+    '[null,"B",null] false / [null,"b",null] true / false true',
+    '[null,"B",null] false / [null,"b",null] false / false false',
+  ]}
+  answer={1}
+  explanation="map은 HasProperty가 false인 인덱스를 건너뛰므로 콜백은 인덱스 1에서만 불리고 결과의 인덱스 0은 빈 채로 남습니다. Array.from은 Get으로 읽어 인덱스 0에 undefined를 값으로 넣으므로 in이 true입니다. Array(3)에는 요소가 없고 Array.from의 결과에는 있습니다. 빌려 쓴 map도 빈 인덱스를 undefined로 읽는다고 보는 모델은 콜백에서 TypeError로 멈추는 첫 번째 선택지, Array.from도 건너뛴다고 보는 모델은 in 결과가 달라지는 세 번째 선택지가 됩니다."
+/>
+
+### 예제 5: Array.from의 mapFn과 Array(3).map
+
+```js file=./examples/from-map-fn.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '[0,2,4] / [null,null,null] / ["undefined","undefined"]',
+    '[0,2,4] / [0,2,4] / ["undefined","undefined"]',
+    '[null,null,null] / [null,null,null] / [null,null]',
+  ]}
+  answer={0}
+  explanation="Array.from은 인덱스마다 mapFn을 부르고 첫 인수는 undefined입니다. Array(3)은 요소가 없어 map이 빈 인덱스를 건너뛰므로 콜백을 부르지 않고 길이 3만 남습니다. Array(3).map도 콜백을 부른다고 보는 모델은 둘째 줄이 달라지는 두 번째 선택지, Array.from도 빈 인덱스라 mapFn을 부르지 않는다고 보는 모델은 첫 줄과 셋째 줄이 달라지는 세 번째 선택지가 됩니다."
+/>
+
+### 예제 6: 문자열에 빌려 쓴 배열 메서드
+
+```js file=./examples/strings.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '["aa","bb","cc"] / a-b-c 1 1 / TypeError / TypeError / abc',
+    '["aa","bb","cc"] / a-b-c -1 1 / abc',
+    '["aa","bb","cc"] / a-b-c -1 1 / TypeError / TypeError / abc',
+  ]}
+  answer={2}
+  explanation="문자열은 ToObject로 String 객체가 되어 읽는 메서드가 동작합니다. 빌려 쓴 indexOf는 한 글자씩을 bc와 엄격 동등 비교해 -1이고 문자열 자신의 indexOf는 부분 문자열을 찾아 1입니다. 그 객체의 인덱스와 length는 쓰기 불가이고 배열 메서드는 실패하면 던지라는 인수로 쓰므로, 길이 3인 문자열에서 push는 length에서, reverse는 인덱스 0에서 sloppy mode에서도 TypeError를 냅니다. 원래 문자열은 원시 값이라 오류와 상관없이 그대로입니다. 빌려 쓴 indexOf도 문자열처럼 부분 문자열을 찾는다고 보는 모델은 둘째 줄이 달라지는 첫 번째 선택지, 쓰기 실패가 조용히 무시된다고 보는 모델은 두 번째 선택지가 됩니다."
+/>
+
+### 예제 7: arguments를 진짜 배열로 바꾸기
+
+```js file=./examples/arguments-slice.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '{"0":"a","1":"b","length":2} false false',
+    '["a","b"] true false',
+    '["a","b"] true true',
+  ]}
+  answer={1}
+  explanation="arguments는 배열 객체가 아니므로 slice의 결과를 만드는 ArraySpeciesCreate가 보통 배열을 만들고, slice는 arguments 자체를 바꾸지 않아 Array.isArray(arguments)는 false입니다. 빌려 쓴 slice가 arguments와 같은 일반 객체를 돌려준다고 보는 모델은 첫 번째 선택지, arguments 자체가 배열로 바뀐다고 보는 모델은 마지막 값이 true인 세 번째 선택지가 됩니다."
+/>
+
+### 예제 8: concat은 유사 배열을 펼치지 않는다
+
+```js file=./examples/concat.js
+
+```
+
+<PredictQuiz
+  question="예제 8의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['3 true y / 2 true', '4 false b / 3 false', '3 true y / 3 false']}
+  answer={0}
+  explanation="concat은 this와 인수를 항목으로 두고 Symbol.isConcatSpreadable이 없으면 IsArray로 펼칠지 정하므로 유사 배열은 this든 인수든 요소 하나로 들어갑니다. 첫 줄은 x, al, y의 길이 3이고, 둘째 줄은 this인 al이 첫 요소이고 y가 이어져 길이 2입니다. concat이 유사 배열도 펼친다고 보는 모델은 두 번째 선택지, 인수만 판정하고 this는 늘 펼친다고 보는 모델은 둘째 줄이 달라지는 세 번째 선택지가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄이고, "N번 줄"은 코드의 줄 번호입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 유사 배열 객체에 빌려 쓴 map'}</td>
+        <td className="border-border border px-3 py-2">
+          {'undefined false / ["A","B"] true / ["a","b"] true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: 배열 메서드가 읽는 length'}</td>
+        <td className="border-border border px-3 py-2">{'[] / ["a","b"] / ["a","b"]'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: push와 pop이 쓰는 length'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            '1 {"0":"x","length":1} / {"0":"a","3":"b","length":4} / b {"0":"a","length":1} / {"length":0}'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 4: 빈 인덱스를 건너뛰는 map과 읽는 Array.from'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'[null,"B",null] false / [null,"b",null] true / false true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 5: Array.from의 mapFn과 Array(3).map'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'[0,2,4] / [null,null,null] / ["undefined","undefined"]'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 6: 문자열에 빌려 쓴 배열 메서드'}</td>
+        <td className="border-border border px-3 py-2">
+          {'["aa","bb","cc"] / a-b-c -1 1 / TypeError / TypeError / abc'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 7: arguments를 진짜 배열로 바꾸기'}
+        </td>
+        <td className="border-border border px-3 py-2">{'["a","b"] true false'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 8: concat은 유사 배열을 펼치지 않는다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'3 true y / 2 true'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `undefined false`는 `al`에 `map`이 없고 `al`이 배열이 아니라는 것입니다. 둘째 줄 `["A","B"] true`는 `Array.prototype.map`을 `call`로 `al`에 빌려 써서 `length` 2만큼 인덱스 0과 1을 읽어 만든 결과이고, `al`이 배열이 아니므로 결과를 만드는 ArraySpeciesCreate가 보통 배열을 만들어 `Array.isArray`가 `true`입니다. 셋째 줄 `["a","b"] true`는 `Symbol.iterator`가 없는 `al`을 `Array.from`이 `length`와 인덱스로 읽어 만든 진짜 배열입니다. `length`와 인덱스가 있으면 배열로 취급된다고 보는 모델이라면 `function true / ["A","B"] true / ["a","b"] true`이고, 정답과 다른 줄은 첫 줄뿐이라 둘째와 셋째 줄만으로는 이 모델을 가려내지 못합니다. 빌려 쓴 `map`이 `this`와 같은 일반 객체를 돌려준다고 보는 모델이라면 `undefined false / {"0":"A","1":"B","length":2} false / ["a","b"] true`이고, 정답과 다른 줄은 둘째 줄뿐입니다.
+
+### 예제 2
+
+첫 줄 `[]`은 `length`가 없어 `undefined`가 0으로 바뀌어 읽을 인덱스가 없다는 것이고, 둘째 줄 `["a","b"]`는 `length`가 문자열 `'2'`여도 ToLength가 2로 바꾸어 인덱스 0과 1만 읽었다는 것입니다(인덱스 2의 `'c'`는 읽히지 않습니다). 셋째 줄 `["a","b"]`는 `length`가 2라서 인덱스 5의 `'f'`가 읽히지 않았다는 것입니다. 인덱스 키의 개수를 길이로 본다고 보는 모델이라면 `["a","b"] / ["a","b","c"] / ["a","b",null]`이고 세 줄이 모두 정답과 다릅니다. `length`가 숫자가 아니면 0으로 본다고 보는 모델이라면 `[] / [] / ["a","b"]`이고, 정답과 다른 줄은 둘째 줄뿐이라 첫 줄과 셋째 줄은 이 모델을 가려내지 못합니다.
+
+### 예제 3
+
+첫 줄 `1 {"0":"x","length":1}`에서 `1`은 `push`가 돌려준 새 `length`이고, 객체에는 인덱스 0과 `length` 프로퍼티가 새로 생겼습니다. 둘째 줄 `{"0":"a","3":"b","length":4}`는 `length`가 3인 `gap`에서 `push`가 인덱스 키의 개수가 아니라 `length` 위치인 3에 쓰고 `length`를 4로 고쳤다는 것입니다. 셋째 줄 `b {"0":"a","length":1}`는 `pop`이 마지막 인덱스 1의 값을 돌려주고 그 키를 지운 뒤 `length`를 1로 썼다는 것이고, 넷째 줄 `{"length":0}`은 `length`가 없는 `empty`에서 `pop`이 `length`에 0을 썼다는 것입니다. 인덱스 키의 개수를 길이로 보고 그 자리에 쓴다고 보는 모델이라면 `1 {"0":"x","length":1} / {"0":"a","1":"b","length":2} / b {"0":"a","length":1} / {"length":0}`이고, 정답과 다른 줄은 둘째 줄뿐입니다. `pop`은 `length`가 없는 객체를 바꾸지 않는다고 보는 모델이라면 `1 {"0":"x","length":1} / {"0":"a","3":"b","length":4} / b {"0":"a","length":1} / {}`이고, 정답과 다른 줄은 넷째 줄뿐입니다.
+
+### 예제 4
+
+첫 줄 `[null,"B",null] false`는 `map`이 인덱스 0과 2를 건너뛰어 콜백이 `'b'`에서만 불렸고, 결과의 인덱스 0은 빈 인덱스라 `0 in mapped`가 `false`라는 것입니다(`JSON.stringify`는 빈 인덱스를 `null`로 씁니다). 둘째 줄 `[null,"b",null] true`는 `Array.from`이 인덱스 0에도 `undefined`를 값으로 넣어 `0 in copied`가 `true`라는 것입니다. 셋째 줄 `false true`는 `Array(3)`에는 인덱스 1이 없고 `Array.from({ length: 3 })`에는 있다는 것입니다. 빌려 쓴 `map`도 빈 인덱스를 `undefined`로 읽는다고 보는 모델이라면 `TypeError`로 멈춥니다. 콜백이 인덱스 0의 `undefined`에 `toUpperCase`를 부르기 때문이고, 그 전에는 출력하는 줄이 없습니다. `Array.from`도 빈 인덱스를 건너뛴다고 보는 모델이라면 `[null,"B",null] false / [null,"b",null] false / false false`이고, 정답과 다른 곳은 둘째 줄과 셋째 줄의 `in` 결과뿐이라 `JSON.stringify`로 찍은 배열 부분은 이 모델을 가려내지 못합니다.
+
+### 예제 5
+
+첫 줄 `[0,2,4]`는 `Array.from({ length: 3 }, mapFn)`이 인덱스 0, 1, 2마다 `mapFn`을 불러 `i * 2`를 넣었다는 것이고, 둘째 줄 `[null,null,null]`은 `Array(3).map`이 빈 인덱스를 건너뛰어 콜백을 한 번도 부르지 않았다는 것입니다(길이 3만 남았고 `JSON.stringify`가 빈 인덱스를 `null`로 씁니다). 셋째 줄 `["undefined","undefined"]`는 `mapFn`이 받은 첫 인수 `v`가 `undefined`라는 것입니다. `Array(3).map`도 콜백을 부른다고 보는 모델이라면 `[0,2,4] / [0,2,4] / ["undefined","undefined"]`이고, 정답과 다른 줄은 둘째 줄뿐입니다. `Array.from({ length })`도 빈 인덱스라 `mapFn`을 부르지 않는다고 보는 모델이라면 `[null,null,null] / [null,null,null] / [null,null]`이고, 정답과 다른 줄은 첫 줄과 셋째 줄입니다.
+
+### 예제 6
+
+첫 줄 `["aa","bb","cc"]`와 둘째 줄 `a-b-c -1 1`은 `map`과 `join`, `indexOf`가 문자열에서 만든 String 객체의 인덱스를 읽어 동작했다는 것입니다. 빌려 쓴 `indexOf`는 요소 하나(한 글자)를 `'bc'`와 엄격 동등 비교하므로 `-1`이고, 문자열 자신의 `indexOf`는 부분 문자열을 찾으므로 `1`입니다. 이 줄은 빌려 쓴 메서드와 문자열 자신의 메서드를 구별해 줍니다. 셋째 줄과 넷째 줄 `TypeError`는 길이 3인 문자열에 `push`가 `length`를 바꾸려다, `reverse`가 인덱스 0에 쓰려다 실패해 던진 것이고, 마지막 줄 `abc`는 원시 문자열 `word`가 그대로라는 것입니다. 이 줄은 오류가 변경을 막았다는 증거가 아닙니다. 오류가 없었어도 원시 값은 바뀌지 않습니다. 빌려 쓴 `indexOf`도 문자열처럼 부분 문자열을 찾는다고 보는 모델이라면 `["aa","bb","cc"] / a-b-c 1 1 / TypeError / TypeError / abc`이고, 정답과 다른 곳은 둘째 줄뿐입니다. sloppy mode라 쓰기 실패가 조용히 무시된다고 보는 모델이라면 `["aa","bb","cc"] / a-b-c -1 1 / abc`이고, 정답과 다른 곳은 셋째 줄 이후입니다.
+
+### 예제 7
+
+`["a","b"] true false`는 `slice.call(arguments)`가 만든 `args`가 `a`와 `b`를 담은 진짜 배열이고, 호출한 `arguments`는 그대로 배열이 아니라는 것입니다. `arguments`가 배열이 아니므로 결과는 ArraySpeciesCreate가 보통 배열로 만들었고, `slice`는 `arguments`를 바꾸지 않았습니다. 빌려 쓴 `slice`가 `arguments`와 같은 일반 객체를 돌려준다고 보는 모델이라면 `{"0":"a","1":"b","length":2} false false`이고, 정답과 다른 곳은 첫 두 조각(결과와 `Array.isArray(args)`)입니다. `slice.call`이 `arguments` 자체를 배열로 바꾼다고 보는 모델이라면 `["a","b"] true true`이고, 정답과 다른 곳은 마지막 `Array.isArray(arguments)` 하나입니다.
+
+### 예제 8
+
+첫 줄 `3 true y`는 `['x'].concat(al, ['y'])`가 `al`을 펼치지 않고 요소 하나로 넣어 `x`, `al`, `y` 세 개가 되었고(`joined[1] === al`), 인수로 온 배열 `['y']`는 펼쳐졌다는 것입니다. 둘째 줄 `2 true`는 `this`로 온 `al`도 첫 항목으로 판정되어 펼쳐지지 않고 `self[0]`이 `al` 자체이며, 인수 `['y']`만 펼쳐져 길이가 2라는 것입니다. `concat`이 유사 배열도 펼친다고 보는 모델이라면 `4 false b / 3 false`이고 두 줄 모두 정답과 다릅니다. `concat`이 인수만 판정하고 `this`는 늘 펼친다고 보는 모델이라면 `3 true y / 3 false`이고, 정답과 다른 줄은 둘째 줄뿐이라 첫 줄은 이 모델을 가려내지 못합니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="빌려 쓴 map의 결과도 유사 배열 객체다">
+
+결과는 진짜 배열입니다. `al`이 배열이 아니면 결과를 만드는 ArraySpeciesCreate가 보통 배열을 만듭니다. 예제 1 둘째 줄과 예제 7의 `Array.isArray`가 `true`입니다. `this`와 같은 종류의 객체를 돌려준다고 보는 모델이라면 `{"0":"A","1":"B","length":2}`가 됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="map·slice는 인덱스 키의 개수를 길이로 본다">
+
+`length` 프로퍼티를 ToLength로 바꾼 값이 길이입니다. 예제 2에서 `length`가 없으면 키가 둘 있어도 `[]`이고, `length`가 `'2'`이면 키가 셋 있어도 인덱스 0과 1만 읽습니다.
+
+</Callout>
+
+<Callout type="misconception" title="push는 마지막 요소 바로 뒤에 넣는다">
+
+`push`는 `length` 위치에 씁니다. 예제 3의 `gap`은 인덱스 키가 0 하나뿐이지만 `length`가 3이라 `'b'`가 인덱스 3에 쓰이고 인덱스 1과 2는 비어 있습니다. 키의 개수를 길이로 본다면 `'b'`가 인덱스 1에 쓰일 것입니다.
+
+</Callout>
+
+<Callout type="misconception" title="Array.from({ length: 3 })도 Array(3)처럼 빈 인덱스만 있다">
+
+`Array(3)`은 요소 프로퍼티가 없지만 `Array.from({ length: 3 })`은 `Get`으로 읽은 `undefined`를 인덱스 0, 1, 2에 값으로 넣습니다. 예제 4 셋째 줄 `false true`가 그 차이이고, 예제 5에서 `Array(3).map`은 콜백을 부르지 않지만 `Array.from`의 `mapFn`은 모든 인덱스에서 불립니다.
+
+</Callout>

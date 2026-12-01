@@ -54,6 +54,7 @@ export const concept = {
     'array-method-pitfalls',
     'error-objects',
     'type-checking',
+    'array-like-objects',
   ],
   examples: [
     {
@@ -97,7 +98,7 @@ export const concept = {
     "예제는 Node vm에서 strict mode가 아닌 스크립트로 실행했고 console은 ECMAScript가 아니라 호스트가 제공하는 API입니다. 모든 예제는 파일 첫 줄에 'use strict';를 붙여도 출력이 같습니다.",
     'Symbol.species는 well-known 심벌이고 심벌 자체는 심벌 개념에서 다룹니다. 여기서는 static get [Symbol.species]()가 계산된 이름으로 클래스에 정적 접근자를 정의한다는 것만 씁니다.',
     'Array.from이 인수를 순회할 수 있으면 생성자를 인수 없이 부르고 그렇지 않으면 길이로 부르는 구분은 이터러블과 for...of 개념에서 다루는 이터러블에 따른 것입니다. 스프레드 문법([...a])으로 만든 배열은 species를 쓰지 않고 늘 Array이며 스프레드와 디스트럭처링 개념에서 다룹니다.',
-    'ArraySpeciesCreate의 다른 realm 단계, species 생성자가 배열이 아닌 것을 돌려주는 경우, 배열 메서드를 배열이 아닌 값에 빌려 쓰는 경우(IsArray가 false이면 늘 Array)는 다루지 않습니다.',
+    'ArraySpeciesCreate의 다른 realm 단계, species 생성자가 배열이 아닌 것을 돌려주는 경우는 다루지 않습니다. 배열 메서드를 배열이 아닌 값에 빌려 쓰는 경우(IsArray가 false이면 늘 Array)는 유사 배열 객체 개념에서 다룹니다.',
     'ES2023의 toSorted·toReversed·toSpliced·with는 species를 쓰지 않고 늘 Array를 만들며 다루지 않습니다.',
     'MDN은 Symbol.species가 임의 코드 실행과 보안 취약점의 여지를 만들고 최적화를 어렵게 해 엔진 구현자들이 제거를 검토하고 있다며 되도록 의존하지 말라고 경고합니다. 이 페이지는 동작 원리를 보이려고 재정의를 씁니다.',
     'Error 상속은 에러 객체 개념에서 다루고, Map·Set·Promise·RegExp 같은 다른 내장 생성자의 상속과 species, Reflect.construct는 다루지 않습니다.',

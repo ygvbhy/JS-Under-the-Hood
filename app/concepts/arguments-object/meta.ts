@@ -34,6 +34,8 @@ export const concept = {
     'default-parameters',
     'spread-destructuring',
     'error-handling',
+    'array-like-objects',
+    'iterable-for-of',
   ],
   examples: [
     { id: 'two-way', file: 'two-way.js', runtime: 'ecmascript', expectedOutput: ['2 9'] },
@@ -60,7 +62,7 @@ export const concept = {
   ],
   simplifications: [
     '이 페이지의 예제는 모듈이 아닌 스크립트(Script)로 실행한 결과이고(Node의 vm 모듈로 실행) 지시어가 없어 sloppy mode입니다. 여섯 예제 모두 파일 첫 줄에 지시어를 붙여 strict mode로 실행하면 출력이 달라지거나 오류가 납니다. 모듈은 항상 strict이므로 같은 함수를 모듈에서 실행하면 매개변수와 arguments가 연결되지 않습니다. 모듈은 ES 모듈 개념에서 다루며 이 페이지의 예제에는 쓰지 않습니다.',
-    'arguments의 기본 성질(배열이 아니라는 것, length, 화살표 함수에는 arguments가 없다는 것)은 화살표 함수와 메서드 축약 개념에서 다룹니다. arguments를 배열로 바꾸는 방법은 다루지 않습니다.',
+    'arguments의 기본 성질(배열이 아니라는 것, length, 화살표 함수에는 arguments가 없다는 것)은 화살표 함수와 메서드 축약 개념에서 다룹니다. arguments를 배열로 바꾸는 방법 중 배열 메서드를 빌려 쓰는 방법은 유사 배열 객체 개념에서, 이터러블과 스프레드를 쓰는 방법은 이터러블과 for...of 개념과 스프레드와 디스트럭처링 개념에서 다룹니다.',
     '시뮬레이터는 매개변수 바인딩과 arguments의 인덱스 프로퍼티만 그립니다. length·callee·Symbol.iterator 프로퍼티, 함수 안의 다른 변수(before, fromParam 등), 환경 레코드의 다른 바인딩은 그리지 않습니다.',
     '시뮬레이터에서 연결된 프로퍼티 칸의 값은 그 프로퍼티를 읽었을 때 나오는 값입니다. 값을 두 곳에 저장해 두고 맞춘다는 뜻이 아닙니다.',
     '이 페이지는 sloppy mode와 strict mode, 매개변수 기본값과 rest 파라미터, 디스트럭처링 패턴을 조건으로만 언급합니다. strict mode 개념, 매개변수 기본값 개념, 화살표 함수와 메서드 축약 개념(rest 파라미터), 스프레드와 디스트럭처링 개념에서 각각 다룹니다. 조건 표의 코드는 이 문법을 쓰지만 예제와 퀴즈에는 쓰지 않습니다.',

@@ -1896,6 +1896,38 @@ describe('프리렌더 (operator-precedence)', () => {
   })
 })
 
+// array-like-objects: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (array-like-objects)', () => {
+  const html = read('concepts/array-like-objects/index.html')
+  const text = htmlToText(html)
+
+  it('빌려 쓴 배열 메서드 정리표와 결과 표 region이 HTML에 있다', () => {
+    for (const name of ['빌려 쓴 배열 메서드 정리표', '예제 결과 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 8개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(8)
+    for (const answer of [
+      'undefined false / ["A","B"] true / ["a","b"] true',
+      '[] / ["a","b"] / ["a","b"]',
+      '1 {"0":"x","length":1} / {"0":"a","3":"b","length":4} / b {"0":"a","length":1} / {"length":0}',
+      '[null,"B",null] false / [null,"b",null] true / false true',
+      '[0,2,4] / [null,null,null] / ["undefined","undefined"]',
+      '["aa","bb","cc"] / a-b-c -1 1 / TypeError / TypeError / abc',
+      '["a","b"] true false',
+      '3 true y / 2 true',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

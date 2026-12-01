@@ -1,0 +1,10 @@
+const box = {};
+console.log(Array.prototype.push.call(box, 'x'), JSON.stringify(box));
+const gap = { 0: 'a', length: 3 };
+Array.prototype.push.call(gap, 'b');
+console.log(JSON.stringify(gap));
+const stack = { 0: 'a', 1: 'b', length: 2 };
+console.log(Array.prototype.pop.call(stack), JSON.stringify(stack));
+const empty = {};
+Array.prototype.pop.call(empty);
+console.log(JSON.stringify(empty));
