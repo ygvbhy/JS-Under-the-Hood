@@ -40,6 +40,7 @@ export const concept = {
     'error-handling',
     'json',
     'generator',
+    'regexp-capture-groups',
   ],
   examples: [
     {
@@ -86,7 +87,7 @@ export const concept = {
     },
   ],
   simplifications: [
-    '정규 표현식의 패턴 문법(예제의 [0-9], (?=[0-9]), (?:), 캡처 그룹과 이름 있는 그룹 문법)은 다루지 않습니다. 예제의 패턴은 결과를 확인하는 용도입니다.',
+    '정규 표현식의 패턴 문법 중 (?:), 캡처 그룹과 이름 있는 그룹 문법은 정규식 캡처 그룹 개념에서 다루고, 예제의 [0-9]와 (?=[0-9])는 다루지 않습니다. 예제의 패턴은 결과를 확인하는 용도입니다.',
     "'복제본'은 이 페이지가 쓰는 호칭입니다. 명세의 용어가 아니라, Symbol.matchAll 메서드가 Construct로 원래 정규식의 패턴과 flags를 가진 새 정규식을 만들고 lastIndex 값만 따로 Set으로 대입한다는 동작을 가리킵니다. 원래 정규식의 다른 자기 프로퍼티는 옮기지 않습니다. 새 정규식을 만드는 생성자를 고르는 SpeciesConstructor와 RegExp를 상속한 클래스는 다루지 않습니다.",
     'matchAll의 첫 인수는 g 플래그가 있는 정규식, g가 없는 정규식, 문자열, 생략한 경우만 다룹니다. 그 밖의 경로는 다루지 않습니다: 정규식이 아니어도 Symbol.matchAll 메서드를 가진 객체는(Symbol.match 값이 참 같은 값이 아니면) g 검사 없이 그 메서드에 맡겨지고, null은 문자열 "null"을 패턴으로 하는 g 정규식이 되며, 그 밖의 값도 문자열로 바뀌어 패턴이 되고, Symbol.match를 undefined가 아닌 거짓 같은 값(false, null, 0 등)으로 바꾼 정규식은 g 검사를 건너뜁니다(undefined이면 정규식으로 판정되어 g 검사를 그대로 거칩니다).',
     'Symbol.matchAll은 well-known 심벌이며, well-known 심벌은 심벌 개념에서 다룹니다. match와 search가 심벌 메서드에 일을 넘기는 방식은 다루지 않습니다.',

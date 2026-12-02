@@ -1928,6 +1928,46 @@ describe('프리렌더 (array-like-objects)', () => {
   })
 })
 
+// regexp-capture-groups: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (regexp-capture-groups)', () => {
+  const html = read('concepts/regexp-capture-groups/index.html')
+  const text = htmlToText(html)
+
+  it('캡처 그룹 정리표와 결과 표 region이 HTML에 있다', () => {
+    for (const name of ['캡처 그룹 정리표', '예제 결과 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 7개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(7)
+    for (const answer of [
+      '["12-345","12-345","12","345"] 4',
+      '["abab"] / ["abab","ab"] / ["ab","b"]',
+      '["abc","c"] / ["1-2-3-","3"]',
+      '3 true b true / 2 true',
+      'ab true b / ab true',
+      'true false zz / bc true',
+      '{"y":"2024","mo":"11"} 2024 true / zz z true undefined',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+
+  it('정리표의 백슬래시가 화면 텍스트에 그대로 보인다', () => {
+    const start = html.indexOf('aria-label="캡처 그룹 정리표')
+    const table = html.slice(start, html.indexOf('</table>', start))
+    expect(start).toBeGreaterThan(-1)
+    for (const pattern of ['/(\\w)+/', '/(\\w)\\1/', '/(a)?b\\1/']) {
+      expect(table).toContain(`<code>${pattern}</code>`)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')
