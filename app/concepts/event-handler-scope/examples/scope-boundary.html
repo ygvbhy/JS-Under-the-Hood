@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<form id="f"><input name="q" value="hi"><span id="s" onclick="console.log(typeof q, open === document.open)">s</span></form>
+<button id="a" onclick="console.log(typeof q, type, open === document.open)">a</button>
+<button id="b" type="button" form="f" onclick="console.log(typeof q, type)">b</button>
+<button id="c" type="button">c</button>
+<script>
+var c = document.getElementById('c');
+c.onclick = function () { console.log(typeof q, typeof type, this.id); };
+document.getElementById('s').click();
+document.getElementById('a').click();
+document.getElementById('b').click();
+c.click();
+</script>
+</body>
+</html>

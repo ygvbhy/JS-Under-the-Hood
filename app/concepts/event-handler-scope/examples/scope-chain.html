@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>DOC</title>
+</head>
+<body>
+<form title="F">
+<input name="q" value="hi">
+<input name="URL" value="u">
+<button type="button" title="T" onclick="console.log(title, q.value, URL.value); console.log(open === document.open, open === window.open, createElement('p').tagName);">go</button>
+</form>
+<script>
+document.querySelector('button').click();
+console.log(typeof q, document.title, typeof document.URL);
+</script>
+</body>
+</html>

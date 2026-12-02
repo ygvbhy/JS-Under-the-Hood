@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<button id="nm" type="button" name="orig" onclick="name = 'changed'; console.log(typeof note);">nm</button>
+<script>
+var nm = document.getElementById('nm');
+nm.click();
+console.log(nm.name, window.name === 'changed');
+nm.note = 'n';
+nm.click();
+</script>
+</body>
+</html>

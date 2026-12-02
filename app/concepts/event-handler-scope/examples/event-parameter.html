@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<button id="go" type="button" onclick="return this.id + ' ' + event;">go</button>
+<script>
+var go = document.getElementById('go');
+console.log(typeof go.onclick, go.onclick.length);
+console.log(String(go.onclick).split('\n')[0]);
+console.log(go.onclick('x'));
+</script>
+</body>
+</html>

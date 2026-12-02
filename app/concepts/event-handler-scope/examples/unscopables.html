@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<button type="button" title="T" onclick="console.log(typeof title, typeof getAttribute, typeof append, typeof remove, typeof this.append);">go</button>
+<script>
+document.querySelector('button').click();
+console.log(Element.prototype[Symbol.unscopables].append, Document.prototype[Symbol.unscopables].append);
+</script>
+</body>
+</html>

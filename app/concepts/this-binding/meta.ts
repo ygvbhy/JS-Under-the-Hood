@@ -44,6 +44,7 @@ export const concept = {
     'event-propagation-delegation',
     'timers',
     'strict-mode',
+    'event-handler-scope',
   ],
   examples: [
     {
@@ -120,7 +121,7 @@ export const concept = {
     '예제 2·4·5는 sloppy mode 결과입니다. 파일로 실행할 때 .mjs 파일이거나 package.json에 "type": "module"이 있으면 모듈이라 항상 strict mode여서 함수의 this가 전역 객체 대신 undefined가 되고 결과가 달라집니다. 브라우저에서도 <script type="module">로 실행하면 모듈입니다. 클래식 스크립트나 CommonJS(.cjs)로 실행하면 이 페이지의 결과와 같습니다.',
     '클래스 메서드(항상 strict mode), 이벤트 핸들러·타이머처럼 호스트가 this를 정하는 경우, with 문은 다루지 않습니다. 이벤트 핸들러와 타이머의 this는 각각 이벤트 전파와 위임 개념, 타이머 개념에서 다룹니다.',
     "apply의 두 번째 인수는 인수 목록을 배열로 넘기는 것까지만 다룹니다. 배열은 '배열은 객체다' 개념에서 다룹니다.",
-    '함수 자리 식이 변수 이름일 때 thisArg가 undefined인 것은 일반적인 경우이고, with 문 안에서는 다를 수 있습니다(명세의 WithBaseObject).',
+    '함수 자리 식이 변수 이름일 때 thisArg가 undefined인 것은 일반적인 경우이고, with 문 안에서는 다를 수 있습니다(명세의 WithBaseObject). 이벤트 핸들러 어트리뷰트 안에서 요소·form owner·document에서 찾아진 이름으로 부른 메서드도 다르며, 이벤트 핸들러 어트리뷰트의 스코프 개념에서 다룹니다.',
     'super.m()처럼 super로 부르는 호출의 this는 참조의 기준 값이 아니라 현재 this입니다(명세의 GetThisValue). super는 클래스 개념에서 다룹니다.',
     'new 호출의 this는 new 연산자 개념에서 다루고, 이 페이지는 bind와 함께 쓸 때만 다룹니다.',
     '시뮬레이터는 선언문이 실행된 변수와 이 예제에 필요한 객체·함수만 보이며, console·JSON 호출 과정과 객체의 다른 프로퍼티를 생략합니다.',

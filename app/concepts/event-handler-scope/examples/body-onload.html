@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>DOC</title>
+</head>
+<body title="B" onclick="console.log(title, open === document.open)" onload="console.log(typeof title, open === window.open, open === document.open)">
+<script>
+document.body.click();
+console.log(typeof window.onload, window.onclick === null);
+</script>
+</body>
+</html>

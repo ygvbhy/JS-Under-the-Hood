@@ -1,0 +1,351 @@
+`<button onclick="open()">`처럼 이벤트 핸들러 어트리뷰트 안에서 `open()`을 부르면 전역 함수 `window.open`이 아니라 `document.open`이 불립니다. 같은 어트리뷰트 안의 `title`은 전역 값이 아니라 그 요소의 `title`이고, `type`은 버튼의 `type`입니다. 이런 이름들은 어디서 찾아질까요? 이벤트 핸들러 어트리뷰트는 ECMAScript가 아니라 호스트(브라우저)가 정하는 동작이라 근거는 WHATWG HTML 표준이고, 그 표준이 만드는 스코프가 [실행 컨텍스트](/concepts/execution-context)에서 본 객체 환경 레코드입니다. 앞에서 본 [이벤트 전파와 위임](/concepts/event-propagation-delegation)의 이벤트 핸들러, [스코프 체인](/concepts/scope-chain)의 이름 찾기, [HTML 어트리뷰트와 DOM 프로퍼티](/concepts/html-attribute-dom-property)를 전제로 합니다.
+
+이 페이지의 출력은 `http://example.test`에서 연 문서를 Chromium에서 실제로 실행한 값입니다. 이벤트는 `click()`으로 일으키고, `console.log`는 ECMAScript가 아니라 호스트가 제공하는 출력용 API입니다. `open()`을 실제로 부르면 HTML 표준의 `document.open()` 단계가 문서의 내용을 지우므로, 예제는 `open`이 어느 함수인지만 비교합니다.
+
+## 동작 원리
+
+### 어트리뷰트 문자열은 함수가 된다
+
+`onclick="..."`의 값은 어트리뷰트가 설정될 때 함수가 되지 않고, HTML 표준에서 internal raw uncompiled handler(본문 문자열과 그 위치)로 저장됩니다. 핸들러의 현재 값을 얻을 때(표준의 getting the current value of the event handler) 그 문자열로 함수를 만듭니다. 이 함수의 소스 텍스트는 `"function " + name + "(event) {" + LF + body + LF + "}"`입니다. name은 핸들러 이름(`onclick`), body는 어트리뷰트 문자열, LF는 줄바꿈 문자입니다. 매개변수는 `event` 하나이고, 화살표 함수가 아니라 호출한 쪽이 넘긴 `this`를 받는 함수입니다(표준 용어로 thisMode가 non-lexical-this).
+
+본문은 `FunctionBody`로 파싱되므로 어트리뷰트 안에서 `return`을 쓸 수 있습니다(예제 2). 표준은 이 함수를 `OrdinaryFunctionCreate`로 만들 뿐 이름을 붙이는 `SetFunctionName`은 부르지 않습니다. 그래서 표준대로라면 이 함수에는 자기 `name` 프로퍼티가 없는데, Chromium은 `'onclick'`을 자기 `name`으로 갖습니다(따로 실행해 확인했습니다). 이 페이지는 `name`을 다루지 않습니다. 함수의 `length`가 `1`이고 `String(함수)`의 첫 줄이 위 소스 텍스트의 첫 줄과 같은 것은 예제 2에서 봅니다.
+
+### 이름은 요소, form owner, document, 전역 순으로 찾는다
+
+핸들러 함수의 스코프도 같은 알고리즘이 만듭니다. 표준은 핸들러를 단 대상(eventTarget)이 요소이면 그 요소를 element로, 그 요소의 node document를 document로 둡니다. 대상이 Window이면 element는 null이고 document는 Window에 연결된 문서입니다. 스코프는 가장 바깥인 전역 환경에서 시작해 안쪽으로 한 겹씩 쌓입니다.
+
+1. 시작점은 그 [realm](/concepts/realm)의 전역 환경(`realm.[[GlobalEnv]]`)입니다.
+2. 요소의 핸들러일 때만 그 위에 `NewObjectEnvironment(document, true, scope)`를 얹습니다.
+3. element의 form owner가 있으면 그 위에 `NewObjectEnvironment(form owner, true, scope)`를 얹습니다.
+4. element가 있으면 그 위에 `NewObjectEnvironment(element, true, scope)`를 얹습니다.
+
+이렇게 쌓은 것은 함수의 바깥 스코프입니다. 함수를 부르면 그 안쪽에 함수 자신의 환경이 생기고 매개변수 `event`와 본문의 `var`·함수 선언은 그곳에 있으므로, 이름은 함수 자신의 환경에서 먼저 찾고 그다음 요소, form owner, document, 전역 순으로 찾습니다. 3번 단계의 form owner는 같은 알고리즘의 앞 단계가 이 문장으로 정합니다.
+
+> If element is not null and element has a form owner, let form owner be that form owner.
+
+form owner는 form-associated 요소(예: `button`, `input`)만 가집니다. 기본은 가장 가까운 조상 `form`이고, `button`, `input` 같은 listed 요소에 `form` 어트리뷰트가 있으면 조상 대신 그 값을 id로 가진 `form`입니다. `span`처럼 form-associated가 아닌 요소는 `form` 안에 있어도 form owner가 없습니다(예제 3).
+
+[실행 컨텍스트](/concepts/execution-context)에서 본 객체 환경 레코드는 전역 객체를 바탕으로 했습니다. 여기서는 `NewObjectEnvironment(O, W, E)`가 객체 `O`를 바탕(binding object)으로 하는 객체 환경 레코드를 만들고, `W`를 `[[IsWithEnvironment]]`로 기록합니다. 위 세 레코드는 `W`가 모두 `true`입니다. 이름을 찾을 때 객체 환경 레코드의 `HasBinding(N)`은 바탕 객체에 `HasProperty(N)`를 묻고, 프로토타입 체인으로 상속한 프로퍼티도 찾아집니다. `[[IsWithEnvironment]]`가 `true`이면 `Symbol.unscopables` 확인이 더해집니다(아래 절).
+
+예제 1이 이 순서를 보입니다. `title`은 `form`의 `F`도 `document`의 `DOC`도 아닌 버튼의 `T`입니다. `q`는 `form`이 이름으로 노출하는 컨트롤(HTML 표준의 `form` 요소 절)이고, `URL`은 `document.URL`이 아니라 form owner가 노출하는 `name="URL"` 컨트롤이라 `URL.value`가 `u`입니다. `open`은 `document.open`이고 `window.open`이 아닙니다. 마지막 줄은 바깥 스크립트에서 읽은 값입니다. 전역에는 `q`가 없고(`typeof q`가 `undefined`) `document.title`은 `DOC`이며 `document.URL`은 문자열입니다.
+
+### 이름만으로 부른 메서드의 this
+
+예제 1의 `createElement('p')`는 `document.createElement`입니다. `document.`를 붙이지 않았는데도 `P`를 돌려줍니다. 함수 호출에서 함수 값이 이름으로 찾아졌고 그 이름의 바탕이 환경 레코드이면, 명세는 그 환경 레코드의 `WithBaseObject()`를 `this` 값으로 씁니다. 객체 환경 레코드의 `WithBaseObject`는 `[[IsWithEnvironment]]`가 `true`이면 바탕 객체를 돌려줍니다. `createElement`는 document 환경에서 찾아졌으므로 `this`가 `document`입니다.
+
+요소·form owner·document 환경에서 찾은 이름을 그대로 부르면 `this`는 그 객체입니다. 세 환경 모두 `[[IsWithEnvironment]]`가 `true`이기 때문입니다. 함수 자신의 환경이나 전역에서 찾은 이름은 `WithBaseObject`가 `undefined`라서 일반 함수 호출과 같습니다. 메서드를 변수에 꺼내 담아 `var f = createElement; f('p')`로 부르면 `f`는 함수 자신의 환경에서 찾은 이름이라 `this`가 `undefined`로 넘어갑니다. WebIDL 연산은 `null`이나 `undefined`인 `this`를 전역 객체로 바꾼 뒤 그 객체가 인터페이스를 구현하는지 확인하는데, Window는 Document를 구현하지 않으므로 TypeError를 던집니다(예제로 싣지 않고 따로 Chromium에서 실행해 확인했습니다).
+
+### 핸들러별 스코프 정리표
+
+위 알고리즘에서 핸들러마다 스코프에 쌓이는 객체를 정리하면 이렇습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="핸들러별 스코프 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th className="border-border border px-3 py-2">핸들러</th>
+        <th className="border-border border px-3 py-2">요소</th>
+        <th className="border-border border px-3 py-2">form owner</th>
+        <th className="border-border border px-3 py-2">document</th>
+        <th className="border-border border px-3 py-2">전역</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">form owner가 있는 요소의 어트리뷰트</td>
+        <td className="border-border border px-3 py-2">있음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">form owner가 없는 요소의 어트리뷰트</td>
+        <td className="border-border border px-3 py-2">있음</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">body의 onload 같은 Window의 핸들러</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">있음</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">프로퍼티에 대입한 함수</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">없음</td>
+        <td className="border-border border px-3 py-2">
+          함수를 만든 곳의 스코프(예제 3에서는 전역 스크립트)
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+첫째 행은 예제 1과 예제 3의 `b`, 둘째 행은 예제 3의 `s`와 `a`, 셋째 행은 예제 5, 넷째 행은 예제 3의 `c`가 근거입니다.
+
+### form owner가 없거나 프로퍼티에 대입한 함수는 스코프가 다르다
+
+예제 3은 네 핸들러에서 `typeof q`를 찍습니다.
+
+`form` 안의 `span`(`s`)은 form-associated 요소가 아니라 form owner가 없습니다. 그래서 `q`가 보이지 않고(`undefined`) document 단계는 있어서 `open === document.open`은 `true`입니다. `form` 밖의 버튼 `a`도 form owner가 없어 `q`가 보이지 않습니다. `type`은 요소 자신의 `type`이라 기본값 `submit`이 나옵니다. 제출 버튼의 활성화 동작이 제출하는 대상은 form owner이며(표준의 문장은 [기본 동작과 전파 막기](/concepts/prevent-default-stop-propagation)에서 인용했습니다), `a`는 제출할 form owner가 없습니다. `form` 밖에 있지만 `form="f"` 어트리뷰트로 `f`를 form owner로 정한 버튼 `b`는 `q`가 보이고(`object`) `type`은 `button`입니다.
+
+`c`는 `c.onclick = function () { ... }`로 함수를 직접 대입했습니다. 이 함수는 어트리뷰트 문자열로 만든 함수가 아니라서 위의 스코프 쌓기를 거치지 않고, 함수를 만든 곳(예제 3에서는 전역 스크립트)의 스코프를 씁니다. 그래서 `typeof q`도 `typeof type`도 `undefined`입니다. `this.id`가 `c`인 것은 이 함수가 `c`의 핸들러로 불렸기 때문이며, 핸들러의 `this`는 [이벤트 전파와 위임](/concepts/event-propagation-delegation)의 "리스너 안의 this"에서 다룹니다.
+
+### 객체 환경 레코드는 요소를 직접 읽고 쓴다
+
+객체 환경 레코드는 바탕 객체의 프로퍼티를 이름으로 읽고 씁니다. 예제 4의 어트리뷰트는 `name = 'changed'`입니다. 이름 `name`은 요소 환경에서 찾아지고(`HasProperty`가 `true`), 대입은 객체 환경 레코드의 `SetMutableBinding`을 거쳐 바탕 객체에 `Set`을 부르는 것입니다. 그래서 전역 `window.name`이 아니라 요소의 `name` 프로퍼티가 바뀝니다. 이름이 어디서도 찾아지지 않아 전역 단계까지 내려가야 대입이 전역의 규칙을 따릅니다.
+
+이름 찾기는 식별자를 평가할 때마다 `HasBinding`으로 바탕 객체에 다시 묻습니다. 예제 4에서 처음 `typeof note`는 `undefined`이고, 그 뒤 요소에 `nm.note = 'n'`을 붙이면 두 번째 호출의 `typeof note`는 `string`입니다. 예제 4가 보이는 것은 핸들러를 만든 뒤에 붙인 프로퍼티가 다음 호출에서 보인다는 것까지입니다.
+
+다시 묻는 것은 각 객체의 프로퍼티이고, 어떤 객체가 스코프에 들어가는지는 함수를 만들 때 정해집니다. 함수를 만드는 시점은 어트리뷰트를 설정할 때가 아니라 핸들러의 현재 값을 처음 얻을 때입니다. 그래서 함수를 만든 뒤 요소를 다른 `form`으로 옮겨 form owner가 바뀌어도, 스코프에 든 form은 함수를 만들 때의 form 그대로입니다(따로 Chromium에서 실행해 확인했습니다).
+
+### body의 onload는 Window의 핸들러다
+
+`body` 요소의 `onload`는 그 요소의 핸들러가 아닙니다. HTML 표준은 이렇게 정합니다.
+
+> The body element exposes as event handler content attributes a number of the event handlers of the Window object.
+
+그래서 `<body onload="...">`는 Window의 `onload` 핸들러를 정하고(예제 5의 `typeof window.onload`는 `function`), 이 핸들러의 대상은 Window라서 element가 null입니다. 위 알고리즘의 2~4번이 모두 빠지고 스코프는 전역뿐입니다. 예제 5의 `onload` 안에서 `title`이 `body`의 `B`가 아니라 `undefined`이고, `open`이 `window.open`인 이유입니다. 같은 `body`의 `onclick`은 `body` 요소 자신의 핸들러라서 요소와 document 스코프가 있습니다(예제 5의 첫째 줄). `window.onclick`이 `null`인 것도 `body`의 `onclick` 어트리뷰트가 Window의 핸들러가 아니라는 것과 맞습니다.
+
+### unscopables로 빠지는 이름
+
+`[[IsWithEnvironment]]`가 `true`인 객체 환경 레코드의 `HasBinding(N)`은 `HasProperty`가 `true`이어도 한 단계를 더 거칩니다. 바탕 객체의 `Symbol.unscopables`(well-known 심벌, [심벌](/concepts/symbol)) 프로퍼티가 객체이고 그 객체에서 `N`을 읽은 값이 `true`로 평가되면 `HasBinding`은 `false`입니다. 이 이름은 그 환경에서 찾아지지 않고 바깥 스코프로 넘어갑니다. WebIDL은 `[Unscopable]`이 붙은 멤버로 인터페이스 프로토타입의 `Symbol.unscopables` 객체를 만듭니다.
+
+예제 6의 둘째 줄이 `Element.prototype`과 `Document.prototype`의 `Symbol.unscopables`에서 `append`가 `true`임을 보입니다. 그래서 핸들러 안의 `append`는 요소 환경에서도 document 환경에서도 건너뛰고 전역까지 가서 `undefined`이고, `this.append`는 프로퍼티 읽기라 `function`입니다. `remove`도 `undefined`지만 경로가 다릅니다. `remove`는 요소 환경에서 unscopables로 건너뛰고, `document`에는 `remove` 프로퍼티가 아예 없어(`HasProperty`가 `false`) 전역까지 갑니다. 예제는 `remove`의 이 두 값을 출력하지 않으며 따로 Chromium에서 실행해 확인했습니다. 이 페이지는 예제가 쓰는 이름만 말하며 목록은 나열하지 않습니다. `getAttribute`는 unscopable이 아니라서 `function`으로 찾아집니다.
+
+### event 매개변수와 this
+
+핸들러 함수의 매개변수 `event`는 호출한 쪽이 넘긴 첫 인수입니다. 예제 2의 `go.onclick('x')`는 직접 호출이라 `event`가 `'x'`이고, `this.id`는 `go`입니다. 이 `go`는 `go.onclick(...)`이라는 메서드 호출의 `this`일 뿐 이벤트를 디스패치할 때 `this`가 정해지는 방식을 보이는 것이 아닙니다. 디스패치 때의 `this`는 [이벤트 전파와 위임](/concepts/event-propagation-delegation)의 "리스너 안의 this"에서 다룹니다. 어트리뷰트와 `onclick` 프로퍼티가 하나의 핸들러라는 것도 그 페이지의 예제 7에서 봤고, 예제 2의 `go.onclick`은 어트리뷰트로 만든 함수를 읽은 것입니다.
+
+## 예제
+
+예제의 출력은 `http://example.test`에서 연 문서를 Chromium에서 실제로 실행한 결과입니다. 여러 줄 출력은 퀴즈에서 ' / '로 이어 적었습니다.
+
+### 예제 1: 이름은 요소, form owner, document, 전역 순서로 찾는다
+
+```html file=./examples/scope-chain.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'F hi u / true false P / undefined DOC string',
+    'T hi u / true false P / undefined DOC string',
+    'DOC hi undefined / true false P / undefined DOC string',
+    'T hi u / undefined DOC string',
+  ]}
+  answer={1}
+  explanation="스코프는 안쪽부터 요소, form owner, document, 전역입니다. title은 가장 안쪽인 버튼의 T이고, q는 form의 컨트롤, URL은 document.URL보다 안쪽인 form의 컨트롤이라 value가 u입니다. open은 document.open이라 window.open과는 같지 않습니다. 마지막 줄은 전역 스크립트에서 읽은 값입니다."
+/>
+
+### 예제 2: event 매개변수와 함수의 모양
+
+```html file=./examples/event-parameter.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'function 1 / function onclick(event) { / go undefined',
+    'function 0 / function onclick() { / go undefined',
+    'function 1 / function onclick(event) { / undefined x',
+    'function 1 / function onclick(event) { / go x',
+  ]}
+  answer={3}
+  explanation="어트리뷰트의 문자열은 매개변수 event 하나를 받는 함수가 되어 length는 1이고 소스 텍스트의 첫 줄이 function onclick(event)로 시작합니다. go.onclick('x')는 go의 메서드 호출이라 this가 go이고, event는 넘긴 인수 x입니다."
+/>
+
+### 예제 3: form owner가 없는 요소와 프로퍼티에 대입한 함수
+
+```html file=./examples/scope-boundary.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined true / undefined submit true / object button / undefined undefined c',
+    'object true / undefined submit true / object button / undefined undefined c',
+    'undefined true / undefined submit true / undefined button / undefined undefined c',
+    'undefined true / undefined submit true / object button / undefined string c',
+  ]}
+  answer={0}
+  explanation="form 안이어도 span은 form-associated 요소가 아니라 form owner가 없고, form 밖의 버튼 a도 form owner가 없습니다. form 어트리뷰트로 f를 가리키는 b는 form owner가 있어 q가 보이고 type은 button입니다. 프로퍼티에 대입한 c의 함수는 만든 곳인 전역 스크립트의 스코프를 써서 q도 type도 없습니다."
+/>
+
+### 예제 4: 핸들러 안의 대입은 요소를 바꾼다
+
+```html file=./examples/live-element.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined / orig true / string',
+    'undefined / changed false / undefined',
+    'undefined / changed false / string',
+    'undefined / orig true / undefined',
+  ]}
+  answer={2}
+  explanation="name은 요소 환경에서 찾아지므로 name = 'changed'는 요소의 name 프로퍼티를 바꾸고 전역 window.name은 그대로입니다. 이름 찾기는 핸들러가 불릴 때마다 요소를 읽어서, 나중에 붙인 note 프로퍼티도 두 번째 호출에서 보입니다."
+/>
+
+### 예제 5: body의 onload
+
+```html file=./examples/body-onload.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'B true / function true / string false true',
+    'B true / function true / undefined true false',
+    'B true / object true / string false true',
+    'function false / undefined true false',
+  ]}
+  answer={1}
+  explanation="body의 onclick은 body 요소의 핸들러라 요소와 document 스코프가 있어 첫째 줄이 B true입니다. body의 onload는 Window의 핸들러라 window.onload가 함수이고, window.onclick은 null이며, onload 안의 스코프는 전역뿐이라 title은 없고 open은 window.open입니다."
+/>
+
+### 예제 6: unscopables
+
+```html file=./examples/unscopables.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'string function function function function / true true',
+    'string undefined undefined undefined function / true true',
+    'string function undefined undefined function / true true',
+    'string function function undefined function / true false',
+  ]}
+  answer={2}
+  explanation="Symbol.unscopables에 오른 이름은 객체 환경 레코드에서 찾아지지 않습니다. 예제는 append가 Element와 Document의 unscopables에서 모두 true임을 보이고, 그래서 이름만으로 쓴 append는 undefined입니다. getAttribute는 unscopable이 아니라 function이고, this.append는 프로퍼티 읽기라 function입니다."
+/>
+
+## 결과와 이유
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th className="border-border border px-3 py-2">예제</th>
+        <th className="border-border border px-3 py-2">결과</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          예제 1: 이름은 요소, form owner, document, 전역 순서로 찾는다
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'T hi u / true false P / undefined DOC string'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 2: event 매개변수와 함수의 모양</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'function 1 / function onclick(event) { / go x'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          예제 3: form owner가 없는 요소와 프로퍼티에 대입한 함수
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>
+            {'undefined true / undefined submit true / object button / undefined undefined c'}
+          </code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 4: 핸들러 안의 대입은 요소를 바꾼다</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'undefined / changed false / string'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 5: body의 onload</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'B true / function true / undefined true false'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 6: unscopables</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'string function undefined undefined function / true true'}</code>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫째 줄의 `T`는 `title`을 가장 안쪽인 버튼의 것에서 찾았다는 것, `hi`는 `q`가 `form owner`가 노출하는 컨트롤이라는 것, `u`는 `URL`이 `document.URL`보다 안쪽인 컨트롤이라는 것을 보입니다. 이 줄은 "`form`이 요소보다 안쪽이라 `F`가 나온다"는 모델과 "`document`가 요소와 `form`보다 안쪽이라 `DOC`가 나오고 `URL.value`가 `undefined`다"라는 모델을 배제합니다. 둘째 줄의 `true false`는 `open`이 `document.open`이고 `window.open`이 아니라는 것을 보이며 "어트리뷰트 코드는 전역에서 실행된다"는 모델을 배제하고, `P`는 이름만으로 부른 `createElement`의 `this`가 `document`라는 것을 보입니다. 셋째 줄은 전역 스크립트에서 읽은 값으로, 전역에는 `q`가 없고(`undefined`) 같은 이름의 `document.title`과 `document.URL`은 `document`에 있습니다.
+
+### 예제 2
+
+`function 1`은 `go.onclick`이 문자열이 아니라 함수이고 `length`가 `1`(매개변수 `event` 하나)이라는 것을 보입니다. 둘째 줄은 소스 텍스트의 첫 줄이 `function onclick(event) {`라는 것입니다. 셋째 줄 `go x`는 직접 넘긴 인수 `'x'`가 `event`로 들어갔다는 것을 보입니다. 이 줄은 `event`가 전역의 `window.event`를 읽는 것이라는 모델을 배제합니다. 앞의 `go`는 `go.onclick(...)`이 메서드 호출이라 `this`가 `go`인 값이며, 디스패치 때의 `this`를 보이는 것은 아닙니다.
+
+### 예제 3
+
+네 줄은 `s`, `a`, `b`, `c`가 차례로 낸 출력입니다. `s`는 `form` 안인데도 `q`가 `undefined`라서 "`form` 안의 모든 요소에서 `form`이 보인다"는 모델을 배제합니다. `a`는 `form` 밖의 버튼이라 `q`가 `undefined`이고 `type`은 기본값 `submit`입니다. `b`는 `form` 밖에 있어도 `form="f"`로 form owner를 정해서 `q`가 `object`이고, 이 줄은 "form owner는 조상 `form`뿐"이라는 모델을 배제합니다. `c`는 프로퍼티에 대입한 함수라 `q`도 `type`도 `undefined`입니다. 이 줄은 "프로퍼티에 함수를 넣어도 스코프가 같다"는 모델을 배제합니다.
+
+### 예제 4
+
+첫째 줄의 `undefined`는 처음 핸들러가 불릴 때 요소에 `note`가 없다는 것입니다. 둘째 줄의 `changed false`는 대입이 요소의 `name`을 바꿨고 `window.name`은 그대로라는 것을 보입니다. 이 줄은 "핸들러 안의 대입은 전역을 바꾼다"는 모델을 배제합니다. 셋째 줄의 `string`은 핸들러를 만든 뒤에 붙인 프로퍼티도 이름 찾기에서 보인다는 것을 보입니다. 이 줄은 "핸들러를 만들 때 찾을 수 있는 이름이 정해진다"는 모델을 배제합니다. 요소의 프로퍼티를 복사해 둔다는 모델은 둘째 줄이 이미 배제합니다(복사본에 대입했다면 `nm.name`은 `orig`입니다).
+
+### 예제 5
+
+첫째 줄 `B true`는 `body`의 `onclick`이 요소 핸들러라 `title`이 `body`의 `B`이고 `open`이 `document.open`이라는 것입니다. 둘째 줄의 `function`은 `body`의 `onload` 어트리뷰트가 `window.onload`로 보인다는 것, `true`는 `window.onclick`이 `null`이라는 것입니다. 셋째 줄은 `load` 이벤트 때 출력됩니다. `onload` 안에서 `typeof title`이 `undefined`, `open === window.open`이 `true`, `open === document.open`이 `false`입니다. 이 줄은 "`body`의 `onload`도 `body` 요소와 document 스코프를 가진다"는 모델을 배제합니다.
+
+### 예제 6
+
+첫째 줄의 `string`은 `title`이 요소 것으로 찾아진다는 것이고, `function`은 `getAttribute`가 이름만으로 찾아진다는 것입니다. `append`와 `remove`는 `undefined`이고 `this.append`는 `function`입니다. 이 줄은 "요소의 메서드는 모두 이름만으로 부를 수 있다"는 모델과 "요소의 메서드는 모두 이름만으로는 부를 수 없다"는 모델을 둘 다 배제합니다. "`append`는 document 환경으로 떨어져 `document.append`가 된다"는 모델은 첫째 줄의 `append`가 `undefined`인 것이 배제합니다(그 모델이면 `function`). 둘째 줄은 그 이유로, `Element.prototype`과 `Document.prototype`의 `Symbol.unscopables` 모두에서 `append`가 `true`라는 것을 보입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="이벤트 핸들러 어트리뷰트 안의 코드는 전역에서 실행된다">
+
+어트리뷰트 문자열로 만든 함수의 스코프는 전역 위에 document, form owner(있을 때), 요소가 쌓입니다. 그래서 `title`, `type`, `open`은 전역의 값이 아니라 요소와 `document`의 것이 먼저 찾아집니다(예제 1, 3). 전역은 가장 바깥일 뿐입니다.
+
+</Callout>
+
+<Callout type="misconception" title="onclick 프로퍼티에 함수를 넣어도 어트리뷰트와 스코프가 같다">
+
+스코프를 쌓는 것은 어트리뷰트 문자열로 함수를 만드는 알고리즘입니다. 프로퍼티에 대입한 함수는 그 함수를 만든 곳의 스코프를 씁니다(예제 3의 `c`는 전역 스크립트의 스코프라 `q`와 `type`이 보이지 않습니다).
+
+</Callout>
+
+<Callout type="misconception" title="핸들러 안의 대입은 늘 전역 변수를 바꾼다">
+
+대입하는 이름이 함수 자신의 매개변수나 지역 변수가 아니고 요소, form owner, document 중 어딘가에서 찾아지면 그 객체의 프로퍼티에 `Set`이 불립니다. 예제 4의 `name = 'changed'`는 요소의 `name`을 바꾸고 `window.name`은 그대로입니다. 이름 찾기가 전역 단계까지 내려가는 이름만 전역의 규칙을 따릅니다.
+
+</Callout>
+
+<Callout type="misconception" title="요소의 메서드는 모두 이름만으로 부를 수 있다">
+
+`getAttribute`는 이름만으로 찾아지지만 `append`는 `Symbol.unscopables`에 따라 건너뛰어져 찾아지지 않았고 `remove`도 찾아지지 않았습니다(예제 6). 이름만으로 부를 수 있는 메서드가 무엇인지는 하나씩 확인해야 하고, 요소의 핸들러에서 `this`가 그 요소일 때는 `this.append(...)`처럼 `this`를 앞에 쓰면 프로퍼티 읽기라 찾아집니다.
+
+</Callout>

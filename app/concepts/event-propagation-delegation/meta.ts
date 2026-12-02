@@ -35,6 +35,7 @@ export const concept = {
     'arrow-functions',
     'html-attribute-dom-property',
     'prevent-default-stop-propagation',
+    'event-handler-scope',
   ],
   examples: [
     {
@@ -115,7 +116,7 @@ export const concept = {
     '예제 5의 focus() 결과는 테스트가 문서에 포커스가 있는 상태로 실행한 값입니다. 창이나 문서가 포커스를 갖지 않은 상태(예: DevTools 콘솔에 입력 포커스가 있을 때)에서는 focus 관련 이벤트가 바로 발생하지 않아 결과가 다를 수 있으며, 이 페이지는 그 경우를 확인하지 않았습니다.',
     '리스너는 함수 대신 handleEvent 메서드를 가진 객체일 수도 있고, 그때 this는 currentTarget이 아니라 그 객체입니다. 이 페이지는 함수 리스너만 다룹니다.',
     '타깃에서 캡처 리스너가 먼저 불리는 규칙은 2019년 DOM 표준 변경으로 정해졌습니다. 각 브라우저가 이 변경을 따르기 시작한 시점은 이 페이지에서 확인하지 않았습니다.',
-    '이벤트 핸들러 어트리뷰트의 스코프와 반환값 처리는 다루지 않습니다.',
+    '이벤트 핸들러 어트리뷰트의 스코프는 이벤트 핸들러 어트리뷰트의 스코프 개념에서 다룹니다. 반환값 처리는 다루지 않습니다.',
     'once, passive, signal 같은 리스너 등록 옵션은 다루지 않습니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],
