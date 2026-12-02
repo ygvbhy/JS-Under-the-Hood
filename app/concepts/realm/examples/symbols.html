@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<iframe srcdoc="<script>window.list = [1, 2];</script>"></iframe>
+<script>
+window.addEventListener('load', () => {
+  const W = document.querySelector('iframe').contentWindow;
+  const list = W.list;
+  console.log(W.Symbol.for('app.k') === Symbol.for('app.k'), Symbol.keyFor(W.Symbol.for('app.k')));
+  console.log(W.Symbol === Symbol, W.Symbol.iterator === Symbol.iterator);
+  let sum = 0;
+  for (const x of list) sum += x;
+  console.log(sum);
+});
+</script>
+</body>
+</html>

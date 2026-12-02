@@ -61,6 +61,7 @@ export const concept = {
     'error-handling',
     'property-order',
     'type-checking',
+    'realm',
   ],
   examples: [
     {
@@ -120,7 +121,7 @@ export const concept = {
   simplifications: [
     "유사 배열 객체의 정의와 배열의 length 동작은 '배열은 객체다' 개념에서 다룹니다. 이 페이지는 배열 메서드를 Array.prototype의 메서드에 call을 붙여 빌려 쓰는 경우만 보이고, apply·bind로 빌리는 방법은 같은 원리라 따로 보이지 않습니다.",
     "Array.from은 인수가 이터러블이면 이터레이터로 읽으며 이터러블과 for...of 개념에서 다룹니다. arguments와 문자열은 이터러블이라 Array.from에 넘기면 그 경로로 읽힙니다. 이 페이지는 Symbol.iterator가 없는 객체 리터럴을 Array.from에 넘겨 length와 인덱스로 읽는 경로만 다룹니다. Array.from의 this(생성자)는 내장 생성자 상속 개념에서, Array.of는 '배열은 객체다' 개념에서 다룹니다.",
-    'this가 배열일 때 결과 배열을 species로 만드는 경우는 내장 생성자 상속 개념에서 다룹니다. 다른 realm은 다루지 않습니다.',
+    'this가 배열일 때 결과 배열을 species로 만드는 경우는 내장 생성자 상속 개념에서 다룹니다. this가 다른 realm의 배열인 경우는 realm 개념에서 다룹니다.',
     'concat이 항목을 펼칠지는 Symbol.isConcatSpreadable 프로퍼티가 있으면 그 값으로 정합니다. 이 경로는 별도 개념이고(심벌 자체는 심벌 개념에서 다룹니다), 이 페이지는 그 프로퍼티가 없는 경우만 다룹니다. toString처럼 length와 인덱스를 직접 읽지 않는 배열 메서드도 있으며, 이 페이지는 본문에 이름을 쓴 메서드만 다룹니다.',
     'length의 상한(2^53 − 1)과 그것을 넘길 때의 TypeError, this가 null이나 undefined일 때의 TypeError, 문자열에 빌려 쓴 pop·sort 같은 다른 쓰기 메서드는 다루지 않습니다.',
     "문자열은 UTF-16 코드 유닛 단위로 인덱스가 매겨지며 '문자열 길이와 UTF-16' 개념에서 다룹니다. 예제는 ASCII 문자만 씁니다. DOM 컬렉션에 배열 메서드를 빌려 쓰는 경우는 'HTMLCollection은 살아 있다' 개념에서 다룹니다.",

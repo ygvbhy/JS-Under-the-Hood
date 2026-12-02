@@ -1,0 +1,335 @@
+iframe 안에서 만든 배열 `list`는 `Array.isArray(list)`가 `true`인데 왜 `list instanceof Array`는 `false`일까요? 이 주제는 책의 학습 범위 밖이지만, 앞에서 본 [프로토타입 체인](/concepts/prototype-chain)과 [타입 확인 방법](/concepts/type-checking)만으로 원인을 설명할 수 있습니다. 열쇠는 realm입니다. realm은 ECMAScript가 정의하는 개념으로, 내장 생성자·내장 프로토타입 같은 내장 객체 한 벌과 전역을 묶은 실행 환경입니다. 새 realm을 언제 만들지는 ECMAScript가 아니라 호스트가 정하고, iframe을 문서에 넣으면 HTML 표준이 새 realm을 만듭니다. 그래서 iframe의 `Array`는 부모 문서의 `Array`와 다른 함수입니다.
+
+이 페이지의 예제는 모두 같은 골격입니다. 같은 출처의 `srcdoc` iframe 안의 스크립트가 `window.list = [1, 2]`로 배열을 만들고, 부모 문서는 `window`의 `load` 이벤트가 일어난 뒤에 `contentWindow`를 `W`라 부르고 `W.list`를 `list`라 부릅니다. `addEventListener`와 `load`는 iframe의 스크립트가 실행된 뒤에 값을 읽으려고만 쓰는 도구이며, 이벤트 API는 [이벤트 전파와 위임](/concepts/event-propagation-delegation)에서, `load` 시점은 [script의 async와 defer](/concepts/script-async-defer)에서 다룹니다. 출력은 Chromium에서 실제로 실행한 값입니다. `console.log`는 ECMAScript가 아니라 호스트(브라우저)가 제공하는 출력용 API이고, 예제는 출력을 모두 부모 문서에서 냅니다.
+
+## 동작 원리
+
+### realm이란
+
+명세는 모든 ECMAScript 코드가 realm과 연결된다고 정합니다.
+
+> Before it is evaluated, all ECMAScript code must be associated with a realm.
+
+realm은 Realm Record로 표현되고, 이 페이지에 필요한 부분은 세 가지입니다. `[[Intrinsics]]`는 그 realm의 코드가 쓰는 내장 객체 묶음(`Array`, `Array.prototype`, `Object.prototype`, `Error` 같은 것)이고, `[[GlobalObject]]`와 `[[GlobalEnv]]`는 그 realm의 전역 객체와 전역 환경입니다([전역 객체](/concepts/global-object)). 명세에서 `%Array.prototype%`처럼 퍼센트로 감싼 이름은 내장 객체를 부르는 표기이고, 실행 중인 실행 컨텍스트(execution context)의 Realm인 current realm의 내장 객체를 가리킵니다.
+
+배열 리터럴 `[1, 2]`를 평가하면 ArrayCreate가 배열을 만들면서 프로토타입으로 `%Array.prototype%`을 줍니다. 이 이름이 current realm의 것을 가리키므로, 배열의 프로토타입은 그 배열을 만든 코드가 속한 realm의 `Array.prototype`입니다. 부모 문서의 `[]`와 iframe 안의 `[]`는 모양이 같아도 서로 다른 `Array.prototype`을 프로토타입으로 가집니다. 명세에서 함수 객체에는 자기 realm을 기록하는 `[[Realm]]` 슬롯이 있지만, 배열처럼 함수가 아닌 객체에는 realm을 기록하는 슬롯이 없습니다. 이 페이지에서 "iframe의 배열", "부모 realm의 배열"은 프로토타입이 그 realm의 `Array.prototype`인 배열을 줄여 부르는 말입니다.
+
+### iframe은 새 realm을 만든다
+
+iframe 요소가 문서에 들어가면 HTML 표준은 새 browsing context(브라우징 컨텍스트)와 문서를 만들고, 그때 새 realm을 만듭니다. 그 realm의 전역 객체는 새 Window이고, 그 realm에서 전역 `this`로 보이는 값은 WindowProxy입니다. 이 페이지는 `W`(`contentWindow`)를 "iframe의 전역"이라고만 부릅니다. 예제의 iframe 스크립트는 부모 문서와 다른 realm에서 평가됩니다.
+
+그래서 realm마다 내장 객체가 따로입니다. 예제 2의 둘째 줄이 보이듯 `W.Object.prototype`은 부모의 `Object.prototype`과 다르고, 같은 이름의 메서드 `W.Array.prototype.map`과 `Array.prototype.map`도 다른 함수이며, `W`는 `window`와 다른 값입니다. iframe 배열의 프로토타입은 `W.Array.prototype`이지 부모의 `Array.prototype`이 아닙니다(예제 2 첫째 줄). 반대로 부모의 `[]`는 `[] instanceof W.Array`가 `false`입니다(예제 2 첫째 줄의 셋째 값). `typeof list`는 `'object'`라서 `typeof`로는 어느 realm의 배열인지 알 수 없습니다(예제 1 둘째 줄).
+
+### instanceof는 프로토타입 체인을, Array.isArray는 배열인지를 본다
+
+[타입 확인 방법](/concepts/type-checking)에서 본 대로 보통 함수에서 `instanceof`는 OrdinaryHasInstance로 이어집니다. 오른쪽 값의 `prototype`을 읽어 왼쪽 값의 [프로토타입 체인](/concepts/prototype-chain)에서 찾는 것입니다. `list`의 체인은 `W.Array.prototype`에서 `W.Object.prototype`을 거쳐 `null`로 끝나므로 부모의 `Array.prototype`은 체인에 없고 `list instanceof Array`는 `false`입니다. `W.Array.prototype`은 체인에 있으므로 `list instanceof W.Array`는 `true`입니다(예제 1 첫째 줄).
+
+`Array.isArray`가 쓰는 IsArray는 프로토타입 체인을 비교하지 않습니다. 인수가 객체가 아니면 `false`이고, 그 객체가 Array exotic object이면 `true`이며, 프록시이면 대상으로 다시 판정합니다([Proxy와 Reflect](/concepts/proxy-reflect)). 배열이 Array exotic object인 것은 어느 realm에서 만들었는지와 상관없으므로 `Array.isArray(list)`는 `true`입니다(예제 1 첫째 줄의 둘째 값). `Object.prototype.toString`도 IsArray가 `true`이면 태그를 `Array`로 정하므로 realm과 상관없이 `[object Array]`입니다(정리표). 반면 `list.constructor === Array`는 일반 프로퍼티 읽기입니다. 프로토타입 체인으로 `W.Array.prototype.constructor`를 읽으므로 `W.Array`가 나오고 부모의 `Array`와 같지 않습니다(예제 2 셋째 줄).
+
+### 다른 realm의 Error
+
+iframe의 스크립트가 만든 함수 `W.make()`는 안에서 `new Error('boom')`을 부릅니다. 이 함수의 스코프 체인 끝은 iframe의 전역 환경이므로 식별자 `Error`는 iframe의 `Error`를 찾고, 결과 오류의 프로토타입은 iframe의 `Error.prototype`입니다. 그래서 `err instanceof Error`는 `false`이고(예제 3 둘째 줄), 부모의 `Error`를 쓴 `instanceof`로는 이 오류를 알아볼 수 없습니다. 반면 `Object.prototype.toString`의 태그는 `[[ErrorData]]` 슬롯으로 정해지므로 `[object Error]`입니다. ES2026판에서 추가된 `Error.isError`도 인수에 `[[ErrorData]]` 슬롯이 있는지만 보므로 realm과 상관없이 판정합니다(아직 구현하지 않은 환경도 있습니다). realm을 가리지 않는다는 점에서 `Array.isArray`와 짝을 이루지만, 프록시를 대상으로 다시 판정하지 않으므로 `Error`를 감싼 프록시에는 `false`입니다. 이 페이지의 예제로는 보이지 않습니다.
+
+`new W.Array(-1)`이 던지는 RangeError는 사정이 다릅니다. 이 오류는 `W.Array` 생성자가 자기 단계에서 만든 것입니다. 명세는 내장 함수를 부를 때 실행 컨텍스트의 Realm을 그 함수의 realm으로 두고(BuiltinCallOrConstruct), `%RangeError%` 같은 이름이 current realm의 내장 객체를 가리킨다고 정합니다. 다만 오류 객체가 어느 realm에서 만들어지는지를 알고리즘 단계가 직접 적지는 않습니다. 그래서 이 페이지는 이 줄을 명세의 간접 근거와 실행 결과(예제 3 첫째 줄)로 설명합니다. 같은 이름 `RangeError`를 가져도 `e instanceof RangeError`는 `false`이고 `e instanceof W.RangeError`는 `true`입니다.
+
+"iframe의 내장 메서드를 실행하다가 나온 오류는 늘 iframe의 것"이라고 일반화하면 안 됩니다. `W.list.map`에 부모의 콜백을 넘기고 그 콜백이 `new Error`를 던지면, 콜백 안의 식별자 `Error`는 부모의 전역에서 찾아지므로 그 오류는 iframe의 `map`을 거쳐 나와도 부모의 `Error`의 인스턴스입니다(예제로 싣지 않고 따로 Chromium에서 실행해 확인했습니다. 던져진 오류의 `instanceof Error`는 `true`, `instanceof W.Error`는 `false`). 예제 3의 `try…catch`는 던져진 오류를 잡아 보이려고만 쓰며 [try/catch/finally](/concepts/error-handling)에서, `Error` 생성자는 [에러 객체](/concepts/error-objects)에서 다룹니다.
+
+### 배열 메서드가 만드는 배열의 realm
+
+`map`은 결과 배열을 ArraySpeciesCreate로 만듭니다. 원본이 배열이면 원본의 `constructor`를 읽고, 그 값이 생성자이면 다음을 확인합니다. current realm과 그 생성자가 속한 realm이 다르고, 그 생성자가 그 realm의 `%Array%`이면 `constructor`를 쓰지 않고 current realm에서 새 배열을 만듭니다. 이 조건에 걸리지 않으면 `constructor`의 `Symbol.species`로 결과를 만드는데, `Array`의 `Symbol.species`는 `this`를 돌려주는 getter라서 읽은 생성자 자신이 나옵니다. 명세의 NOTE는 이 단계가 웹 브라우저와의 호환을 위한 것이라고 적습니다. 여기서 current realm은 실행 중인 메서드(내장 함수)의 realm입니다. 서브클래스와 `Symbol.species`는 [내장 생성자 상속](/concepts/array-subclass)에서 다룹니다.
+
+예제 4가 이 규칙을 세 방향으로 보입니다. `list.map(...)`의 `map`은 체인으로 찾은 `W.Array.prototype.map`이라 current realm이 iframe이고, `constructor`인 `W.Array`도 같은 realm이므로 realm 단계에 걸리지 않고 `W.Array`의 `Symbol.species`인 `W.Array`로 만들어 결과는 `W.Array` 배열입니다(첫째 줄). `Array.prototype.map.call(list, ...)`는 부모의 `map`이 실행되므로 current realm이 부모이고, `constructor`는 다른 realm의 `%Array%`라서 `constructor`를 쓰지 않고 부모 realm에서 새 배열을 만들어 `instanceof Array`가 `true`입니다(둘째 줄의 첫째 값). 셋째 줄은 반대 방향입니다. `W.Array.prototype.map.call([1], ...)`는 부모 배열을 대상으로 iframe의 `map`을 부르며, 결과는 iframe의 배열입니다. 결과가 대상 배열과 같은 realm이라는 모델은 이 줄이 배제합니다.
+
+`Array.from(list)`는 ArraySpeciesCreate를 쓰지 않고 `this`로 받은 생성자로 결과를 만듭니다. `Array.from`으로 부르면 `this`가 부모의 `Array`이므로 결과는 부모 realm의 배열입니다(예제 4 둘째 줄의 둘째 값). 유사 배열과 이터러블을 받는 방식은 [유사 배열 객체](/concepts/array-like-objects)와 [이터러블과 for...of](/concepts/iterable-for-of)에서 다룹니다.
+
+이 예제들은 모두 `constructor`가 그 realm의 `%Array%`인 경우입니다. 이 경우에는 "결과는 늘 실행 중인 메서드의 realm에 만들어진다"는 모델도 같은 출력을 내므로 예제로 구별되지 않습니다. 규칙의 조건은 `constructor`가 다른 realm의 `%Array%`일 때뿐입니다. iframe의 `class Sub extends Array` 인스턴스에 부모의 `map`을 부르면 `constructor`가 `%Array%`가 아니라서 그 생성자를 쓰고, 결과는 iframe의 배열입니다(예제로 싣지 않고 따로 Chromium에서 확인했습니다).
+
+### well-known 심벌은 realm 사이에서 같다
+
+내장 객체가 realm마다 따로인 것과 달리, well-known 심벌(`Symbol.iterator` 같은 값)은 realm 사이에서 같은 값입니다. 심벌은 원시 값이라 realm을 기록하는 곳이 없습니다. realm마다 따로인 것은 `Symbol` 함수이고, 그 프로퍼티 `Symbol.iterator`에 담긴 값이 같은 것입니다.
+
+> Unless otherwise specified, well-known symbols values are shared by all realms.
+
+그래서 `W.Symbol === Symbol`은 `false`인데 `W.Symbol.iterator === Symbol.iterator`는 `true`입니다(예제 5 둘째 줄). `for...of`는 전역의 `Symbol.iterator` 프로퍼티를 읽지 않고 well-known 심벌 `%Symbol.iterator%`를 키로 `list`의 메서드를 찾으므로, 부모 문서의 `for...of`도 iframe의 `Array.prototype[Symbol.iterator]`를 찾아 순회합니다(예제 5 셋째 줄).
+
+`Symbol.for`는 전역 심벌 레지스트리에서 키로 심벌을 찾습니다. 레지스트리가 누구의 것인지는 판에 따라 서술이 다릅니다. 현재 명세 초안은 레지스트리를 agent마다 하나로 정의하고, ES2026판까지는 모든 realm이 공유하는 하나의 목록으로 적었습니다. HTML 표준에서 이 예제의 같은 출처 부모와 iframe은 같은 similar-origin window agent에 속하므로, 이 예제에서는 두 realm이 같은 레지스트리를 씁니다. 그래서 `W.Symbol.for('app.k') === Symbol.for('app.k')`는 `true`입니다(예제 5 첫째 줄). 이 줄은 어느 판의 서술이어도 `true`라서 두 판을 구별하지는 못합니다. `Symbol()`이 호출마다 새 심벌을 만드는 것은 [심벌](/concepts/symbol)에서 봅니다.
+
+### structuredClone은 this의 realm에 만든다
+
+`structuredClone`은 ECMAScript가 아니라 HTML 표준이 정한 호스트 API입니다. 값을 기록으로 직렬화한 뒤 그 기록에서 새 값을 만드는 단계(StructuredDeserializeWithTransfer)에 `this`의 relevant realm을 넘기므로, 결과는 원본이나 메서드가 속한 realm이 아니라 `this`가 가리키는 전역의 realm에서 만들어집니다. 직렬화 자체는 [structuredClone](/concepts/structured-clone)에서 다룹니다.
+
+예제 6이 세 모델을 가려냅니다. `structuredClone(list)`는 원본이 iframe 배열인데도 결과가 부모의 배열입니다(첫째 줄). 이 줄은 결과가 원본의 realm에 만들어진다는 모델을 배제합니다. `W.structuredClone([1])`은 원본이 부모 배열인데도 결과가 iframe의 배열입니다(둘째 줄). 셋째 줄 `structuredClone.call(W, [1])`은 부모의 `structuredClone`을 `this`만 `W`로 바꿔 불렀는데 결과가 iframe의 배열입니다. 결과가 호출한 메서드의 realm에 만들어진다는 모델이라면 부모의 배열이 나왔을 것이므로, 이 줄이 그 모델을 배제합니다. `this` 없이 `structuredClone(list)`처럼 부를 때 `this`가 어떻게 정해지는지(WebIDL의 처리)는 이 페이지에서 다루지 않고 실행 결과만 봅니다.
+
+## 예제
+
+예제의 출력은 `http://example.test`에서 연 문서를 Chromium에서 실제로 실행한 결과입니다. 여러 줄 출력은 퀴즈에서 ' / '로 이어 적었습니다.
+
+### 예제 1: iframe 배열의 확인 방법
+
+```html file=./examples/cross-realm-array.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true true / false object',
+    'false false true / false object',
+    'false true true / false object',
+    'false true true / true object',
+  ]}
+  answer={2}
+  explanation="list의 프로토타입 체인에 부모의 Array.prototype이 없어서 instanceof Array는 false이고 W.Array.prototype은 있어서 instanceof W.Array는 true입니다. Array.isArray는 체인을 보지 않고 Array exotic object인지 보므로 true입니다. W.Array와 Array는 다른 함수라 false이고, typeof는 object입니다."
+/>
+
+### 예제 2: realm마다 따로인 내장 객체
+
+```html file=./examples/intrinsics.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true false false / false false false / false true',
+    'true true false / true true false / true false',
+    'false true false / false false false / true false',
+    'true false false / true false true / false true',
+  ]}
+  answer={0}
+  explanation="iframe 배열의 프로토타입은 W.Array.prototype이고 부모의 Array.prototype이 아닙니다. 부모의 []는 부모의 Array.prototype을 프로토타입으로 가지므로 instanceof W.Array가 false입니다. Object.prototype과 map 메서드도 realm마다 따로이고 W도 window와 다른 값이며, list.constructor는 체인으로 읽은 W.Array입니다."
+/>
+
+### 예제 3: 다른 realm의 Error
+
+```html file=./examples/errors.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true false RangeError / true [object Error] boom',
+    'false true RangeError / false [object Error] boom',
+    'false true RangeError / true [object Error] boom',
+    'false true RangeError / false [object Object] boom',
+  ]}
+  answer={1}
+  explanation="new W.Array(-1)의 RangeError는 W의 Array 생성자가 만든 오류라 W.RangeError의 인스턴스이고 이름만 RangeError입니다. W.make 안의 new Error는 iframe의 Error를 찾으므로 부모의 Error로는 알아볼 수 없습니다. toString 태그는 에러 슬롯으로 정해져 realm과 상관없이 [object Error]입니다."
+/>
+
+### 예제 4: 배열 메서드가 만드는 배열
+
+```html file=./examples/species.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true false / false true / true',
+    'false true / true true / false',
+    'true true / true true / true',
+    'true false / true true / true',
+  ]}
+  answer={3}
+  explanation="list.map은 iframe의 map이 실행되어 current realm과 constructor가 같은 iframe 쪽이라 W.Array 배열을 돌려줍니다. 부모의 map을 call로 부르면 constructor가 다른 realm의 Array라서 부모 realm에서 새 배열을 만들고, Array.from은 this인 부모 Array로 만듭니다. W의 map에 부모 배열을 call로 넘기면 결과는 iframe의 배열입니다."
+/>
+
+### 예제 5: 심벌
+
+```html file=./examples/symbols.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false app.k / false false / TypeError',
+    'true app.k / true true / 3',
+    'true app.k / false true / 3',
+    'true app.k / false false / 3',
+  ]}
+  answer={2}
+  explanation="Symbol 함수는 realm마다 따로라서 W.Symbol과 Symbol은 다르지만, well-known 심벌은 모든 realm이 같은 값을 쓰므로 W.Symbol.iterator와 Symbol.iterator는 같습니다. for...of는 well-known 심벌을 키로 iframe 배열의 메서드를 찾아 1과 2를 더한 3이 나옵니다. 이 예제의 같은 출처 부모와 iframe은 같은 agent에 속해 Symbol.for의 레지스트리도 같아서 첫째 줄이 true이고 키는 app.k입니다."
+/>
+
+### 예제 6: structuredClone
+
+```html file=./examples/structured-clone.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false true / false true / true',
+    'false true / true false / false',
+    'true false / false true / false',
+    'true false / false true / true',
+  ]}
+  answer={3}
+  explanation="structuredClone은 결과를 this의 relevant realm에서 만듭니다. this 없이 그냥 부르면 부모 배열이 나오고, W.structuredClone은 this가 W라 원본이 부모 배열이어도 iframe 배열이 나옵니다. 부모의 메서드를 call로 this만 W로 바꿔 불러도 iframe 배열이 나오므로 메서드의 realm이 기준이 아닙니다."
+/>
+
+## 결과와 이유
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th className="border-border border px-3 py-2">예제</th>
+        <th className="border-border border px-3 py-2">결과</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 1: iframe 배열의 확인 방법</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false true true / false object'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 2: realm마다 따로인 내장 객체</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true false false / false false false / false true'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 3: 다른 realm의 Error</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'false true RangeError / false [object Error] boom'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 4: 배열 메서드가 만드는 배열</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true false / true true / true'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 5: 심벌</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true app.k / false true / 3'}</code>
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">예제 6: structuredClone</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'true false / false true / true'}</code>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫째 줄의 첫째 값 `false`는 `list`의 체인에 부모의 `Array.prototype`이 없다는 것을, 셋째 값 `true`는 `W.Array.prototype`이 있다는 것을 보입니다. 둘째 값 `true`는 `Array.isArray`가 체인이 아니라 Array exotic object인지를 보므로 realm과 상관없다는 것을 보입니다. 이 줄은 "배열이면 `instanceof Array`는 늘 `true`"라는 모델과 "`Array.isArray`도 realm마다 다르다"는 모델을 배제합니다. 둘째 줄의 `false`는 `W.Array`가 부모의 `Array`와 다른 함수라는 것을, `object`는 `typeof`로는 realm을 구별할 수 없다는 것을 보입니다.
+
+### 예제 2
+
+첫째 줄은 `list`의 프로토타입이 `W.Array.prototype`이고(`true`) 부모의 `Array.prototype`이 아니며(`false`), 부모의 `[]`는 `W.Array`의 인스턴스가 아님(`false`)을 보입니다. 둘째 줄은 `Object.prototype`과 `map` 메서드가 realm마다 따로이고, `W`와 `window`도 서로 다른 값임을 보입니다. 이 줄은 "내장 생성자와 프로토타입은 페이지 전체에 한 벌뿐"이라는 모델을 배제합니다. 셋째 줄은 `list.constructor`가 부모의 `Array`가 아니라 `W.Array`임을 보입니다.
+
+### 예제 3
+
+첫째 줄의 `new W.Array(-1)`은 RangeError를 던지고, 이 오류는 `W.RangeError`의 인스턴스이며 부모의 `RangeError`의 인스턴스가 아닙니다. 이름이 같아도 생성자가 달라서 `instanceof`가 갈립니다. 둘째 줄의 `W.make()`는 iframe의 `Error`로 만든 오류라 부모의 `Error`로는 `false`이고, 태그는 `[[ErrorData]]` 슬롯 덕분에 `[object Error]`이며 메시지는 `boom`입니다. 첫째 줄은 부모 문서에서 부른 생성자가 던진 오류인데도 iframe의 `RangeError`라서 "오류는 늘 호출한 쪽 realm의 것"이라는 모델을 배제합니다.
+
+### 예제 4
+
+첫째 줄은 iframe의 `map`이 `W.Array` 배열을 돌려준다는 것을(`true false`) 보입니다. 둘째 줄의 첫째 값은 부모의 `map`을 부르면 `constructor`가 다른 realm의 `%Array%`라서 부모의 배열을 만든다는 것을, 둘째 값은 `Array.from(list)`가 `this`인 `Array`로 만든다는 것을 보입니다. 셋째 줄은 부모 배열에 iframe의 `map`을 부르면 iframe의 배열이 나온다는 것을 보이며, "결과는 대상 배열과 같은 realm"이라는 모델을 배제합니다. 이 세 줄은 모두 `constructor`가 그 realm의 `%Array%`인 경우라서 "결과는 늘 실행 중인 메서드의 realm"이라는 모델과는 구별되지 않습니다.
+
+### 예제 5
+
+첫째 줄은 `Symbol.for`가 이 예제에서 같은 레지스트리를 쓴다는 것(`true`)과 키가 `app.k`임을 보입니다. 둘째 줄은 `Symbol` 함수는 realm마다 따로(`false`)이지만 well-known 심벌은 realm 사이에서 같은 값(`true`)이라는 것을 보이고, 셋째 줄은 부모의 `for...of`가 iframe 배열을 순회해 합 `3`을 얻는다는 것을 보입니다. 둘째 줄의 `true`와 셋째 줄은 "well-known 심벌도 realm마다 따로"라는 모델을 배제합니다.
+
+### 예제 6
+
+첫째 줄은 원본이 iframe 배열인데 결과가 부모 배열(`true false`)이라는 것을, 둘째 줄은 원본이 부모 배열인데 결과가 iframe 배열(`false true`)이라는 것을 보입니다. 셋째 줄은 부모의 `structuredClone`을 `this`만 `W`로 바꿔 불러도 결과가 iframe 배열(`true`)이라는 것을 보입니다. 세 줄은 "원본의 realm"과 "메서드의 realm"이라는 두 모델을 배제하고 `this`의 relevant realm만 남깁니다.
+
+### 확인 방법 정리표
+
+같은 두 값 `[1, 2]`(이 문서의 배열)와 `W.list`(iframe의 배열)에 확인 방법 다섯 가지를 적용한 결과입니다. 아래 예제는 행마다 확인 결과를 `JSON.stringify`로 출력하며, `JSON.stringify`는 출력용으로만 씁니다. 표의 칸은 이 출력과 행 단위로 같습니다.
+
+```html file=./examples/compare-table.html
+
+```
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="확인 방법 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th className="border-border border px-3 py-2">값</th>
+        <th className="border-border border px-3 py-2">instanceof Array</th>
+        <th className="border-border border px-3 py-2">instanceof W.Array</th>
+        <th className="border-border border px-3 py-2">Array.isArray</th>
+        <th className="border-border border px-3 py-2">toString 태그</th>
+        <th className="border-border border px-3 py-2">constructor === Array</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'[1, 2]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">true</td>
+        <td className="border-border border px-3 py-2">false</td>
+        <td className="border-border border px-3 py-2">true</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Array]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">true</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'W.list'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">false</td>
+        <td className="border-border border px-3 py-2">true</td>
+        <td className="border-border border px-3 py-2">true</td>
+        <td className="border-border border px-3 py-2">
+          <code>{'[object Array]'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">false</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+`instanceof`와 `constructor` 비교는 프로토타입 체인과 상속한 프로퍼티를 읽으므로 두 값에서 결과가 반대로 갈립니다. `Array.isArray`와 `toString` 태그는 Array exotic object인지로 정해져 두 값에서 같습니다(태그는 `Symbol.toStringTag`로 바꿀 수 있으며 [타입 확인 방법](/concepts/type-checking)에서 다룹니다). 그래서 어느 realm의 배열인지 모르는 값이 배열인지 확인할 때는 `Array.isArray`를 씁니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="배열인지는 instanceof Array로 확인하면 된다">
+
+`instanceof Array`는 값의 프로토타입 체인에서 그 코드가 속한 realm의 `Array.prototype`을 찾을 뿐입니다. 다른 realm에서 만든 배열은 체인에 그 `Array.prototype`이 없어 `false`입니다(예제 1). 배열인지는 Array exotic object인지를 보는 `Array.isArray`로 확인합니다.
+
+</Callout>
+
+<Callout type="misconception" title="realm마다 모든 것이 따로이다">
+
+`Array`, `Object.prototype`, `Error` 같은 내장 객체는 realm마다 따로입니다(예제 2, 3). 하지만 well-known 심벌은 모든 realm이 같은 값을 쓰고(예제 5), `Array.isArray`와 `Object.prototype.toString`의 태그는 realm을 가리지 않습니다(예제 1, 정리표). 명세의 `Error.isError`도 `[[ErrorData]]` 슬롯을 보므로 realm을 가리지 않습니다. 어떤 값이 realm에 묶이는지는 하나씩 확인해야 합니다.
+
+</Callout>
+
+<Callout type="misconception" title="다른 realm의 배열에 map을 부르면 결과는 늘 그 배열의 realm에 만들어진다">
+
+결과 배열은 ArraySpeciesCreate가 정합니다. `constructor`가 다른 realm의 `%Array%`일 때는 `constructor`를 쓰지 않고 current realm, 즉 실행 중인 메서드의 realm에서 새 배열을 만듭니다(예제 4의 둘째·셋째 줄). `constructor`가 `%Array%`가 아닌 서브클래스이면 이 규칙에 걸리지 않고 그 생성자를 씁니다([내장 생성자 상속](/concepts/array-subclass)).
+
+</Callout>
+
+<Callout type="misconception" title="structuredClone은 원본이나 메서드의 realm에 값을 만든다">
+
+결과는 `this`의 relevant realm에서 만들어집니다. 원본이 어느 realm의 배열인지, 호출한 `structuredClone` 함수가 어느 realm의 것인지와 상관없이 `this`가 `W`이면 iframe의 배열입니다(예제 6).
+
+</Callout>

@@ -142,7 +142,7 @@ String 객체의 인덱스 프로퍼티와 `length`는 쓰기 불가(`writable`�
 
 ### 이 페이지가 다루지 않는 것
 
-이름을 쓰지 않은 배열 메서드(`toString`처럼 `length`와 인덱스를 직접 읽지 않는 것을 포함), `apply`와 `bind`로 빌리는 방법, `Symbol.isConcatSpreadable`, `length`의 상한 2^53 − 1과 그 TypeError, `this`가 `null`이나 `undefined`일 때의 TypeError, 문자열에 빌려 쓴 `pop`·`sort` 같은 다른 쓰기 메서드, 타입 있는 배열, 다른 realm은 다루지 않습니다. 이터러블에서 배열을 만드는 방법은 [이터러블과 for...of](/concepts/iterable-for-of)에서, 문자열의 인덱스가 UTF-16 코드 유닛 단위라는 것은 [문자열 길이와 UTF-16](/concepts/string-utf16)에서, DOM 컬렉션에 `forEach`를 빌려 쓰는 경우는 [HTMLCollection은 살아 있다](/concepts/live-html-collection)에서 다룹니다. `JSON.stringify`의 결과 문자열에서 정수 키가 `length`보다 앞에 오는 순서는 [JSON](/concepts/json)에서, 예제 6의 `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+이름을 쓰지 않은 배열 메서드(`toString`처럼 `length`와 인덱스를 직접 읽지 않는 것을 포함), `apply`와 `bind`로 빌리는 방법, `Symbol.isConcatSpreadable`, `length`의 상한 2^53 − 1과 그 TypeError, `this`가 `null`이나 `undefined`일 때의 TypeError, 문자열에 빌려 쓴 `pop`·`sort` 같은 다른 쓰기 메서드, 타입 있는 배열은 다루지 않습니다. `this`가 다른 realm의 배열인 경우는 [realm](/concepts/realm)에서 다룹니다. 이터러블에서 배열을 만드는 방법은 [이터러블과 for...of](/concepts/iterable-for-of)에서, 문자열의 인덱스가 UTF-16 코드 유닛 단위라는 것은 [문자열 길이와 UTF-16](/concepts/string-utf16)에서, DOM 컬렉션에 `forEach`를 빌려 쓰는 경우는 [HTMLCollection은 살아 있다](/concepts/live-html-collection)에서 다룹니다. `JSON.stringify`의 결과 문자열에서 정수 키가 `length`보다 앞에 오는 순서는 [JSON](/concepts/json)에서, 예제 6의 `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
 
 ## 예제
 

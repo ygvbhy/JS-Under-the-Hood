@@ -926,6 +926,7 @@ describe('메타와 본문 조건', () => {
       'error-handling',
       'property-order',
       'type-checking',
+      'realm',
     ])
   })
 

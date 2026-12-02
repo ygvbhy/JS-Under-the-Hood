@@ -689,6 +689,7 @@ describe('메타와 본문 조건', () => {
       'class-basics',
       'to-primitive',
       'data-types',
+      'realm',
     ])
   })
 

@@ -1968,6 +1968,36 @@ describe('프리렌더 (regexp-capture-groups)', () => {
   })
 })
 
+// realm: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (realm)', () => {
+  const html = read('concepts/realm/index.html')
+  const text = htmlToText(html)
+
+  it('확인 방법 정리표와 결과 표 region이 HTML에 있다', () => {
+    for (const name of ['확인 방법 정리표', '예제 결과 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(6)
+    for (const answer of [
+      'false true true / false object',
+      'true false false / false false false / false true',
+      'false true RangeError / false [object Error] boom',
+      'true false / true true / true',
+      'true app.k / false true / 3',
+      'true false / false true / true',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<iframe srcdoc="<script>window.list = [1, 2];</script>"></iframe>
+<script>
+window.addEventListener('load', () => {
+  const W = document.querySelector('iframe').contentWindow;
+  const list = W.list;
+  const rows = [
+    ['[1, 2]', [1, 2]],
+    ['W.list', list],
+  ];
+  for (const [label, v] of rows) {
+    console.log(JSON.stringify([label, v instanceof Array, v instanceof W.Array, Array.isArray(v), Object.prototype.toString.call(v), v.constructor === Array]));
+  }
+});
+</script>
+</body>
+</html>
