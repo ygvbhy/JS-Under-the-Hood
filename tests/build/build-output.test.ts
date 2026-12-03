@@ -2063,6 +2063,27 @@ describe('프리렌더 (number-string-conversion)', () => {
   })
 })
 
+// string-symbol-delegation: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (string-symbol-delegation)', () => {
+  const html = read('concepts/string-symbol-delegation/index.html')
+  const text = htmlToText(html)
+
+  it('정리표와 결과 표 region이 HTML에 있다', () => {
+    for (const name of ['메서드별 규칙 정리표', '예제 결과 표']) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 7개 이상 프리렌더되고 예제 1의 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(7)
+    expect(text).toContain('TypeError / TypeError / 1 -1')
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

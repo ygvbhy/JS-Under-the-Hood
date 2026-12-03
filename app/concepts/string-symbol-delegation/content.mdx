@@ -1,0 +1,395 @@
+`'abc'.startsWith(/a/)`는 `false`를 돌려주는 대신 TypeError를 던집니다. 그런데 `'x/a/'.indexOf(/a/)`는 정규식을 문자열 `'/a/'`로 바꿔 `1`을 돌려줍니다. 두 메서드가 다른 이유는 `startsWith`가 인수를 문자열로 바꾸기 전에 정규식인지 검사하기 때문입니다. 이 페이지는 그 검사(IsRegExp)와, `replace`·`split`·`search`·`match`가 인수의 심벌 메서드에 일을 넘기는 방식을 봅니다.
+
+[심벌](/concepts/symbol)에서 본 well-known 심벌을 전제로 하고, 정규식 쪽 동작은 [문자열 replace와 split](/concepts/string-replace-split)과 [정규 표현식의 g 플래그](/concepts/regexp-lastindex)를 전제로 합니다. 예제의 `JSON.stringify`는 배열을 한 줄로 보이려는 출력용이며 [JSON](/concepts/json)에서 다룹니다. 예제의 `try…catch`는 오류의 이름을 보이려는 용도이며 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+## 동작 원리
+
+### 정규식을 거부하는 메서드
+
+`startsWith`, `endsWith`, `includes`는 인수를 문자열로 바꾸기 전에 IsRegExp로 인수를 검사합니다. IsRegExp가 true이면 TypeError를 던지고, false이면 인수를 문자열로 바꿔 글자 그대로 씁니다. 같은 문자열 검색이라도 `indexOf`는 IsRegExp를 부르지 않아 정규식 `/a/`를 문자열 `'/a/'`로 바꿔 찾습니다(예제 1).
+
+정규식을 거부하는 이유로 명세가 밝힌 것은 명세 Note(설명용이며 규범이 아닙니다)뿐입니다. 그 Note는 앞으로의 판에서 정규식 인수를 받는 확장을 정의할 수 있도록 지금은 예외를 던지게 했다고 적습니다.
+
+### IsRegExp는 Symbol.match를 먼저 본다
+
+IsRegExp는 다음 순서로 판정합니다. 인수가 객체가 아니면 false입니다. 객체이면 `Symbol.match` 프로퍼티를 읽고(프로토타입 체인에서 찾은 값도 포함), 그 값이 `undefined`가 아니면 값의 ToBoolean이 결과입니다. 값이 `undefined`일 때만 객체가 정규식 내부 슬롯([[RegExpMatcher]])을 가졌는지가 결과입니다.
+
+그래서 `Symbol.match` 값이 `undefined`가 아니면 판정을 정하는 것은 그 값이 함수인지나 객체가 정규식인지가 아니라 그 값이 참 같은 값인지입니다. 보통 정규식은 `RegExp.prototype`의 `Symbol.match`(함수라서 참 같은 값)를 상속하므로 명세 단계상 `Symbol.match` 단계에서 true가 됩니다. 슬롯 단계에서도 true라 출력으로는 두 단계를 구별할 수 없고, 예제 2가 보이는 것은 아래 세 가지입니다.
+
+- 정규식의 `Symbol.match`를 `false`로 덮으면 슬롯이 있어도 정규식으로 판정되지 않습니다(3번 줄).
+- `undefined`로 덮으면 슬롯 단계로 넘어가 다시 TypeError입니다(`noMatch` 줄).
+- `null`은 `undefined`가 아니므로 ToBoolean 단계로 가고 `null`은 거짓 같은 값이라 통과합니다(`nul` 줄). 다음 절의 GetMethod가 `null`도 없는 것으로 보는 것과 다릅니다.
+
+정규식이 아닌 일반 객체도 `Symbol.match`가 참 같은 값이면 TypeError입니다(`fake` 줄, 값이 함수일 필요가 없습니다). `RegExp.prototype`의 `Symbol.match` 절의 명세 Note(설명용)도 이 프로퍼티를 IsRegExp가 정규식의 기본 동작을 가진 객체를 알아보는 데 쓴다고 적습니다.
+
+`Symbol.match` 프로퍼티는 IsRegExp가 값을 읽는 프로퍼티이면서 `match`가 GetMethod로 찾는 메서드이기도 합니다. 그래서 `undefined`나 `null`이 아니고 함수도 아닌 값(`false`, `true` 등)으로 덮은 객체를 `match`에 넘기면 TypeError이고, `undefined`나 `null`로 덮은 객체는 `match`에서 메서드가 없는 것으로 다뤄져 아래 '메서드가 없을 때' 규칙을 따릅니다. 예제 2와 예제 7은 `startsWith`와 `replaceAll`만 부르므로 이 차이가 드러나지 않습니다.
+
+### 심벌 메서드에 일을 넘기는 메서드
+
+`replace`, `replaceAll`, `split`, `search`, `match`는 인수가 객체이면 GetMethod로 심벌 메서드를 찾습니다(원시 값 인수에서도 찾는지는 명세 판과 엔진에 따라 다르며 '이 글에서 단순화한 부분'에 적었습니다). `replaceAll`은 그 전에 IsRegExp 검사를 합니다(아래 replaceAll 절). 찾는 심벌은 `replace`와 `replaceAll`이 `Symbol.replace`, `split`이 `Symbol.split`, `search`가 `Symbol.search`, `match`가 `Symbol.match`입니다. GetMethod는 값이 `undefined`나 `null`이면 없는 것으로 보고, 함수가 아닌 다른 값이면 TypeError를 던집니다.
+
+메서드가 있으면 그 메서드를 인수 자신을 `this`로 해서 부르고 반환값을 그대로 결과로 씁니다. 첫 인수로는 문자열 메서드를 부른 `this` 값을 넘기고(예제에서는 문자열 리터럴), `replace`와 `replaceAll`은 두 번째 인수도, `split`은 limit도 함께 넘깁니다. 정규식이 아닌 일반 객체도 받습니다(예제 3, 4).
+
+[심벌](/concepts/symbol)에서 본 대로 well-known 심벌은 알고리즘이 확장 지점으로 읽는 프로퍼티 키입니다. [객체를 원시 값으로](/concepts/to-primitive)의 `Symbol.toPrimitive`나 [이터러블과 for...of](/concepts/iterable-for-of)의 `Symbol.iterator`처럼 알고리즘이 심벌 키의 메서드를 찾아 부르는 같은 패턴입니다.
+
+### 정규식도 같은 경로를 지난다
+
+`RegExp.prototype`에는 `Symbol.replace`, `Symbol.split`, `Symbol.search`, `Symbol.match` 메서드가 있습니다(`Symbol.matchAll`도 있으며 [matchAll](/concepts/match-all)에서 다룹니다). 그래서 정규식 인수도 위와 같은 경로로 처리됩니다. 이 위임 단계에서 정규식을 따로 알아보는 것이 아니라, 정규식이 상속한 메서드가 일을 하는 것입니다. 그 메서드 안에서 `lastIndex`와 플래그를 다루는 방식은 [문자열 replace와 split](/concepts/string-replace-split)과 [정규 표현식의 g 플래그](/concepts/regexp-lastindex)에서 다룹니다. 정규식 자기 프로퍼티로 `Symbol.replace`를 덮으면 그 함수가 불리고, `undefined`로 덮으면 메서드가 없는 것이 되어 정규식이 문자열 `'/b/'`로 바뀌어 글자 그대로 찾힙니다(예제 5).
+
+### 메서드가 없을 때: 글자 그대로와 정규식으로 만들기
+
+심벌 메서드를 찾지 않거나 찾지 못하면 메서드에 따라 갈립니다. `replace`, `replaceAll`, `split`은 인수를 문자열로 바꿔 글자 그대로 씁니다([문자열 replace와 split](/concepts/string-replace-split)). `search`와 `match`는 인수를 문자열로 바꾼 값을 패턴으로(인수가 `undefined`이면 빈 패턴으로) 플래그 없는 정규식을 만들고(RegExpCreate) 그 정규식의 `Symbol.search`·`Symbol.match`를 부릅니다. 그래서 `search`와 `match`에 준 문자열은 패턴으로 읽히고, 패턴 문법에 맞지 않으면 SyntaxError입니다(예제 6). 같은 문자열 `'.'`이 `search`에서는 줄 끝 문자를 제외한 글자 하나와 맞는 패턴이고 `split`과 `replace`에서는 점 글자입니다.
+
+### replaceAll은 두 규칙을 함께 쓴다
+
+`replaceAll`은 인수가 객체이면 먼저 IsRegExp를 부릅니다. true이면 인수의 `flags` 프로퍼티를 읽어, 그 값이 `undefined`나 `null`이거나 문자열로 바꾼 값에 `g`가 없으면 TypeError를 던지고([문자열 replace와 split](/concepts/string-replace-split)), 검사를 통과하거나 IsRegExp가 false이면 `Symbol.replace` 메서드를 찾아 넘깁니다. 그래서 `Symbol.match`를 `false`로 바꾼 `g` 없는 정규식은 `g` 검사를 건너뛰고 상속한 `Symbol.replace`에 넘겨져 `replace`와 같이 첫 번째만 바뀝니다(예제 7). g도 y도 없는 정규식의 `replace`가 첫 번째 매치만 바꾸는 규칙은 [문자열 replace와 split](/concepts/string-replace-split)에서 다룹니다.
+
+### 메서드별 규칙 정리하기
+
+메서드마다 IsRegExp를 부르는지, 어떤 심벌 메서드를 찾는지, 메서드가 없을 때 어떻게 하는지입니다. 표의 '글자 그대로'는 인수를 문자열로 바꾼 값을 찾는다는 뜻입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="메서드별 규칙 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'메서드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'정규식 검사(IsRegExp)'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'찾는 심벌 메서드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'메서드가 없을 때'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'replace'}</td>
+        <td className="border-border border px-3 py-2">{'호출하지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'Symbol.replace'}</td>
+        <td className="border-border border px-3 py-2">
+          {'인수를 문자열로 바꿔 글자 그대로 찾음'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'replaceAll'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            '인수가 객체이면 호출함. true이면 flags 프로퍼티를 읽어 undefined·null이거나 g가 없으면 TypeError'
+          }
+        </td>
+        <td className="border-border border px-3 py-2">{'Symbol.replace'}</td>
+        <td className="border-border border px-3 py-2">
+          {'인수를 문자열로 바꿔 글자 그대로 찾음'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'split'}</td>
+        <td className="border-border border px-3 py-2">{'호출하지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'Symbol.split'}</td>
+        <td className="border-border border px-3 py-2">
+          {'인수를 문자열로 바꿔 글자 그대로 구분자로 씀'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'search'}</td>
+        <td className="border-border border px-3 py-2">{'호출하지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'Symbol.search'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            '인수를 문자열로 바꾼 값을 패턴으로(undefined이면 빈 패턴으로) 정규식을 만들어 그 정규식의 Symbol.search를 부름'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'match'}</td>
+        <td className="border-border border px-3 py-2">{'호출하지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'Symbol.match'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            '인수를 문자열로 바꾼 값을 패턴으로(undefined이면 빈 패턴으로) 정규식을 만들어 그 정규식의 Symbol.match를 부름'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'startsWith, endsWith, includes'}</td>
+        <td className="border-border border px-3 py-2">{'호출함. true이면 TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'찾지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'인수를 문자열로 바꿔 글자 그대로 씀'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'indexOf'}</td>
+        <td className="border-border border px-3 py-2">{'호출하지 않음'}</td>
+        <td className="border-border border px-3 py-2">{'찾지 않음'}</td>
+        <td className="border-border border px-3 py-2">
+          {'인수를 문자열로 바꿔 글자 그대로 찾음'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+`matchAll`이 `Symbol.matchAll` 메서드에 넘기는 경로는 [matchAll](/concepts/match-all)에서 다룹니다. 문자열이나 숫자 같은 원시 값 인수에서 심벌 메서드를 찾는지는 명세 판과 엔진 버전에 따라 달라서 본문에서는 다루지 않고(차이는 '이 글에서 단순화한 부분'에 적었습니다), 예제도 그 차이를 밟지 않게 객체와 문자열 리터럴만 씁니다. `RegExp` 생성자가 IsRegExp를 쓰는 방식과 문자열 메서드를 다른 `this`로 부르는 경우도 다루지 않습니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과이며, 7개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+### 예제 1: 정규식을 거부하는 메서드와 거부하지 않는 메서드
+
+```js file=./examples/reject-regexp.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true / true / 1 -1',
+    'false / false / 1 -1',
+    'TypeError / TypeError / 1 -1',
+    'TypeError / TypeError / 2 0',
+  ]}
+  answer={2}
+  explanation="startsWith와 includes는 인수를 문자열로 바꾸기 전에 IsRegExp를 부르고 true이면 TypeError를 던집니다. indexOf는 IsRegExp를 부르지 않고 정규식을 문자열 /a/로 바꿔 찾으므로 x/a/에서는 1, abc에서는 -1입니다."
+/>
+
+### 예제 2: IsRegExp는 Symbol.match를 먼저 본다
+
+```js file=./examples/is-regexp.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false true / TypeError / TypeError / TypeError',
+    'false true / false / true / TypeError',
+    '(3번 줄에서 TypeError로 멈춤)',
+    'false true / TypeError / true / TypeError',
+  ]}
+  answer={3}
+  explanation="IsRegExp는 Symbol.match를 먼저 읽고 undefined가 아니면 그 값의 ToBoolean이 결과입니다. false와 null은 거짓 같은 값이라 정규식이 아닌 것으로 판정되어 통과하고, undefined일 때만 내부 슬롯을 확인해 다시 TypeError입니다. 함수가 아닌 true도 참 같은 값이라 TypeError입니다."
+/>
+
+### 예제 3: 일반 객체에 위임하는 replace와 replaceAll
+
+```js file=./examples/replace-method.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'abc a-a / azc',
+    'X:abc:z a-a / azc',
+    'X:abc:undefined X:a-a:undefined / azc',
+    'X:abc:z X:a-a:z / azc',
+  ]}
+  answer={3}
+  explanation="replace와 replaceAll은 인수가 객체이면 Symbol.replace 메서드를 찾아 그 객체를 this로, 메서드를 부른 this 값과 두 번째 인수를 넘겨 부르고 반환값을 그대로 결과로 씁니다. 정규식이 아닌 객체도 받습니다. 메서드가 없는 객체는 문자열로 바뀌어 toString이 돌려준 b를 글자 그대로 찾습니다."
+/>
+
+### 예제 4: split·search·match의 위임
+
+```js file=./examples/other-methods.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '["split","a-b",null] / 42 match:abc',
+    '["split","a-b",2] / 42 match:abc',
+    '["split","a-b"] / 42 match:abc',
+    '["split","a-b",2] / -1 null',
+  ]}
+  answer={1}
+  explanation="split은 메서드를 부른 this 값과 limit을 넘기고, search와 match는 this 값만 넘깁니다. 위임한 메서드의 반환값이 그대로 결과이므로 split이 limit 길이로 자르지도 않습니다. 세 메서드 모두 일반 객체의 심벌 메서드를 찾습니다."
+/>
+
+### 예제 5: 정규식 자기 프로퍼티와 undefined로 덮은 정규식
+
+```js file=./examples/regexp-own.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'function azc / azc / azc a/z/c',
+    'function azc / own / azc a/z/c',
+    'function azc / own / abc azc',
+    'undefined azc / own / azc a/z/c',
+  ]}
+  answer={2}
+  explanation="정규식에도 replace가 Symbol.replace를 찾는 같은 경로가 쓰입니다. RegExp.prototype에 Symbol.replace 함수가 있고, 정규식 자기 프로퍼티로 덮으면 그 함수가 불립니다. undefined로 덮으면 메서드가 없는 것이라 정규식을 문자열 /b/로 바꿔 글자 그대로 찾으므로 abc는 그대로이고 a/b/c만 바뀝니다."
+/>
+
+### 예제 6: search는 문자열을 패턴으로, split과 replace는 글자 그대로
+
+```js file=./examples/string-pattern.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '0 1 / ["a","c"] a!c / SyntaxError',
+    '1 1 / ["a","c"] a!c / 1',
+    '0 1 / ["","","",""] a!c / SyntaxError',
+    '0 1 / ["a","c"] a!c / 1',
+  ]}
+  answer={0}
+  explanation="search와 match는 메서드를 찾지 못하면 인수를 문자열로 바꾼 값을 패턴으로 정규식을 만들어 그 정규식의 심벌 메서드를 부르므로 문자열 .은 줄 끝 문자를 제외한 글자 하나와 맞는 패턴이라 0입니다. split과 replace는 문자열을 글자 그대로 쓰고, 패턴으로 읽을 수 없는 +는 정규식을 만들 때 SyntaxError입니다."
+/>
+
+### 예제 7: replaceAll의 g 검사는 IsRegExp가 정한다
+
+```js file=./examples/replaceall-no-g.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'TypeError / aa',
+    'TypeError / (4번 줄에서 TypeError로 멈춤)',
+    'TypeError / bb',
+    'TypeError / ba',
+  ]}
+  answer={3}
+  explanation="replaceAll은 IsRegExp가 true일 때만 g 플래그를 검사합니다. Symbol.match를 false로 바꾸면 검사를 건너뛰고, 정규식이 상속한 Symbol.replace에 넘겨져 g 없는 정규식의 replace처럼 첫 번째만 바뀝니다."
+/>
+
+## 결과와 이유
+
+이 절에서 'N번 줄'은 예제 코드의 줄 번호이고, '첫 줄', '둘째 줄'은 출력의 줄입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 1: 정규식을 거부하는 메서드와 거부하지 않는 메서드'}
+        </td>
+        <td className="border-border border px-3 py-2">{'TypeError / TypeError / 1 -1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: IsRegExp는 Symbol.match를 먼저 본다'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'false true / TypeError / true / TypeError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: 일반 객체에 위임하는 replace와 replaceAll'}
+        </td>
+        <td className="border-border border px-3 py-2">{'X:abc:z X:a-a:z / azc'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: split·search·match의 위임'}</td>
+        <td className="border-border border px-3 py-2">{'["split","a-b",2] / 42 match:abc'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 5: 정규식 자기 프로퍼티와 undefined로 덮은 정규식'}
+        </td>
+        <td className="border-border border px-3 py-2">{'function azc / own / abc azc'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 6: search는 문자열을 패턴으로, split과 replace는 글자 그대로'}
+        </td>
+        <td className="border-border border px-3 py-2">{'0 1 / ["a","c"] a!c / SyntaxError'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 7: replaceAll의 g 검사는 IsRegExp가 정한다'}
+        </td>
+        <td className="border-border border px-3 py-2">{'TypeError / ba'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 첫 줄과 둘째 줄의 `TypeError`는 1번 줄과 2번 줄에서 `startsWith`와 `includes`가 정규식 인수를 거부한다는 것이고, 셋째 줄 `1 -1`은 3번 줄에서 `indexOf`가 정규식을 문자열 `'/a/'`로 바꿔 찾았다는 것입니다. 정규식을 패턴으로 검사한다고 보는 모델이라면 1번 줄과 2번 줄이 `true`와 `true`이고, 문자열로 바꿔 비교한다고 보는 모델이라면 `false`와 `false`입니다. 두 모델 모두 1번 줄과 2번 줄이 배제합니다. `indexOf`도 정규식을 패턴으로 검사한다고 보는 모델이라면 3번 줄이 `2 0`이어서 3번 줄이 배제합니다.
+
+### 예제 2
+
+3번 줄의 `false true`는 슬롯이 있는 정규식이어도 `Symbol.match`가 `false`이면 정규식으로 판정되지 않는다는 것이고, `'/a/'.startsWith(re)`의 `true`는 그 정규식이 문자열 `'/a/'`로 바뀌었다는 것입니다. 내부 슬롯만 본다고 보는 모델이라면 3번 줄에서 TypeError로 멈춥니다. 이 줄이 IsRegExp가 `Symbol.match`를 먼저 본다는 것을 보입니다.
+
+`noMatch` 줄(6번 줄)의 `TypeError`는 `undefined`이면 슬롯 단계로 넘어간다는 것입니다. `Symbol.match`만 보고 `undefined`이면 정규식이 아니라고 보는 모델이라면 `false`입니다. `nul` 줄(9번 줄)의 `true`는 `null`이 `undefined`와 다르게 ToBoolean으로 `false`가 된다는 것입니다. `undefined`나 `null`이면 슬롯을 본다고 보는 모델(GetMethod가 `null`을 없는 것으로 보는 것과 같은 모델)이라면 `TypeError`입니다. `fake` 줄(11번 줄)의 `TypeError`는 함수가 아닌 `true`도 참 같은 값이면 정규식으로 판정된다는 것입니다. 예제의 출력은 `false true / TypeError / true / TypeError`이고, 세 모델의 출력은 각각 `(3번 줄에서 TypeError로 멈춤)`, `false true / false / true / TypeError`, `false true / TypeError / TypeError / TypeError`입니다.
+
+### 예제 3
+
+6번 줄의 `X:abc:z X:a-a:z`는 정규식이 아닌 일반 객체의 `Symbol.replace`가 `replace`와 `replaceAll` 모두에서 불리고, 반환값이 그대로 결과이며 두 번째 인수 `'z'`가 넘어갔다는 것입니다. 7번 줄의 `azc`는 메서드가 없는 객체는 문자열로 바뀌어(`toString`이 돌려준 `'b'`) 글자 그대로 찾는다는 것입니다. 정규식만 위임한다고 보는 모델이라면 6번 줄이 `abc a-a`이고, `replaceAll`은 위임하지 않는다고 보는 모델이라면 `X:abc:z a-a`이며, 두 번째 인수를 넘기지 않는다고 보는 모델이라면 `X:abc:undefined X:a-a:undefined`입니다. 7번 줄은 세 모델 모두 `azc`로 같아 6번 줄이 배제합니다.
+
+### 예제 4
+
+6번 줄의 `["split","a-b",2]`는 `split`이 메서드를 부른 `this` 값과 limit을 넘기고 반환값을 limit 길이로 자르지 않는다는 것입니다(배열의 길이는 3입니다). limit을 넘기지 않는다고 보는 모델이라면 `["split","a-b",null]`(`undefined`가 `JSON.stringify`에서 `null`이 됩니다)이고, 반환값을 limit 길이로 자른다고 보는 모델이라면 `["split","a-b"]`입니다. 7번 줄의 `42 match:abc`는 `search`와 `match`도 일반 객체의 심벌 메서드를 찾는다는 것입니다. `split`만 위임하고 나머지는 문자열로 바꿔 글자 그대로 찾는다고 보는 모델이라면 `-1 null`입니다.
+
+### 예제 5
+
+2번 줄의 `function azc`는 `RegExp.prototype`에 `Symbol.replace` 함수가 있고(`typeof`가 `'function'`) 정규식 `replace`가 `azc`를 만든다는 것입니다. `RegExp.prototype`에 `Symbol.replace`가 없다고 보는 모델이라면 `undefined`입니다. 4번 줄의 `own`은 정규식 자기 프로퍼티로 덮은 함수가 불린다는 것으로, 정규식이면 자기 프로퍼티를 무시하고 내장 검색을 한다고 보는 모델이라면 `azc`입니다. 6번 줄의 `abc azc`는 `undefined`로 덮은 정규식이 메서드 없는 값으로 다뤄져 문자열 `'/b/'`를 글자 그대로 찾는다는 것입니다. `'abc'`에는 `'/b/'`가 없어 그대로이고 `'a/b/c'`에서만 `'/b/'`가 바뀝니다. `undefined`로 덮으면 상속한 메서드로 돌아간다고 보는 모델이라면 `azc a/z/c`입니다.
+
+### 예제 6
+
+1번 줄의 `0 1`은 `search('.')`가 문자열을 패턴으로 읽어 첫 글자와 맞고(`0`), `indexOf('.')`는 점 글자를 찾는다(`1`)는 것입니다. `search`도 문자열을 글자 그대로 찾는다고 보는 모델이라면 `1 1`입니다. 2번 줄의 `["a","c"] a!c`는 `split`과 `replace`가 문자열을 글자 그대로 쓴다는 것으로, `split`도 패턴으로 읽는다고 보는 모델이라면 `["","","",""]`입니다. 3번 줄의 `SyntaxError`는 `'+'`를 패턴으로 읽으려다 실패한다는 것으로, 패턴으로 읽을 수 없으면 글자 그대로 찾는다고 보는 모델이라면 `1`입니다.
+
+### 예제 7
+
+2번 줄의 `TypeError`는 보통 정규식이면 `replaceAll`이 `g` 검사를 한다는 것이고, 4번 줄의 `ba`는 `Symbol.match`를 `false`로 바꾼 정규식은 그 검사를 건너뛰고 상속한 `Symbol.replace`로 넘어가 `g` 없는 정규식의 `replace`처럼 첫 번째만 바뀐다는 것입니다. 정규식이면 `Symbol.match`와 무관하게 `g`를 검사한다고 보는 모델이라면 4번 줄에서도 TypeError로 멈춥니다. IsRegExp가 `false`이면 정규식을 문자열 `'/a/'`로 바꿔 글자 그대로 찾는다고 보는 모델이라면 `aa`이고, `replaceAll`이니 모두 바뀐다고 보는 모델이라면 `bb`입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="startsWith는 정규식을 이해하지 못해 문자열로 바꿔 비교한다">
+
+`startsWith`는 정규식을 문자열로 바꾸기 전에 거부합니다. 예제 1의 `'abc'.startsWith(/a/)`는 `false`가 아니라 TypeError이고, 문자열로 바꿔 찾는 것은 IsRegExp를 부르지 않는 `indexOf`입니다.
+
+</Callout>
+
+<Callout type="misconception" title="IsRegExp는 진짜 정규식인지만 본다">
+
+IsRegExp는 `Symbol.match` 값이 `undefined`가 아니면 그 값의 ToBoolean으로 판정하고, `undefined`일 때만 정규식 내부 슬롯을 봅니다. 예제 2에서 슬롯이 있는 정규식도 `Symbol.match`가 `false`나 `null`이면 통과하고, 정규식이 아닌 객체도 `Symbol.match`가 `true`이면 TypeError입니다.
+
+</Callout>
+
+<Callout type="misconception" title="replace에 정규식을 주면 문자열 메서드가 직접 정규식 검색을 한다">
+
+`replace`는 인수의 `Symbol.replace` 메서드를 찾아 일을 넘깁니다. 정규식이 아닌 객체도 같은 경로를 쓰고(예제 3), 정규식의 검색은 정규식이 상속한 메서드가 하며 자기 프로퍼티로 덮으면 그 메서드가 불립니다(예제 5).
+
+</Callout>
