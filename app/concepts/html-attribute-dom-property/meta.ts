@@ -36,6 +36,7 @@ export const concept = {
     'event-propagation-delegation',
     'prevent-default-stop-propagation',
     'classlist-style',
+    'form-named-access',
   ],
   examples: [
     {
@@ -146,7 +147,7 @@ export const concept = {
     'classList와 style은 classList와 style 개념에서 다룹니다. form.reset()이 일으키는 reset 이벤트는 별도 개념입니다.',
     '접근자 프로퍼티의 enumerable 등 세부 속성과 DOM 프로퍼티의 Web IDL 변환 규칙 전체는 다루지 않고, 프로토타입에 접근자로 놓인다는 점만 확인합니다.',
     '예제에서 href가 http://example.test/ 로 시작하는 것은 예제를 연 주소가 기준이기 때문입니다. URL로 해석할 수 없는 href는 href 프로퍼티가 어트리뷰트 값을 그대로 돌려주며, 이 경우는 예제로 실행하지 않았습니다.',
-    'form 요소에서 컨트롤의 name으로 그 컨트롤에 닿는 form.이름, 문서의 id로 요소에 닿는 window의 이름 프로퍼티처럼 named getter로 요소에 닿는 경로는 다루지 않습니다(window의 경우는 HTMLCollection은 살아 있다 페이지에서 다룹니다).',
+    'form 요소에서 컨트롤의 name으로 그 컨트롤에 닿는 form.이름은 form 컨트롤의 이름 접근 개념에서, 문서의 id로 요소에 닿는 window의 이름 프로퍼티는 HTMLCollection은 살아 있다 페이지에서 다룹니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],
   references: [

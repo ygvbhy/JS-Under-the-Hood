@@ -46,6 +46,7 @@ export const concept = {
     'symbol',
     'dom-manipulation',
     'realm',
+    'form-named-access',
   ],
   examples: [
     {

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<form id="f"><input name="action"><input name="length"><input type="radio" name="size" value="M"><input type="radio" name="size" value="L" checked></form>
+<script>
+var form = document.getElementById('f');
+console.log(form.elements.action === form.action);
+console.log(Object.prototype.toString.call(form.size), form.size.length, form.size.value);
+console.log(form.size[1] === form.elements.size[1]);
+console.log(typeof form.length, typeof form.elements.length, form.elements.namedItem('length').tagName);
+</script>
+</body>
+</html>

@@ -34,6 +34,7 @@ export const concept = {
     'classlist-style',
     'dom-manipulation',
     'document-all',
+    'form-named-access',
   ],
   examples: [
     {

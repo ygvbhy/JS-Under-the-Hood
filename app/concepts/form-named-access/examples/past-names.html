@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<form id="f"><input name="a"><input name="b"></form>
+<script>
+var form = document.getElementById('f');
+var a = form.a;
+a.name = 'c';
+console.log(form.a === a, form.c === a, form.elements.a === undefined);
+var b = form.elements.b;
+b.name = 'd';
+console.log(form.b === undefined, form.d === b);
+document.body.append(a);
+console.log(form.a === undefined, form.c === undefined);
+</script>
+</body>
+</html>

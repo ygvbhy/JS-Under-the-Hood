@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<form id="f" action="/go"><input name="action"><input name="id"></form>
+<form id="g" action="/go"></form>
+<script>
+var form = document.getElementById('f');
+console.log(form.action.tagName, form.getAttribute('action'));
+console.log(form.id.tagName, form.getAttribute('id'));
+console.log('action' in HTMLFormElement.prototype, typeof document.getElementById('g').action);
+</script>
+</body>
+</html>

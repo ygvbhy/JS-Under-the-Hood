@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<form id="f" action="/go"><input name="action"><input name="q"></form>
+<script>
+var form = document.getElementById('f');
+form.action = '/next';
+console.log(form.action.tagName, form.getAttribute('action'));
+(function () {
+  'use strict';
+  form.action = '/strict';
+})();
+console.log(form.action.tagName, form.getAttribute('action'));
+form.q = 'x';
+console.log(typeof form.q);
+</script>
+</body>
+</html>

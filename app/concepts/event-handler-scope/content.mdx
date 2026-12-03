@@ -27,7 +27,7 @@ form owner는 form-associated 요소(예: `button`, `input`)만 가집니다. �
 
 [실행 컨텍스트](/concepts/execution-context)에서 본 객체 환경 레코드는 전역 객체를 바탕으로 했습니다. 여기서는 `NewObjectEnvironment(O, W, E)`가 객체 `O`를 바탕(binding object)으로 하는 객체 환경 레코드를 만들고, `W`를 `[[IsWithEnvironment]]`로 기록합니다. 위 세 레코드는 `W`가 모두 `true`입니다. 이름을 찾을 때 객체 환경 레코드의 `HasBinding(N)`은 바탕 객체에 `HasProperty(N)`를 묻고, 프로토타입 체인으로 상속한 프로퍼티도 찾아집니다. `[[IsWithEnvironment]]`가 `true`이면 `Symbol.unscopables` 확인이 더해집니다(아래 절).
 
-예제 1이 이 순서를 보입니다. `title`은 `form`의 `F`도 `document`의 `DOC`도 아닌 버튼의 `T`입니다. `q`는 `form`이 이름으로 노출하는 컨트롤(HTML 표준의 `form` 요소 절)이고, `URL`은 `document.URL`이 아니라 form owner가 노출하는 `name="URL"` 컨트롤이라 `URL.value`가 `u`입니다. `open`은 `document.open`이고 `window.open`이 아닙니다. 마지막 줄은 바깥 스크립트에서 읽은 값입니다. 전역에는 `q`가 없고(`typeof q`가 `undefined`) `document.title`은 `DOC`이며 `document.URL`은 문자열입니다.
+예제 1이 이 순서를 보입니다. `title`은 `form`의 `F`도 `document`의 `DOC`도 아닌 버튼의 `T`입니다. `q`는 `form`이 이름으로 노출하는 컨트롤([form 컨트롤의 이름 접근](/concepts/form-named-access))이고, `URL`은 `document.URL`이 아니라 form owner가 노출하는 `name="URL"` 컨트롤이라 `URL.value`가 `u`입니다. `open`은 `document.open`이고 `window.open`이 아닙니다. 마지막 줄은 바깥 스크립트에서 읽은 값입니다. 전역에는 `q`가 없고(`typeof q`가 `undefined`) `document.title`은 `DOC`이며 `document.URL`은 문자열입니다.
 
 ### 이름만으로 부른 메서드의 this
 
