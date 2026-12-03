@@ -34,7 +34,7 @@ export const concept = {
     { label: '산술 연산자' },
     { label: '동등 비교', slug: 'equality-operators' },
   ],
-  related: ['equality-operators', 'type-coercion', 'number-pitfalls'],
+  related: ['equality-operators', 'type-coercion', 'number-pitfalls', 'number-string-conversion'],
   examples: [
     {
       id: 'one-type',
@@ -65,10 +65,10 @@ export const concept = {
     '숫자가 메모리에 비트로 어떻게 배치되는지(부호·지수·가수)는 다루지 않습니다. 명세는 Number 값을 IEEE 754-2019 binary64 값으로 정의하지만, 엔진이 내부에서 그 비트를 그대로 저장한다고 보장하지는 않습니다.',
     '"가장 가까운 값으로 반올림"은 명세의 roundTiesToEven 반올림을 줄여 말한 것입니다. 이 규칙은 정확히 가운데인 경우 Number 값을 m × 2^e(이 예제의 범위에서 m은 2^52 이상 2^53 미만의 정수)로 나타낸 m이 짝수인 쪽을 고릅니다(예제 3의 2 ** 53 + 1). 숫자 리터럴은 유효숫자가 20자리를 넘으면 반올림 방식이 구현에 따라 다를 수 있는데, 이 페이지의 리터럴은 모두 20자리 이하입니다.',
     '저장 값 표는 각 Number 값을 십진수로 정확히 풀어 쓴 것입니다. 이 값은 테스트에서 명세의 Number.prototype.toFixed로 계산해 확인했으며, 그 메서드는 숫자의 함정 개념에서 다룹니다.',
-    'console.log가 숫자를 출력하는 형식(예: 0.30000000000000004)은 호스트의 출력 형식입니다. 이 페이지 예제의 출력은 명세의 Number::toString이 만드는 문자열(그 값을 다른 값과 구별할 수 있는 가장 짧은 십진 표기)과 같으며, 그 표기 규칙은 다루지 않습니다.',
+    'console.log가 숫자를 출력하는 형식(예: 0.30000000000000004)은 호스트의 출력 형식입니다. 이 페이지 예제의 출력은 명세의 Number::toString이 만드는 문자열(그 값을 다른 값과 구별할 수 있는 가장 짧은 십진 표기)과 같으며, 그 표기 규칙은 숫자와 문자열의 변환 규칙 개념에서 다룹니다.',
     '"안전한 정수"의 경계는 명세의 Number.MAX_SAFE_INTEGER(2의 53제곱 − 1)로 정의됩니다. 이 페이지는 그 상수와 Number.EPSILON, Math 같은 내장 API를 쓰지 않고 2의 53제곱 주변의 계산 결과만 보여 주며, 상수와 EPSILON은 숫자의 함정 개념에서 다룹니다.',
     'NaN의 비교와 +0/-0은 동등 비교 페이지에서 다룹니다. 명세의 IEEE 754에는 NaN이 여러 비트 패턴으로 있지만 ECMAScript에서는 하나의 NaN 값으로 다룹니다.',
-    'BigInt는 숫자의 함정 개념에서, 문자열을 숫자로 바꾸는 규칙은 암묵적 타입 변환 페이지에서 다룹니다.',
+    'BigInt는 숫자의 함정 개념에서, 문자열을 숫자로 바꾸는 기본 규칙은 암묵적 타입 변환 페이지에서, 세부 문법은 숫자와 문자열의 변환 규칙 개념에서 다룹니다.',
     'console.log는 호스트 API입니다.',
   ],
   references: [

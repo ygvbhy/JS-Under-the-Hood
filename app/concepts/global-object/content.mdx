@@ -89,7 +89,7 @@ import { globalProps } from './global-props'
 
 `isNaN(value)`와 `isFinite(value)`는 먼저 ToNumber로 값을 숫자로 바꾼 뒤 검사합니다([암묵적 타입 변환](/concepts/type-coercion)). `isNaN('hello')`는 `'hello'`가 `NaN`으로 바뀌어 `true`입니다. `Number.isNaN`과 `Number.isFinite`는 변환하지 않아서 숫자 값에서만 `true`가 될 수 있습니다. 문자열 `'hello'`는 숫자가 아니므로 `Number.isNaN('hello')`는 `false`입니다(예제 7).
 
-`parseInt`와 `parseFloat`는 먼저 인수에 ToString을 적용하고 앞쪽 공백을 건너뜁니다. 그 뒤 유효한 가장 긴 앞부분만 읽고 나머지는 무시합니다. `parseInt('12px')`는 `12`, `parseFloat('3.14abc')`는 `3.14`입니다. `parseInt`의 기수(radix)가 `0`이거나 생략되면 10진수로 읽되, `0x`·`0X`로 시작하면 16진수로 읽습니다. 기수가 0이 아닌데 2에서 36 사이를 벗어나면 `NaN`입니다. `parseInt(0.0000005)`가 `5`인 이유는 ToString이 `0.0000005`를 문자열 `'5e-7'`로 만들고, 그중 유효한 앞부분 `'5'`만 읽기 때문입니다(예제 8).
+`parseInt`와 `parseFloat`는 먼저 인수에 ToString을 적용하고 앞쪽 공백을 건너뜁니다. 그 뒤 유효한 가장 긴 앞부분만 읽고 나머지는 무시합니다. `parseInt('12px')`는 `12`, `parseFloat('3.14abc')`는 `3.14`입니다. `parseInt`의 기수(radix)가 `0`이거나 생략되면 10진수로 읽되, `0x`·`0X`로 시작하면 16진수로 읽습니다. 기수가 0이 아닌데 2에서 36 사이를 벗어나면 `NaN`입니다. `parseInt(0.0000005)`가 `5`인 이유는 ToString이 `0.0000005`를 문자열 `'5e-7'`로 만들고([숫자와 문자열의 변환 규칙](/concepts/number-string-conversion)에서 본 지수 표기 경계), 그중 유효한 앞부분 `'5'`만 읽기 때문입니다(예제 8).
 
 `encodeURI`는 URI에서 의미가 있는 문자(`&`, `?`, `=`, `/` 등)를 그대로 두고, `encodeURIComponent`는 그런 문자까지 모두 이스케이프합니다(예제 9). 형식이 잘못된 입력을 `decodeURIComponent`에 주면 URIError를 던집니다.
 

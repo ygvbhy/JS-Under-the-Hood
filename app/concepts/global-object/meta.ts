@@ -41,6 +41,7 @@ export const concept = {
     'error-handling',
     'strict-mode',
     'realm',
+    'number-string-conversion',
   ],
   examples: [
     {

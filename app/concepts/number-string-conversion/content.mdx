@@ -1,0 +1,451 @@
+`Number('0x10')`은 16인데 `Number('-0x10')`은 `NaN`입니다. 문자열을 숫자로 읽는 문법에서 부호는 10진 표기에만 붙기 때문입니다. 소스 코드의 `-0x10`이 -16인 것은 리터럴에 부호가 있어서가 아니라 리터럴 `0x10`에 단항 `-`를 적용해서입니다. 이 페이지는 문자열을 숫자로 읽는 규칙과, 반대로 숫자를 문자열로 쓰는 규칙(자릿수가 가장 적은 숫자열, 지수 표기, -0)을 봅니다.
+
+[암묵적 타입 변환](/concepts/type-coercion)에서 본 `Number()`와 `String()` 변환의 세부 규칙을 다루고, 숫자가 어떻게 저장되는지는 [숫자 타입](/concepts/number-type)을 전제로 합니다. 예제의 `JSON.stringify`는 결과가 문자열이라는 것을 따옴표로 보이게 하려는 출력용입니다. 이 페이지는 예제로 싣지 않고 따로 실행해 확인한 코드를 확인용 코드라고 부릅니다.
+
+## 동작 원리
+
+### 문자열 전체가 숫자 문법에 맞아야 한다
+
+`Number(string)`은 문자열을 숫자로 바꿀 때 StringToNumber를 씁니다. StringToNumber는 문자열 전체를 StringNumericLiteral이라는 문법으로 읽고(ParseText), 문법에 맞지 않으면 `NaN`을 돌려줍니다. 앞부분만 숫자 모양이어도 전체가 맞지 않으면 `NaN`입니다. 이 문법은 숫자 앞뒤에 공백(StrWhiteSpace)을 둘 수 있게 하므로 앞뒤의 공백과 줄바꿈은 허용되지만, 숫자 가운데의 공백은 문법에 없어 `NaN`입니다. 빈 문자열과 공백만 있는 문자열은 숫자 부분이 없는(공백만 있거나 비어 있는) StringNumericLiteral이라 `0`입니다([암묵적 타입 변환](/concepts/type-coercion) 예제 2에서 `+''`와 `+' 12 '`로 이미 보았습니다).
+
+10진 형태는 소수점 앞이나 뒤의 숫자 한쪽을 생략할 수 있고(`'.5'`, `'5.'`), `e`나 `E` 뒤에 지수를 붙일 수 있습니다. 소수점만 있는 `'.'`이나 지수 숫자가 없는 `'1e'`는 문법에 맞지 않습니다. 예제 2에서 확인합니다.
+
+### 부호는 10진 표기에만 붙는다
+
+StringNumericLiteral 문법에서 `+`나 `-`를 앞에 둘 수 있는 것은 10진 표기(StrDecimalLiteral)뿐입니다. `0x`·`0b`·`0o` 접두사 표기(NonDecimalIntegerLiteral)는 부호 없는 형태만 있으므로, `'-0x10'`과 `'+0x10'`은 문자열 전체가 문법에 맞지 않아 둘 다 `NaN`입니다(예제 1 둘째 줄의 앞 두 값). 반면 `-Number('0x10')`은 문자열을 읽어 만든 `16`에 단항 `-` 연산자를 적용한 식이라 `-16`입니다. 부호를 문자열 안에서 읽은 것이 아니라 읽은 결과에 연산자를 적용한 것입니다.
+
+소스 코드에서도 숫자 리터럴(NumericLiteral)에는 부호가 없어서 `-0x10`은 리터럴 `0x10`에 단항 `-`를 붙인 식입니다. `Infinity`는 10진 표기의 한 형태로 문법에 들어 있어 부호를 받으므로 `'-Infinity'`는 `-Infinity`입니다(예제 3 둘째 줄).
+
+### 소스 코드의 숫자 리터럴과는 다른 문법이다
+
+문자열을 읽는 문법과 소스 코드에 쓰는 숫자 리터럴 문법은 서로 다른 규칙입니다. 앞에서 본 부호와 빈 문자열 말고도 갈리는 곳이 있으며, 여기서는 세 가지를 더 봅니다.
+
+숫자 구분자 `_`는 리터럴에서만 허용됩니다. 리터럴 `1_000`은 `1000`이지만 문자열 문법에는 구분자가 없어 `'1_000'`은 `NaN`입니다(예제 3 첫 줄).
+
+`Infinity`는 문자열 문법이 대소문자까지 정확히 `Infinity`라는 단어를 인식합니다. `'Infinity'`와 `'-Infinity'`는 읽히지만 `'infinity'`는 `NaN`입니다(예제 3 둘째 줄). 소스 코드의 `Infinity`는 숫자 리터럴이 아니라 식별자이며, 같은 이름으로 선언한 변수가 없으면 전역 객체의 `Infinity` 프로퍼티를 가리킵니다. 그 프로퍼티는 [전역 객체](/concepts/global-object)에서 다룹니다.
+
+앞자리 0은 문자열에서는 10진으로 읽어 `Number('010')`이 `10`입니다. 그러나 sloppy mode 소스 코드의 리터럴 `010`은 레거시 8진수로 읽어 `8`입니다. 이 형태는 명세 본문의 숫자 리터럴 문법에 Legacy로 표시된 형태이고, strict mode에서는 SyntaxError입니다([strict mode](/concepts/strict-mode)). 예제 4는 이 차이를 보이기 위해 sloppy mode 스크립트를 전제합니다. `0o10`은 리터럴과 문자열 모두 `8`입니다.
+
+### 숫자는 자릿수가 가장 적은 숫자열로 쓴다
+
+숫자를 문자열로 바꾸는 연산(Number::toString)은 `String(x)`, 템플릿 문자열, 문자열과의 `+`가 모두 거칩니다. NaN은 `"NaN"`, `+0`과 `-0`은 `"0"`, 음수는 `"-"`에 부호를 뗀 값의 결과를 이은 문자열, `+Infinity`는 `"Infinity"`입니다. 그 밖의 유한한 양수 `x`는 이렇게 씁니다. k자리 정수 s와 정수 n을 골라, 십진수 s × 10^(n−k)를 Number로 바꾸면 `x`가 되는 가장 작은 k를 씁니다. 여기서 'x가 된다'는 것은 반올림한 Number 값이 `x`라는 뜻이어서, 그 십진수가 `x`가 저장한 정확한 값과 같을 필요는 없습니다(`0.1`이 그렇습니다).
+
+그래서 출력되는 숫자열은 저장된 정확한 값이 아니라 `x`를 가리키는 자릿수가 가장 적은 숫자열입니다. 정수 부분이 길어 s의 자리 수가 모자라면 s 뒤를 `0`으로 채웁니다. 예제 6 첫 줄의 `0.10000000000000001`은 `0.1`과 같은 값이지만(`=== 0.1`이 `true`) 출력은 자릿수가 가장 적은 `"0.1"`입니다. 그 값이 정확히 0.1이 아니라는 것은 [숫자 타입](/concepts/number-type)의 저장 값 표에서 보았습니다. 둘째 줄의 리터럴 `9223372036854775808`은 2의 63제곱이라 Number로 정확히 저장되지만(유효 숫자가 20자리 이하라 리터럴을 읽는 반올림 방식도 구현에 따라 달라지지 않습니다), 출력은 자릿수가 가장 적은 숫자열 `9223372036854776`에 `0`을 채운 `"9223372036854776000"`이고, `% 1000`이 `808`이어서 저장된 값이 출력한 숫자열이 나타내는 값과 같지 않다는 것이 드러납니다.
+
+### 지수 표기로 바뀌는 경계는 자릿수의 위치가 정한다
+
+위 설명의 n은 출력할 숫자열이 나타내는 값을 0.s × 10^n 꼴로 썼을 때의 n입니다(0.s는 s의 숫자들 앞에 `0.`을 붙인 수). 곧 s의 첫 자리 앞에서 오른쪽으로 n칸(n이 음수면 왼쪽으로) 간 곳에 소수점이 찍힙니다. `1e20`은 n이 21, `1e21`은 22, `0.000001`은 -5, `1e-7`은 -6입니다. n이 -5 이상 21 이하이면 정수나 소수 표기(`"100000000000000000000"`, `"0.000001"`)로 쓰고, 그렇지 않으면 지수 표기(`"1e+21"`, `"1e-7"`)로 씁니다. 지수 표기는 `e` 뒤에 부호와 지수를 붙입니다. 0.s는 0.1 이상 1 미만이므로, 이를 출력할 숫자열이 나타내는 값으로 말하면 그 값이 10^21 이상이거나 10^-6 미만일 때 지수 표기입니다.
+
+기준은 저장된 값이 아니라 출력할 숫자열이 나타내는 값입니다. `0.000001`을 30자리로 찍어 보면 `(1e-6).toPrecision(30)`이 `9.99999999999999954748111825886e-7`로 저장된 값은 10^-6보다 조금 작지만(확인용 코드), 출력할 숫자열이 나타내는 값 1 × 10^-6은 10^-6 이상이라 `String(0.000001)`은 `"0.000001"`입니다. 10^21은 정확히 표현되는 값이라 큰 쪽은 두 기준이 같습니다. 예제 5의 첫 줄은 큰 쪽 경계, 둘째 줄은 작은 쪽 경계입니다.
+
+### -0은 '0'이 된다
+
+Number::toString은 `+0`과 `-0` 모두 `"0"`으로 씁니다. `String(-0)`, 템플릿 문자열 `${-0}`, `-0 + ''`가 모두 `"0"`입니다(예제 7 첫 줄). 반대로 문자열 `'-0'`은 10진 표기의 부호 규칙에 따라 `-0`으로 읽힙니다(`Number('-0')`). 그래서 숫자 `-0`을 문자열로 바꿨다가 다시 숫자로 바꾸면 `+0`이 됩니다. 둘을 구분하는 `Object.is`는 [동등 비교](/concepts/equality-operators) 예제 5에서 보았고, 예제 7 둘째 줄이 그 결과입니다.
+
+### 두 방향의 규칙 정리하기
+
+문자열을 숫자로 읽는 규칙입니다. 식과 결과는 모두 실행한 값입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="문자열을 숫자로 읽는 규칙 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'형태'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'식'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'앞뒤 공백'}</td>
+        <td className="border-border border px-3 py-2">{"Number(' 12 ')"}</td>
+        <td className="border-border border px-3 py-2">{'12'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'공백만'}</td>
+        <td className="border-border border px-3 py-2">{"Number(' ')"}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'10진 표기의 부호'}</td>
+        <td className="border-border border px-3 py-2">{"Number('-1.5')"}</td>
+        <td className="border-border border px-3 py-2">{'-1.5'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'접두사 표기'}</td>
+        <td className="border-border border px-3 py-2">{"Number('0x1f')"}</td>
+        <td className="border-border border px-3 py-2">{'31'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'접두사 표기에 붙인 부호'}</td>
+        <td className="border-border border px-3 py-2">{"Number('-0x1f')"}</td>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'지수 표기'}</td>
+        <td className="border-border border px-3 py-2">{"Number('2e-3')"}</td>
+        <td className="border-border border px-3 py-2">{'0.002'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'앞자리 0'}</td>
+        <td className="border-border border px-3 py-2">{"Number('08')"}</td>
+        <td className="border-border border px-3 py-2">{'8'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'숫자 구분자'}</td>
+        <td className="border-border border px-3 py-2">{"Number('1_0')"}</td>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'부호가 붙은 Infinity'}</td>
+        <td className="border-border border px-3 py-2">{"Number('-Infinity')"}</td>
+        <td className="border-border border px-3 py-2">{'-Infinity'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'대문자로 쓴 Infinity'}</td>
+        <td className="border-border border px-3 py-2">{"Number('INFINITY')"}</td>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'가운데 공백'}</td>
+        <td className="border-border border px-3 py-2">{"Number('1 0')"}</td>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+숫자를 문자열로 쓰는 규칙입니다. 결과는 문자열임이 보이도록 `JSON.stringify` 표기로 적었습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="숫자를 문자열로 쓰는 규칙 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'경우'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'식'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+        <td className="border-border border px-3 py-2">{'String(NaN)'}</td>
+        <td className="border-border border px-3 py-2">{'"NaN"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'음의 무한대'}</td>
+        <td className="border-border border px-3 py-2">{'String(-Infinity)'}</td>
+        <td className="border-border border px-3 py-2">{'"-Infinity"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'음의 0'}</td>
+        <td className="border-border border px-3 py-2">{'String(-0)'}</td>
+        <td className="border-border border px-3 py-2">{'"0"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'음수'}</td>
+        <td className="border-border border px-3 py-2">{'String(-1.5)'}</td>
+        <td className="border-border border px-3 py-2">{'"-1.5"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'출력할 숫자열의 값이 10^21 미만(0을 채운 정수 표기)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'String(11e19)'}</td>
+        <td className="border-border border px-3 py-2">{'"110000000000000000000"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'출력할 숫자열의 값이 10^21 이상'}</td>
+        <td className="border-border border px-3 py-2">{'String(1e21)'}</td>
+        <td className="border-border border px-3 py-2">{'"1e+21"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'출력할 숫자열의 값이 10^-6 이상(저장된 값은 10^-6보다 조금 작음)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'String(0.000001)'}</td>
+        <td className="border-border border px-3 py-2">{'"0.000001"'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'출력할 숫자열의 값이 10^-6 미만'}</td>
+        <td className="border-border border px-3 py-2">{'String(0.0000005)'}</td>
+        <td className="border-border border px-3 py-2">{'"5e-7"'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+문자열의 앞부분만 읽는 `parseInt`·`parseFloat`는 규칙이 다르며 [전역 객체](/concepts/global-object)에서 다룹니다. 기수를 주는 `toString(16)`은 [원시 값의 메서드 호출](/concepts/primitive-methods)에서, `toFixed`·`toPrecision`·`toExponential`은 [숫자의 함정](/concepts/number-pitfalls)에서, BigInt와 문자열 사이의 변환은 [BigInt와 Number](/concepts/bigint)에서 다룹니다. 객체가 원시 값으로 바뀐 뒤 이 규칙이 적용되는 과정은 [객체를 원시 값으로](/concepts/to-primitive)에서, 숫자가 프로퍼티 키로 바뀌는 경우는 [프로퍼티 키](/concepts/property-keys)에서 다룹니다. 단항 `+`와 `Number()`의 차이, 문자열 비교, 유효 숫자 20자리를 넘는 리터럴의 반올림, 리터럴 `08`·`09` 같은 형태, BigInt 리터럴의 접미사 `n`을 붙인 문자열(`'10n'`), 문자열 안의 8진수 이스케이프도 다루지 않습니다.
+
+## 예제
+
+예제의 출력은 Node의 `vm` 모듈에서 스크립트로 실행한 결과입니다. 예제 4만 sloppy mode 스크립트를 전제하고, 나머지 6개는 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. Node는 `-0`을 `-0`으로 출력하므로 `-0`은 직접 출력하지 않고 `String`과 `Object.is`로 확인합니다.
+
+### 예제 1: 접두사 표기와 부호
+
+```js file=./examples/hex-sign.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '16 3 15 / -16 16 -16',
+    '16 3 15 / NaN NaN -16',
+    '16 3 15 / NaN 16 -16',
+    'NaN NaN NaN / NaN NaN NaN',
+  ]}
+  answer={1}
+  explanation="접두사 0x, 0b, 0o는 각각 16, 3, 15로 읽힙니다. 부호는 10진 표기에만 붙을 수 있어서 '-0x10'과 '+0x10'은 문자열 전체가 문법에 맞지 않아 NaN이고, 문자열을 읽은 결과 16에 단항 -를 붙인 식은 -16입니다."
+/>
+
+### 예제 2: 공백, 소수점, 지수가 있는 10진 문자열
+
+```js file=./examples/decimal.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'NaN 0.5 5 / 1000 NaN NaN NaN',
+    '-12.5 0.5 5 / 1000 NaN NaN NaN',
+    '-12.5 0.5 5 / 1000 1 1 NaN',
+    '-12.5 NaN NaN / 1000 NaN NaN NaN',
+  ]}
+  answer={1}
+  explanation="앞뒤 공백과 줄바꿈은 문법에서 허용하고 소수점 앞이나 뒤의 숫자는 생략할 수 있어 첫 줄은 -12.5 0.5 5입니다. 지수 표기 1e3은 1000이지만 가운데 공백이 있는 '1 2', 지수 숫자가 없는 '1e', 소수점만 있는 '.'은 문자열 전체가 문법에 맞지 않아 NaN입니다."
+/>
+
+### 예제 3: 리터럴 문법과 문자열 문법이 갈리는 곳: 구분자와 Infinity
+
+```js file=./examples/literal-vs-string.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '1000 NaN / Infinity -Infinity NaN',
+    '1000 1000 / NaN NaN NaN',
+    '1000 NaN / Infinity -Infinity Infinity',
+    '1000 1000 / Infinity -Infinity NaN',
+  ]}
+  answer={0}
+  explanation="문자열의 숫자 문법에는 숫자 구분자가 없어 리터럴 1_000은 1000이지만 '1_000'은 NaN입니다. Infinity는 대소문자까지 정확히 맞아야 읽히고 부호가 붙은 형태도 읽힙니다."
+/>
+
+### 예제 4: 앞자리 0: 레거시 8진수 리터럴과 문자열
+
+```js file=./examples/legacy-octal.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (문법 오류로 스크립트가 실행되지 않으면 오류 이름만 씁니다.)"
+  choices={['8 8 8 8', '10 10 8 8', '8 10 8 8', 'SyntaxError']}
+  answer={2}
+  explanation="문자열 '010'은 10진으로 읽어 10이지만 sloppy mode 리터럴 010은 레거시 8진수라 8입니다. 0o10은 리터럴도 문자열도 8입니다. 이 스크립트는 sloppy mode로 실행되므로 SyntaxError가 나지 않습니다."
+/>
+
+### 예제 5: 지수 표기로 바뀌는 경계
+
+```js file=./examples/exponent-boundary.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '"100000000000000000000" "1e+21" "1.2e+21" / "0.00000123" "0.0000001" "0.000000123"',
+    '"100000000000000000000" "1e+21" "1.2e+21" / "0.00000123" "1e-7" "1.23e-7"',
+    '"1e+20" "1e+21" "1.2e+21" / "0.00000123" "1e-7" "1.23e-7"',
+    '"100000000000000000000" "1e+21" "1.2e+21" / "1.23e-6" "1e-7" "1.23e-7"',
+  ]}
+  answer={1}
+  explanation="출력할 숫자열의 값이 10의 21제곱 이상이거나 10의 -6제곱 미만이면 지수 표기이고 그 사이는 정수나 소수 표기입니다. 1e20은 정수 표기, 1e21과 12e20은 지수 표기입니다. 0.00000123은 소수 표기, 1e-7과 1.23e-7은 지수 표기입니다."
+/>
+
+### 예제 6: 출력은 자릿수가 가장 적은 숫자열이다
+
+```js file=./examples/shortest.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '"0.1000000000000000055511151231257827021181583404541015625" true / "9223372036854775808" 808 true',
+    '"0.10000000000000001" true / "9223372036854775800" 808 true',
+    '"0.1" true / "9223372036854776000" 808 true',
+    '"0.1" true / "9.223372036854776e+18" 808 true',
+  ]}
+  answer={2}
+  explanation="출력은 저장된 정확한 값이 아니라 그 값으로 되돌아오는 자릿수가 가장 적은 숫자열입니다. 0.1은 0.1로 쓰이고, 2의 63제곱은 자릿수가 가장 적은 숫자열 9223372036854776에 0을 채운 9223372036854776000으로 쓰입니다. 808은 저장된 값이 808로 끝난다는 것을, 마지막 true는 출력한 숫자열을 리터럴로 써도 같은 값이라는 것을 보입니다."
+/>
+
+### 예제 7: -0은 '0'이 된다
+
+```js file=./examples/negative-zero.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '"0" "0" "0" / true false',
+    '"-0" "-0" "-0" / true true',
+    '"0" "0" "0" / false false',
+    '"0" "0" "0" / true true',
+  ]}
+  answer={0}
+  explanation="Number::toString은 +0과 -0을 모두 0으로 씁니다. 문자열 '-0'을 읽으면 -0이 되어 첫 값은 true이지만, String(-0)이 만든 문자열 '0'을 읽으면 +0이라 둘째 값은 false입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 접두사 표기와 부호'}</td>
+        <td className="border-border border px-3 py-2">{'16 3 15 / NaN NaN -16'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: 공백, 소수점, 지수가 있는 10진 문자열'}
+        </td>
+        <td className="border-border border px-3 py-2">{'-12.5 0.5 5 / 1000 NaN NaN NaN'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: 리터럴 문법과 문자열 문법이 갈리는 곳: 구분자와 Infinity'}
+        </td>
+        <td className="border-border border px-3 py-2">{'1000 NaN / Infinity -Infinity NaN'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 4: 앞자리 0: 레거시 8진수 리터럴과 문자열'}
+        </td>
+        <td className="border-border border px-3 py-2">{'8 10 8 8'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: 지수 표기로 바뀌는 경계'}</td>
+        <td className="border-border border px-3 py-2">
+          {'"100000000000000000000" "1e+21" "1.2e+21" / "0.00000123" "1e-7" "1.23e-7"'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 6: 출력은 자릿수가 가장 적은 숫자열이다'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'"0.1" true / "9223372036854776000" 808 true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{"예제 7: -0은 '0'이 된다"}</td>
+        <td className="border-border border px-3 py-2">{'"0" "0" "0" / true false'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+둘째 줄의 `NaN NaN -16`은 `'-0x10'`과 `'+0x10'`이 접두사 표기에 부호를 붙인 형태라 문법에 맞지 않고, `-Number('0x10')`은 읽은 `16`에 단항 `-`를 적용한 값이라는 것입니다. 첫 줄 `16 3 15`는 접두사 `0x`, `0b`, `0o`를 읽는다는 것이고, 접두사를 모르는 모델이라면 두 줄 모두 `NaN NaN NaN`입니다. 부호는 어떤 숫자 문자열에나 붙일 수 있다고 보는 모델이라면 둘째 줄이 `-16 16 -16`이고, `+`만 접두사 표기에 붙일 수 있다고 보는 모델이라면 `NaN 16 -16`입니다. 이 둘은 첫 줄이 같아 둘째 줄이 배제합니다.
+
+### 예제 2
+
+첫 줄 `-12.5 0.5 5`는 앞뒤의 공백과 줄바꿈이 허용되고 소수점 앞이나 뒤의 숫자를 생략할 수 있다는 것입니다. 둘째 줄 `1000 NaN NaN NaN`은 지수 표기 `1e3`은 읽히지만 가운데 공백이 있는 `'1 2'`, 지수 숫자가 없는 `'1e'`, 소수점만 있는 `'.'`은 문자열 전체가 문법에 맞지 않는다는 것입니다. 공백을 허용하지 않는다고 보는 모델이라면 첫 줄이 `NaN 0.5 5`이고, 소수점 양쪽에 숫자가 필요하다고 보는 모델이라면 `-12.5 NaN NaN`입니다. 숫자 모양인 앞부분만 읽는다면 둘째 줄이 `1000 1 1 NaN`이 되어, 문자열 전체가 문법에 맞아야 한다는 설명과 갈립니다.
+
+### 예제 3
+
+첫 줄 `1000 NaN`은 리터럴 `1_000`은 `1000`이지만 문자열 `'1_000'`은 읽히지 않는다는 것입니다. 둘째 줄 `Infinity -Infinity NaN`은 `Infinity`가 대소문자까지 정확히 맞아야 하고 부호를 받는다는 것입니다. 문자열도 리터럴 문법으로 읽는다고 보는 모델이라면 첫 줄이 `1000 1000`이고 둘째 줄이 `NaN NaN NaN`입니다(리터럴 문법에는 `Infinity`가 없습니다). 구분자를 무시한다고 보는 모델이라면 첫 줄이 `1000 1000`이고, 대소문자를 구분하지 않는다고 보는 모델이라면 둘째 줄이 `Infinity -Infinity Infinity`입니다.
+
+### 예제 4
+
+`8 10 8 8`에서 첫 값 `8`은 sloppy mode 리터럴 `010`이 레거시 8진수로 읽힌 것이고, 둘째 값 `10`은 문자열 `'010'`이 10진으로 읽힌 것입니다. 셋째와 넷째 값 `8 8`은 `0o10`이 리터럴과 문자열 모두에서 8진수라는 것입니다. 문자열도 리터럴 문법으로 읽는다고 보는 모델이라면 `8 8 8 8`이고, 앞자리 0은 리터럴에서도 버린다고 보는 모델이라면 `10 10 8 8`입니다. 이 스크립트에 `'use strict';`를 붙이면 `010` 때문에 SyntaxError가 나며, 파싱 단계 오류라 한 줄도 실행되지 않습니다.
+
+### 예제 5
+
+첫 줄은 `1e20`이 `"100000000000000000000"`, `1e21`이 `"1e+21"`, `12e20`이 `"1.2e+21"`입니다. 출력할 숫자열의 값이 10^21 이상이면 지수 표기라는 큰 쪽 경계입니다. 둘째 줄은 `0.00000123`이 소수 표기 `"0.00000123"`이고 `1e-7`과 `1.23e-7`이 지수 표기라는 작은 쪽 경계입니다. 작은 수는 지수 표기를 쓰지 않는다고 보는 모델이라면 둘째 줄이 `"0.00000123" "0.0000001" "0.000000123"`이고, 10^20 이상이면 지수 표기라고 보는 모델이라면 첫 줄이 `"1e+20" "1e+21" "1.2e+21"`입니다. 10^-5 미만이면 지수 표기라고 보는 모델이라면 둘째 줄의 첫 칸이 `"1.23e-6"`입니다.
+
+### 예제 6
+
+첫 줄 `"0.1" true`는 리터럴 `0.10000000000000001`이 `0.1`과 같은 값(`true`)이고, 출력은 그 값으로 되돌아오는 자릿수가 가장 적은 숫자열 `"0.1"`이라는 것입니다. 이 줄이 아래의 정확한 값 모델을 배제하는 것은 0.1이 정확히 저장되지 않는다는 [숫자 타입](/concepts/number-type) 저장 값 표를 전제로 합니다. 둘째 줄은 그 전제 없이 배제합니다. 리터럴 `9223372036854775808`은 2의 63제곱이라 Number로 정확히 저장되고(유효 숫자가 20자리 이하라 반올림 방식도 구현에 따라 달라지지 않습니다), `808`이 그 저장된 값의 끝자리를 보여 주기 때문입니다. 저장된 정확한 값을 출력한다고 보는 모델이라면 `"0.1000000000000000055511151231257827021181583404541015625"`(둘째 줄은 `"9223372036854775808" 808 true`)이고, 유효 숫자 17자리를 출력한다고 보는 모델이라면 `"0.10000000000000001"`(둘째 줄은 `"9223372036854775800" 808 true`)입니다. 둘째 줄 `"9223372036854776000" 808 true`는 2의 63제곱의 출력이 자릿수가 가장 적은 숫자열 `9223372036854776`에 `0` 세 개를 채운 것이고, `% 1000`이 `808`이라 저장된 값이 출력한 숫자열 `9223372036854776000`이 나타내는 값과 같지 않다는 것입니다(그 값이 저장된 값이라면 나머지는 `0`입니다). 마지막 `true`는 `9223372036854776000`을 리터럴로 써도 같은 값이 된다는 것입니다. 지수 표기를 쓴다고 보는 모델이라면 `"9.223372036854776e+18"`이지만 n이 19라 정수 표기 범위입니다. 세 오답 모델 모두 둘째 줄의 `808 true`는 실제 값이고 문자열만 모델대로 달라집니다.
+
+### 예제 7
+
+첫 줄 `"0" "0" "0"`은 `String(-0)`, 템플릿 문자열, `-0 + ''`가 모두 `"0"`을 만든다는 것입니다. 둘째 줄 `true false`는 문자열 `'-0'`을 읽으면 `-0`이지만 `String(-0)`이 만든 `'0'`을 읽으면 `+0`이라는 것입니다. 부호를 유지한다고 보는 모델이라면 `"-0" "-0" "-0" / true true`이고, 문자열 `'-0'`도 `+0`이 된다고 보는 모델이라면 `"0" "0" "0" / false false`입니다. 되돌리면 같은 값이 된다고 보는 모델이라면 `"0" "0" "0" / true true`입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Number()는 소스 코드에 숫자를 쓴 것처럼 읽는다">
+
+문자열은 소스 코드의 숫자 리터럴과 다른 문법으로 읽힙니다. 예제 3의 `'1_000'`은 `NaN`이고 `'infinity'`도 `NaN`입니다. 예제 4의 `Number('010')`은 `10`이어서, 같은 글자의 sloppy mode 리터럴 `010`(`8`)과 다릅니다.
+
+</Callout>
+
+<Callout type="misconception" title="부호는 어떤 숫자 문자열에나 붙일 수 있다">
+
+부호는 10진 표기(와 `Infinity`)에만 붙습니다. 예제 1의 `Number('-0x10')`은 `NaN`이고, `-Number('0x10')`은 문자열을 읽은 뒤 연산자를 적용해서 `-16`입니다.
+
+</Callout>
+
+<Callout type="misconception" title="출력된 숫자가 저장된 정확한 값이다">
+
+출력은 그 값으로 되돌아오는 자릿수가 가장 적은 숫자열입니다. 예제 6의 `0.1`은 정확히 `0.1`로 저장되지 않았고([숫자 타입](/concepts/number-type)의 저장 값 표), 2의 63제곱의 출력 `9223372036854776000`은 저장된 값 `9223372036854775808`(`% 1000`이 `808`)과 다릅니다. [BigInt와 Number](/concepts/bigint)의 흔한 오해에서도 같은 값을 BigInt로 되돌려 확인합니다.
+
+</Callout>
+
+<Callout type="misconception" title="숫자를 문자열로 바꿨다가 되돌리면 항상 같은 값이다">
+
+`-0`은 예외입니다. 예제 7에서 `String(-0)`은 `'0'`이어서 `Number(String(-0))`은 `+0`입니다. 명세 Note 1은 `-0`이 아닌 값은 되돌리면 같은 값이 된다고 적습니다. Note 1 자체는 규범이 아니지만 규범 규칙에서 따라 나오는 결과입니다. Number::toString이 고르는 숫자열은 Number로 바꾸면 `x`가 된다는 조건을 이미 만족합니다. 또 Number 값의 그 숫자열은 17자리를 넘지 않으므로, 문자열을 다시 읽을 때 유효 숫자 20자리 이하의 규칙에 따라 구현에 따른 차이 없이 `x`로 읽힙니다.
+
+</Callout>

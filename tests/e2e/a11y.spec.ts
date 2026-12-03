@@ -72,6 +72,7 @@ import {
   REGEXP_CAPTURE_GROUPS_PATH,
   REALM_PATH,
   EVENT_HANDLER_SCOPE_PATH,
+  NUMBER_STRING_CONVERSION_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1042,6 +1043,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: event-handler-scope', async ({ page }) => {
       await page.goto(EVENT_HANDLER_SCOPE_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 숫자와 문자열의 변환 규칙', async ({ page }) => {
+      await page.goto(NUMBER_STRING_CONVERSION_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

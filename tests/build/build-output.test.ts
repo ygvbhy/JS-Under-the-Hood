@@ -2028,6 +2028,41 @@ describe('프리렌더 (event-handler-scope)', () => {
   })
 })
 
+// number-string-conversion: 정리표 2개·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (number-string-conversion)', () => {
+  const html = read('concepts/number-string-conversion/index.html')
+  const text = htmlToText(html)
+
+  it('정리표 2개와 결과 표 region이 HTML에 있다', () => {
+    for (const name of [
+      '문자열을 숫자로 읽는 규칙 정리표',
+      '숫자를 문자열로 쓰는 규칙 정리표',
+      '예제 결과 표',
+    ]) {
+      expect(html).toMatch(
+        new RegExp(
+          `role="region"[^>]*aria-label="${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`,
+        ),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 7개 이상 프리렌더되고 각 정답이 있다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(7)
+    for (const answer of [
+      '16 3 15 / NaN NaN -16',
+      '-12.5 0.5 5 / 1000 NaN NaN NaN',
+      '1000 NaN / Infinity -Infinity NaN',
+      '8 10 8 8',
+      '"100000000000000000000" "1e+21" "1.2e+21" / "0.00000123" "1e-7" "1.23e-7"',
+      '"0.1" true / "9223372036854776000" 808 true',
+      '"0" "0" "0" / true false',
+    ]) {
+      expect(text).toContain(answer)
+    }
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')
