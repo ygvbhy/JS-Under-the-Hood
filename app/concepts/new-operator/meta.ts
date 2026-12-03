@@ -45,6 +45,7 @@ export const concept = {
     'error-handling',
     'arrow-functions',
     'strict-mode',
+    'document-all',
   ],
   examples: [
     {

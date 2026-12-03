@@ -74,6 +74,7 @@ import {
   EVENT_HANDLER_SCOPE_PATH,
   NUMBER_STRING_CONVERSION_PATH,
   STRING_SYMBOL_DELEGATION_PATH,
+  DOCUMENT_ALL_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1058,6 +1059,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 문자열 메서드의 심벌 위임', async ({ page }) => {
       await page.goto(STRING_SYMBOL_DELEGATION_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: document.all', async ({ page }) => {
+      await page.goto(DOCUMENT_ALL_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

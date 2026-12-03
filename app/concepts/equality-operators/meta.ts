@@ -47,6 +47,7 @@ export const concept = {
     'bigint',
     'to-primitive',
     'relational-comparison',
+    'document-all',
   ],
   examples: [
     {
@@ -93,7 +94,7 @@ export const concept = {
     '"문자열을 숫자로", "불리언을 숫자로", "해당하는 규칙이 없음" 같은 규칙 이름과 "라운드"는 교육용 이름이며 명세 용어가 아닙니다.',
     'BigInt와 문자열·숫자·불리언의 == 규칙(문자열을 BigInt로 바꾸는 규칙, BigInt와 숫자 비교)은 BigInt 개념에서 다룹니다. BigInt와 객체, Symbol이 끼는 ==의 규칙은 다루지 않습니다.',
     '객체를 원시 값으로 바꾸는 과정(ToPrimitive)은 결과만 보여 줍니다. 데이터만 담은 객체 리터럴은 문자열 "[object Object]"가 되며, valueOf·toString을 직접 정의한 객체는 결과가 달라지며, 그 과정은 객체를 원시 값으로 개념에서 다룹니다.',
-    '브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])이 null·undefined와 ==로 같다고 판정되는 예외는 다루지 않습니다.',
+    '브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])이 null·undefined와 ==로 같다고 판정되는 예외는 document.all 개념에서 다룹니다.',
     '문자열의 일치 비교는 명세상 길이와 같은 위치의 UTF-16 코드 유닛이 모두 같은지로 판정합니다. 이 페이지는 "같은 문자열인지"로 줄여 말합니다.',
     '같은 값인지 판정하는 명세 알고리즘에는 IsStrictlyEqual, IsLooselyEqual, SameValue 외에 SameValueZero도 있지만 다루지 않습니다. Object.is는 SameValue이며 이 페이지는 NaN과 +0/-0에서의 차이만 다룹니다.',
     '<=, >= 같은 비교 연산자는 ==와 다른 규칙을 쓰며, 그 규칙은 관계 비교 개념에서 다룹니다.',

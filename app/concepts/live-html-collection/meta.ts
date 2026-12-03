@@ -33,6 +33,7 @@ export const concept = {
     'global-object',
     'classlist-style',
     'dom-manipulation',
+    'document-all',
   ],
   examples: [
     {

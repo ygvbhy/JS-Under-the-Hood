@@ -43,6 +43,7 @@ export const concept = {
     'to-primitive',
     'relational-comparison',
     'number-string-conversion',
+    'document-all',
   ],
   examples: [
     {
@@ -92,7 +93,7 @@ export const concept = {
     "문자열끼리의 비교는 앞에서부터 한 글자씩 UTF-16 코드 유닛 값을 비교하고, 한쪽이 다른 쪽의 앞부분이면 짧은 쪽이 작습니다('1' < '10'). 이 페이지는 숫자 문자('0'~'9')끼리의 비교만 다룹니다. 숫자로 바꾼 결과가 NaN이면 >, <는 모두 false가 되는데, 이 경우와 <=, >=의 정의는 관계 비교 개념에서 다룹니다.",
     '객체가 원시 값으로 바뀌는 과정(ToPrimitive가 객체의 valueOf·toString 메서드를 호출)은 프로토타입 개념이 필요해 다루지 않고 결과만 보여 줍니다. 연산마다 원시 값으로 바꾸는 방식이 조금씩 다르지만(+와 템플릿 리터럴·String()의 차이 등), 데이터만 담은 객체 리터럴은 어느 쪽이든 문자열 "[object Object]"가 됩니다. 객체가 원시 값으로 바뀌는 과정과 valueOf·toString을 직접 정의하거나 Symbol.toPrimitive를 둔 경우의 호출 순서는 객체를 원시 값으로 개념에서, Symbol.toPrimitive가 받는 힌트 문자열은 심벌 개념에서 다룹니다.',
     '숫자로 바꾸는 연산은 정확히는 ToNumeric(BigInt면 BigInt를 그대로 사용)입니다. >·< 비교에서 한쪽이 BigInt이고 다른 쪽이 문자열이면 문자열을 숫자가 아니라 BigInt로 바꿔 비교합니다. BigInt 자체는 BigInt 개념에서 다루고, Symbol 자체는 다루지 않으며 "변환이 안 되는 경우"에서 오류가 나는지만 다룹니다. 문자열을 숫자로 바꾸는 세부 규칙(0x10, Infinity, 지수 표기 등)과 숫자를 문자열로 바꾸는 세부 규칙(지수 표기, -0)은 숫자와 문자열의 변환 규칙 개념에서 다룹니다.',
-    'ToBoolean에는 브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])만 falsy로 다루는 예외가 있지만 이 페이지에서는 다루지 않습니다.',
+    'ToBoolean에는 브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])만 falsy로 다루는 예외가 있으며 document.all 개념에서 다룹니다.',
     '==(느슨한 동등 비교)의 변환과 비트 연산자 등 다른 연산자는 다루지 않습니다. <=, >=는 관계 비교 개념에서 다룹니다.',
     '변수는 선언문이 실행된 뒤에만 표시합니다(호이스팅·TDZ는 각각 호이스팅 개념과 TDZ 개념에서 다룹니다). 변수 열에는 이 코드가 선언한 변수만 표시하며 console, JSON 같은 내장 값은 표시하지 않습니다.',
     'console.log는 호스트 API이며, 문자열을 따옴표 없이 출력하는 것은 호스트의 출력 형식입니다. 시각화의 값 표시에서는 문자열에 큰따옴표를 붙이고 타입을 함께 적습니다.',

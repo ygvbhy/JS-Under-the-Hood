@@ -45,6 +45,7 @@ export const concept = {
     'bigint',
     'array-method-pitfalls',
     'typeof-operator',
+    'document-all',
   ],
   examples: [
     {
@@ -87,7 +88,7 @@ export const concept = {
     '예제 4 결과에서 언급한 typeof 검사는 typeof 연산자 개념에서 다룹니다.',
     'Symbol은 숫자로 바꿀 수 없어 관계 비교에서 TypeError를 던집니다. 범위 검사의 통과와 걸러짐은 예외가 나지 않는 값에 한한 이야기입니다.',
     'instanceof와 in도 명세에서 같은 관계 연산자 문법 규칙에 속하지만 다루지 않습니다.',
-    '-0과 +0의 비교, document.all, 배열 같은 객체 피연산자의 변환 결과는 다루지 않습니다.',
+    '-0과 +0의 비교와 배열 같은 객체 피연산자의 변환 결과는 다루지 않으며, document.all을 관계 비교에 쓰는 경우는 document.all 개념에서 다룹니다.',
   ],
   references: [
     {

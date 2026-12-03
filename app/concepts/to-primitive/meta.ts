@@ -44,6 +44,7 @@ export const concept = {
     'json',
     'error-handling',
     'relational-comparison',
+    'document-all',
   ],
   examples: [
     {

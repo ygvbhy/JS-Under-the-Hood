@@ -34,7 +34,7 @@ export const concept = {
     { label: '함수 호출' },
     { label: '객체 리터럴과 프로퍼티 접근' },
   ],
-  related: ['hoisting', 'execution-context'],
+  related: ['hoisting', 'execution-context', 'document-all'],
   examples: [
     {
       id: 'truthy-falsy',
@@ -75,7 +75,7 @@ export const concept = {
     '시뮬레이터의 ‘평가함’, ‘평가 안 함’, ‘아직 평가 전’ 표시는 교육용 이름이며 명세 용어가 아닙니다.',
     '변수는 선언문이 실행된 뒤에만 표시합니다. 함수 선언으로 만들어지는 check와 함수 객체, 함수 호출 내부(매개변수, 본문 실행)는 표시하지 않고 호출 하나를 한 단계로 묶습니다. 호이스팅과 실행 컨텍스트는 각각 호이스팅 개념과 실행 컨텍스트 개념에서 다룹니다.',
     '이 페이지의 값 표시({ profile: {…} } 등)는 내용을 줄여 쓴 것입니다.',
-    'ToBoolean에는 브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])만 falsy로 다루는 예외가 있지만 이 페이지에서는 다루지 않습니다.',
+    'ToBoolean에는 브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])만 falsy로 다루는 예외가 있으며 document.all 개념에서 다룹니다.',
     'console.log는 호스트 API이며, 문자열을 따옴표 없이 출력하는 것은 호스트의 출력 형식입니다. 시각화의 값 표시에서는 문자열에 큰따옴표를 붙입니다.',
     '변수 열에는 이 코드가 선언한 변수만 표시합니다. console, JSON 같은 내장 값은 표시하지 않습니다.',
     '명세는 ?.를 연산자가 아니라 OptionalChain 문법으로 정의하지만, 이 페이지는 편의상 네 가지를 함께 ‘연산자’라고 부릅니다. ?.[]와 ?.(), 괄호로 체인이 끊기는 경우((a?.b).c)는 다루지 않습니다.',
