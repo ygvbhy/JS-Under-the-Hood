@@ -34,7 +34,13 @@ export const concept = {
     { label: '산술 연산자' },
     { label: '동등 비교', slug: 'equality-operators' },
   ],
-  related: ['equality-operators', 'type-coercion', 'number-pitfalls', 'number-string-conversion'],
+  related: [
+    'equality-operators',
+    'type-coercion',
+    'number-pitfalls',
+    'number-string-conversion',
+    'number-limits',
+  ],
   examples: [
     {
       id: 'one-type',

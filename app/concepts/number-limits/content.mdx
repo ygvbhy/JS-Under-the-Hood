@@ -1,0 +1,436 @@
+Number에서 가장 작은 양수는 0보다 큰 값인데, 그 값을 2로 나누면 0이 됩니다.
+
+`Number.MIN_VALUE`가 그 가장 작은 양수이고 `Number.MIN_VALUE / 2`는 `0`입니다. 이 페이지는 Number 값의 개수가 정해져 있고 정확한 결과가 가장 가까운 Number 값으로 반올림된다는 규칙으로, `MIN_VALUE`와 `MAX_VALUE` 경계에서 나오는 `0`, `-0`, `Infinity`를 실행 결과로 설명합니다.
+
+[숫자 타입](/concepts/number-type)에서 본 저장 값과 반올림 설명을 전제로 하고, `-0`을 구별하는 `Object.is`는 [동등 비교](/concepts/equality-operators)에서 보았습니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### Number 값의 개수는 정해져 있다
+
+명세는 Number 타입의 값을 직접 정의합니다. 0이 아닌 유한한 값은 s × m × 2^e 꼴이고, s는 1 또는 -1, m과 e는 정수입니다. 이런 값은 두 종류입니다.
+
+- 정규 수(명세 용어 normalized): m이 2^52 이상 2^53 미만이고 e가 -1074 이상 971 이하입니다.
+- 비정규 수(명세 용어 denormalized, subnormal이라고도 부릅니다): m이 0보다 크고 2^52 미만이며 e는 -1074로 정해져 있습니다.
+
+이 밖에 `+0`, `-0`, `Infinity`, `-Infinity`, 그리고 하나의 `NaN` 값이 있습니다. 그래서 Number 값의 개수는 정해져 있고, 정확한 수학적 결과가 이 값들 사이에 있으면 어느 한 값으로 반올림해야 합니다. 십진 소수 `0.1`이 가장 가까운 값으로 저장된다는 [숫자 타입](/concepts/number-type)의 설명과 같은 이유입니다.
+
+가장 큰 유한한 값은 m이 2^53 − 1이고 e가 971인 (2^53 − 1) × 2^971이고, 가장 작은 양의 정규 수는 m이 2^52이고 e가 -1074인 2^-1022입니다. 비정규 수는 0과 이 정규 수 사이를 2^-1074 간격으로 채웁니다. 이 페이지는 이 값의 형태까지만 다루고, 값이 메모리에 놓이는 비트 배치는 다루지 않습니다.
+
+### 가장 작은 양수는 비정규 수다
+
+`Number.MIN_VALUE`의 정의는 "the smallest positive value of the Number type"입니다. 가장 작은 양수는 m이 1이고 e가 -1074인 비정규 수 1 × 2^-1074이고 약 5 × 10^-324입니다. 0보다 크고, Node는 `5e-324`로 출력합니다. 이 값으로 되돌아오는 자릿수가 가장 적은 숫자열은 `3e-324`부터 `7e-324`까지 여럿이고, 명세는 이럴 때 마지막 자리를 하나로 정하지 않습니다(명세의 Note는 값에 가까운 쪽을 권하고, Node는 값에 가장 가까운 `5`를 씁니다). 자릿수가 가장 적은 숫자열은 [숫자와 문자열의 변환 규칙](/concepts/number-string-conversion)에서 다룹니다. 가장 작은 양의 정규 수 2^-1022는 리터럴 `2.2250738585072014e-308`로 쓸 수 있고(Node가 이 값을 출력하는 숫자열입니다), 이를 2^52(`4503599627370496`)로 나누면 정확히 `MIN_VALUE`가 됩니다(예제 1 둘째 줄).
+
+"가장 작은 수"가 가장 음수인 값이라는 뜻은 아닙니다. 가장 음수인 유한한 값은 `-Number.MAX_VALUE`이고, `MIN_VALUE`는 양수 가운데 가장 작은 값입니다.
+
+### 정확한 결과는 가장 가까운 Number 값으로 반올림된다
+
+명세는 정확한 수학적 값 x에 대응하는 Number 값(the Number value for x)을 이렇게 고릅니다. -0을 뺀 모든 유한한 Number 값의 집합에 2^1024와 -2^1024를 더한 집합에서 x에 가장 가까운 값을 고릅니다. 두 값이 똑같이 가까우면 significand(위 꼴의 m)가 짝수인 쪽을 고르고, 이때 더한 두 값 2^1024와 -2^1024는 짝수로 칩니다. 고른 값이 2^1024이면 `Infinity`, -2^1024이면 `-Infinity`가 됩니다. 0은 짝수이고, 0이 아닌 값은 m이 홀수이면 홀수입니다. 명세는 이 절차가 IEEE 754-2019의 roundTiesToEven과 정확히 같다고 적습니다.
+
+덧셈, 뺄셈, 곱셈, 나눗셈은 NaN, 무한대, 0 같은 특별한 경우를 먼저 다루고, 남은 경우에는 두 값의 정확한 합·곱·몫을 구해 이 규칙으로 Number 값으로 바꿉니다. 뺄셈은 부호를 바꾼 값을 더하는 덧셈으로 정의됩니다. 숫자 리터럴도 유효 숫자가 20자리 이하이면 읽은 십진수에 이 규칙을 적용합니다. [숫자 타입](/concepts/number-type)의 `0.1 + 0.2`와 2의 53제곱에 1을 더한 정수의 가운데 규칙, [숫자의 함정](/concepts/number-pitfalls)의 안전한 정수와 `EPSILON` 설명이 같은 규칙입니다.
+
+이 규칙을 `MIN_VALUE`에 적용해 봅니다. `Number.MIN_VALUE / 2`의 정확한 몫 2^-1075는 0과 `MIN_VALUE`의 정확히 가운데입니다. 0은 짝수이고 `MIN_VALUE`는 m이 1이라 홀수이므로 0이 선택됩니다. 이 몫이 `MIN_VALUE`보다 작아서 0이 되는 것이 아니라, 동률에서 짝수를 고른 결과입니다. 예제 1 둘째 줄의 둘째 값이 이 경우입니다. 다만 이 `0`은 "`MIN_VALUE`보다 작으면 0"이라는 설명으로도 나오므로, 그 설명이 틀렸다는 증거는 `MIN_VALUE`보다 작은 정확한 결과가 `MIN_VALUE`로 올라가는 예제 3 첫 줄의 첫 값(`Number.MIN_VALUE * 0.75`)입니다.
+
+### 0으로 반올림돼도 부호는 남는다
+
+명세의 규칙에는 끝에 단서가 하나 더 있습니다. 고른 값이 +0이면, x가 음수일 때에 한해서 -0으로 바꿉니다. 그래서 0으로 반올림되더라도 정확한 결과가 음수이면 `-0`이 됩니다. 예제 2의 `Number.MIN_VALUE / -2`는 정확한 몫이 `MIN_VALUE`의 음의 절반이라 같은 동률이지만 음수여서 `-0`이고, `Number.MIN_VALUE / 2`는 `+0`입니다.
+
+식의 단항 `-`는 나누는 수 `2`에만 붙고, 나눗셈이 만든 0에는 붙지 않습니다. 그러므로 "나온 0에 `-`를 붙여서 -0이 됐다"는 설명으로는 이 결과를 설명할 수 없고, 반올림 규칙의 단서가 원인입니다. `===`는 `+0`과 `-0`을 같다고 보므로 `pos === 0`과 `neg === 0`이 모두 `true`입니다. 둘을 구별하는 것은 `Object.is`와 `1 / x`입니다. `Object.is(neg, -0)`이 `true`이고, 나눗셈은 양수를 `-0`으로 나누면 `-Infinity`를 돌려주도록 정해져 있어 `1 / neg`는 `-Infinity`입니다(0이 아닌 수를 0으로 나누면 `Infinity`나 `-Infinity`가 된다는 것은 [숫자 타입](/concepts/number-type)에서, `Object.is`는 [동등 비교](/concepts/equality-operators)에서 보았습니다).
+
+### 비정규 범위는 MIN_VALUE 간격이다
+
+0과 2^-1022 사이의 값은 모두 `MIN_VALUE`의 배수(1배, 2배, 3배, …)입니다. 이 범위의 정확한 결과는 곱셈이든 리터럴이든 가장 가까운 배수로 반올림됩니다. 크기가 `MIN_VALUE`의 절반 이하이면 0이고(절반은 동률이라 짝수인 0, 정확한 결과가 음수이면 -0), 절반보다 크고 1.5배 미만이면 `MIN_VALUE`입니다. `Number.MIN_VALUE * 0.75`의 정확한 결과는 `MIN_VALUE`보다 작지만 `MIN_VALUE`로 올라갑니다(예제 3 첫 줄의 첫 값). `0.75`, `1.5`, `2.5`는 Number로 정확히 표현되므로 이 곱의 정확한 결과가 가운데인지가 분명합니다.
+
+가운데에서는 짝수 배수를 고릅니다. `MIN_VALUE * 1.5`는 1배와 2배의 가운데라 2배인 `1e-323`이고, `MIN_VALUE * 2.5`는 2배와 3배의 가운데라 역시 2배인 `1e-323`입니다. 가운데에서 늘 위로 올라가는 것이 아니라 짝수 쪽입니다.
+
+리터럴도 같습니다. `MIN_VALUE`는 약 4.94 × 10^-324이므로 절반은 약 2.47 × 10^-324입니다. `2e-324`는 절반보다 작아 0으로, `3e-324`는 절반보다 커서 `MIN_VALUE`로, `4e-324`도 가장 가까운 배수가 `MIN_VALUE`라서 `3e-324 === 4e-324`가 됩니다(예제 3 둘째 줄).
+
+### MAX_VALUE와 Infinity의 경계는 가운데다
+
+ES2026판 명세는 `Number.MAX_VALUE`를 "the largest positive finite value of the Number type"이라고 정의합니다. 값은 (2^53 − 1) × 2^971이고, m이 2^53 − 1로 홀수입니다. 이보다 큰 유한한 Number 값은 없고, 명세가 집합에 더한 2^1024(= 2^53 × 2^971)가 이어집니다. 두 값 사이의 간격은 2^971이고, 정확히 가운데는 `MAX_VALUE + 2^970`입니다.
+
+정확한 결과가 `MAX_VALUE`보다 크고 이 가운데보다 작으면 가장 가까운 값은 `MAX_VALUE`라서 `MAX_VALUE`로 돌아옵니다. `Number.MAX_VALUE + 1`이 `MAX_VALUE`와 같은 것이 그렇습니다. 가운데를 포함해 그 이상이면 2^1024이므로 `Infinity`가 됩니다. 가운데 자체는 `MAX_VALUE`(m이 홀수)와 2^1024(짝수로 침)의 동률이라 짝수인 2^1024가 선택되고, 그래서 `Number.MAX_VALUE + 9.9792015476736e291`은 `Infinity`입니다. 이 리터럴은 읽으면 정확히 2^970이 되고, Node가 2^970을 출력하는 숫자열입니다. 반면 `9.9e291`은 2^970보다 작으므로 `Number.MAX_VALUE + 9.9e291`은 `MAX_VALUE`로 돌아옵니다(예제 4 첫 줄).
+
+가운데보다 훨씬 큰 `Number.MAX_VALUE * 2`는 `Infinity`이고, 음수 쪽 `-Number.MAX_VALUE * 2`는 `-Infinity`입니다(부호를 어느 쪽에 먼저 붙여 읽어도 결과가 같습니다). 음수 쪽도 같은 규칙이 대칭으로 적용됩니다.
+
+### 리터럴과 문자열도 같은 규칙을 따른다
+
+숫자 리터럴과 `Number('1e309')` 같은 문자열 변환은 읽은 십진수를 Number 값으로 바꿀 때 같은 규칙을 씁니다. 유효 숫자가 20자리 이하이면 앞의 규칙 그대로입니다. 20자리를 넘으면 21번째 자리부터를 0으로 바꾼 값과, 그렇게 한 뒤 20번째 자리를 하나 올린 값 가운데 어느 쪽에 규칙을 적용할지 구현이 고릅니다(RoundMVResult). 이 페이지의 리터럴은 모두 17자리 이하입니다.
+
+`1.7976931348623158e308`은 `MAX_VALUE`(약 1.7976931348623157e308)보다 크지만, 정확한 가운데 값은 1.7976931348623158079…e308이어서 이 리터럴이 가운데보다 작습니다. 그래서 `MAX_VALUE`와 같습니다. `1.7976931348623159e308`과 `1.8e308`은 가운데보다 커서 `Infinity`입니다(예제 5 첫 줄). 둘째 줄의 `Number('1e309')`도 같은 규칙으로 `Infinity`입니다.
+
+`Number('-1e309')`가 `-Infinity`인 것은 다른 경로입니다. 문자열 문법의 `- …` 형태는 부호를 뗀 값을 먼저 구한 뒤(`Infinity`) 부호를 붙입니다(부호가 10진 표기에만 붙는 문법은 [숫자와 문자열의 변환 규칙](/concepts/number-string-conversion)에서 다룹니다). 반올림 규칙에서 -2^1024를 골라 `-Infinity`가 되는 경로가 아니라, 문자열 문법이 부호를 붙인 결과입니다. `Number()`로 문자열을 읽는 변환 자체는 [암묵적 타입 변환](/concepts/type-coercion)에서 보았습니다. `1e-400`은 `MIN_VALUE`의 절반보다 훨씬 작아 `+0`입니다.
+
+### 경계 근처의 결과 정리하기
+
+식과 결과는 모두 실행한 값이고, `-0`은 `Object.is`로 판정해 `-0`으로 적었습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="숫자의 한계값 근처 결과 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'식'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'이유'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * 0.4'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'0'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '정확한 곱이 MIN_VALUE의 절반보다 작아 가장 가까운 값이 +0입니다(0.4는 저장 값이라 정확히 0.4가 아니므로 절반보다 작다고만 판정합니다).'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * 0.5'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'0'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'0과 MIN_VALUE의 정확히 가운데이고, 짝수 significand인 +0을 고릅니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * -0.5'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'-0'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '같은 가운데에서 +0을 고르는데 정확한 결과가 음수라 -0으로 바뀝니다(반올림 규칙의 -0 단서).'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * 0.6'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'5e-324'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'절반보다 커서 MIN_VALUE로 올라갑니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * 1.5'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'1e-323'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'MIN_VALUE의 1배와 2배의 정확히 가운데이고, 짝수 배수인 2배를 고릅니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MIN_VALUE * 2.5'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'1e-323'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'2배와 3배의 정확히 가운데이고, 짝수 배수인 2배를 고릅니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'2.2250738585072014e-308 / 2'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'1.1125369292536007e-308'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '정확한 몫 2^-1023(= 2^51 × 2^-1074)이 비정규 수로 정확히 표현되어 반올림이 일어나지 않습니다.'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MAX_VALUE + 9.9e291'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'1.7976931348623157e+308'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'가운데(MAX_VALUE + 2^970)보다 작아 MAX_VALUE로 돌아옵니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'Number.MAX_VALUE + 9.9792015476736e291'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'Infinity'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '정확히 가운데입니다. MAX_VALUE는 홀수 m이고 2^1024는 짝수로 보므로 2^1024 쪽이며, 그 값은 +Infinity가 됩니다.'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'-Number.MAX_VALUE - 1e292'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'-Infinity'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            '뺄셈은 Number::subtract가 부호를 바꾼 값을 더하는 덧셈으로 정의합니다. 정확한 결과가 -2^1024에 더 가까워 -Infinity입니다.'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'1.7976931348623158e308'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'1.7976931348623157e+308'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'리터럴도 같은 규칙을 따릅니다. 가운데보다 작아 MAX_VALUE입니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'1.8e308'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'Infinity'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'리터럴이고 가운데보다 커서 +Infinity입니다.'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          <code>{'1e-400'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          <code>{'0'}</code>
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'리터럴이고 MIN_VALUE의 절반보다 작아 +0입니다.'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+Number 값이 메모리에 놓이는 비트 배치는 다루지 않습니다. `MAX_SAFE_INTEGER`와 `EPSILON`은 [숫자의 함정](/concepts/number-pitfalls)에서, 숫자를 문자열로 쓰는 규칙은 [숫자와 문자열의 변환 규칙](/concepts/number-string-conversion)에서 다룹니다. 거듭제곱 연산자의 결과는 명세가 구현이 근사한 값(implementation-approximated)으로 정해 이 페이지의 식에 쓰지 않았고, 유효 숫자가 20자리를 넘는 리터럴과 단항 `-`가 0에 붙이는 부호도 다루지 않습니다. 반올림 방식을 바꾸는 방법은 ECMAScript에 없습니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 호스트마다 `-0`을 찍는 형식이 다를 수 있어 `-0`은 직접 출력하지 않고 `Object.is`와 `1 / x`로 확인합니다.
+
+### 예제 1: 가장 작은 양수
+
+```js file=./examples/smallest-positive.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '-1.7976931348623157e+308 false / false -8.988465674311579e+307',
+    '5e-324 true / true 0',
+    '2.2250738585072014e-308 true / false 0',
+    '-9007199254740991 false / false -4503599627370495.5',
+  ]}
+  answer={1}
+  explanation="Number.MIN_VALUE는 가장 작은 양수라 0보다 크고 Node는 5e-324로 출력합니다. 가장 작은 양의 정규 수 2^-1022를 2^52로 나누면 정확히 MIN_VALUE이고, MIN_VALUE의 절반은 0과 MIN_VALUE의 정확히 가운데라 짝수 significand인 0이 됩니다."
+/>
+
+### 예제 2: 0으로 반올림될 때의 부호
+
+```js file=./examples/underflow-sign.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false false / false false -Infinity',
+    'true true / true false Infinity',
+    'false false / false false NaN',
+    'true true / true true -Infinity',
+  ]}
+  answer={3}
+  explanation="나눗셈의 정확한 몫은 MIN_VALUE의 절반이라 0과 MIN_VALUE의 가운데이고 짝수인 +0을 고릅니다. 정확한 몫이 음수이면 +0을 -0으로 바꾸므로 pos는 +0, neg는 -0입니다. 둘 다 === 0은 true이고, Object.is와 1 / neg가 -0을 구별해 보입니다."
+/>
+
+### 예제 3: 비정규 범위의 반올림
+
+```js file=./examples/subnormal-rounding.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '5e-324 1e-323 1e-323 / true 0 5e-324',
+    '5e-324 1e-323 1.5e-323 / true 0 5e-324',
+    '0 5e-324 1e-323 / true 0 0',
+    '5e-324 1e-323 1e-323 / false 2e-324 3e-324',
+  ]}
+  answer={0}
+  explanation="비정규 범위의 값은 MIN_VALUE의 배수이고, 정확한 결과는 가장 가까운 배수로 반올림됩니다. 0.75배는 1배로 올라가고, 1.5배와 2.5배는 정확히 가운데라 짝수 배수인 2배가 됩니다. 리터럴 3e-324와 4e-324는 둘 다 MIN_VALUE로, 2e-324는 0으로 읽힙니다."
+/>
+
+### 예제 4: MAX_VALUE 근처의 반올림
+
+```js file=./examples/max-rounding.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false false / Infinity Infinity -Infinity',
+    'true true / 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308',
+    'true true / Infinity Infinity -Infinity',
+    'true true / 1.7976931348623157e+308 Infinity -Infinity',
+  ]}
+  answer={2}
+  explanation="MAX_VALUE에 1이나 9.9e291을 더한 정확한 합은 가운데(MAX_VALUE + 2^970)보다 작아 MAX_VALUE로 돌아옵니다. 정확히 가운데인 합은 MAX_VALUE가 홀수 m이고 2^1024를 짝수로 보므로 Infinity가 되고, MAX_VALUE * 2는 가운데를 훨씬 넘어 Infinity, 음수 쪽은 -Infinity입니다."
+/>
+
+### 예제 5: 리터럴과 문자열의 경계
+
+```js file=./examples/literal-boundary.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true 1.7976931348623157e+308 1.7976931348623157e+308 / 1.7976931348623157e+308 -1.7976931348623157e+308 true',
+    'true Infinity Infinity / Infinity -Infinity true',
+    'true Infinity Infinity / NaN NaN true',
+    'false Infinity Infinity / Infinity -Infinity true',
+  ]}
+  answer={1}
+  explanation="리터럴도 같은 반올림 규칙을 따릅니다. 1.7976931348623158e308은 MAX_VALUE보다 크지만 가운데보다 작아 MAX_VALUE이고, 1.7976931348623159e308과 1.8e308은 가운데보다 커서 Infinity입니다. 문자열 1e309도 같은 규칙으로 Infinity이고 -1e309는 부호를 뗀 값을 읽은 뒤 부호를 붙여 -Infinity입니다. 1e-400은 절반보다 작아 0입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다. "모델"은 결과가 틀린 규칙을 가정하고 예제를 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 가장 작은 양수'}</td>
+        <td className="border-border border px-3 py-2">{'5e-324 true / true 0'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: 0으로 반올림될 때의 부호'}</td>
+        <td className="border-border border px-3 py-2">{'true true / true true -Infinity'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: 비정규 범위의 반올림'}</td>
+        <td className="border-border border px-3 py-2">{'5e-324 1e-323 1e-323 / true 0 5e-324'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: MAX_VALUE 근처의 반올림'}</td>
+        <td className="border-border border px-3 py-2">
+          {'true true / Infinity Infinity -Infinity'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: 리터럴과 문자열의 경계'}</td>
+        <td className="border-border border px-3 py-2">
+          {'true Infinity Infinity / Infinity -Infinity true'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `5e-324 true`는 `Number.MIN_VALUE`가 0보다 큰 값이고 Node가 그 값을 `5e-324`로 출력한다는 것입니다. 둘째 줄의 `true`는 가장 작은 양의 정규 수 `2.2250738585072014e-308`을 2^52로 나눈 몫이 정확히 `MIN_VALUE`라는 것이고, 뒤의 `0`은 `MIN_VALUE / 2`가 0과 `MIN_VALUE`의 정확한 가운데라 짝수인 0이 된 결과입니다. "`MIN_VALUE`는 가장 음수인 수"라고 보는 모델이라면 `-1.7976931348623157e+308 false / false -8.988465674311579e+307`이고, 비정규 수가 없어 가장 작은 양수가 2^-1022라고 보는 모델이라면 `2.2250738585072014e-308 true / false 0`, `MIN_VALUE`를 안전한 정수의 하한으로 보는 모델이라면 `-9007199254740991 false / false -4503599627370495.5`입니다. 세 모델 모두 두 줄이 정답과 다릅니다. 줄 안의 증거 범위는 이렇습니다. 둘째 줄의 둘째 값 `0`은 동률에서 짝수를 고른 결과이지만, 비정규 수가 없다고 보는 모델도 같은 `0`을 내므로 이 값은 그 모델을 가르지 못합니다. 그 모델은 첫 줄의 첫 값(모델에서는 `2.2250738585072014e-308`)과 둘째 줄의 `true`(모델에서는 `false`)가 배제합니다.
+
+### 예제 2
+
+첫 줄 `true true`는 `pos`와 `neg`가 모두 `===`로 0과 같다는 것이고, 둘째 줄 `true true -Infinity`는 `pos`가 `+0`, `neg`가 `-0`이라는 것입니다. `1 / neg`가 `-Infinity`라서 `neg`가 `-0`임이 드러납니다. 정확한 몫이 음수이면 +0이 -0이 된다는 단서의 결과이고, 단항 `-`는 나누는 수 `2`에만 붙으므로 0에 `-`를 붙여서 생긴 `-0`이 아닙니다. 0 대신 `MIN_VALUE`로 올라간다고 보는 모델이라면 `false false / false false -Infinity`입니다. 둘째 줄 끝의 `-Infinity`는 `1 / -Number.MIN_VALUE`도 `-Infinity`라 정답과 같아서 이 값은 그 모델을 가르지 못하고, 앞의 값들이 가릅니다. 0이 되면 부호를 잃는다고 보는 모델이라면 `true true / true false Infinity`로, 첫 줄이 정답과 같아 둘째 줄이 배제합니다. 표현할 수 없으면 `NaN`이 된다고 보는 모델이라면 `false false / false false NaN`입니다.
+
+### 예제 3
+
+첫 줄 `5e-324 1e-323 1e-323`은 `MIN_VALUE`의 0.75배가 가장 가까운 배수인 1배로 올라가고, 1.5배와 2.5배는 정확히 가운데라 짝수 배수인 2배로 간다는 것입니다. 둘째 줄 `true 0 5e-324`는 리터럴 `3e-324`와 `4e-324`가 같은 값(`MIN_VALUE`)이고 `2e-324`는 0이라는 것입니다. 가운데에서 큰 쪽을 고른다고 보는 모델이라면 첫 줄이 `5e-324 1e-323 1.5e-323`입니다. 이 줄에서 가운데에서 짝수를 고르는 규칙과 큰 쪽을 고르는 규칙을 가르는 것은 `* 2.5`뿐이고, `* 1.5`는 두 규칙의 결과가 같습니다(둘 다 2배). 이 모델은 둘째 줄이 정답과 같으므로 첫 줄이 배제합니다. 버림이라고 보는 모델이라면 `0 5e-324 1e-323 / true 0 0`으로, 첫 줄의 첫 두 값과 둘째 줄의 마지막 값이 다릅니다(첫 줄의 셋째 값은 같아서 `* 2.5`는 이 모델을 가르지 못합니다). 리터럴이 쓴 값 그대로라고 보는 모델이라면 `5e-324 1e-323 1e-323 / false 2e-324 3e-324`로, 첫 줄은 리터럴이 없어 정답과 같고 둘째 줄이 배제합니다. 둘째 줄의 `3e-324`, `4e-324`, `2e-324`는 가운데가 아니라 가장 가까운 배수의 증거입니다.
+
+### 예제 4
+
+첫 줄 `true true`는 `MAX_VALUE`에 `1`이나 `9.9e291`을 더한 정확한 합이 가운데(`MAX_VALUE + 2^970`)보다 작아 `MAX_VALUE`로 돌아온다는 것입니다. 둘째 줄 `Infinity Infinity -Infinity`의 첫 값은 정확히 가운데인 합이 짝수로 치는 2^1024 쪽으로 가서 `Infinity`가 된다는 것이고, 나머지 둘은 가운데를 훨씬 넘는 곱이 `Infinity`와 `-Infinity`가 된다는 것입니다. `MAX_VALUE`를 넘으면 무조건 `Infinity`라고 보는 모델이라면 첫 줄이 `false false`이고, 둘째 줄은 정답과 같아서 첫 줄이 배제합니다. `MAX_VALUE`에서 멈춘다고 보는 모델이라면 `true true / 1.7976931348623157e+308 1.7976931348623157e+308 -1.7976931348623157e+308`이고, 정확히 가운데이면 표현할 수 있는 `MAX_VALUE` 쪽이라고 보는 모델이라면 `true true / 1.7976931348623157e+308 Infinity -Infinity`입니다. 둘 다 첫 줄이 정답과 같아 둘째 줄이 배제합니다. 둘째 줄에서 `MAX_VALUE`에서 멈춘다고 보는 모델은 세 값이 모두 다르고, 정확히 가운데이면 `MAX_VALUE` 쪽이라고 보는 모델은 첫 값만 다릅니다.
+
+### 예제 5
+
+첫 줄 `true Infinity Infinity`는 `1.7976931348623158e308`이 `MAX_VALUE`보다 크지만 가운데보다 작아 `MAX_VALUE`와 같고, 가운데보다 큰 `1.7976931348623159e308`과 `1.8e308`은 `Infinity`라는 것입니다. 둘째 줄 `Infinity -Infinity true`는 `Number('1e309')`가 `Infinity`, `Number('-1e309')`가 부호를 뗀 값을 읽은 뒤 부호를 붙인 `-Infinity`이고 `1e-400`이 0이라는 것입니다. 리터럴과 문자열이 `MAX_VALUE`로 잘린다고 보는 모델이라면 `true 1.7976931348623157e+308 1.7976931348623157e+308 / 1.7976931348623157e+308 -1.7976931348623157e+308 true`로, 두 줄이 모두 다릅니다. 범위를 넘는 문자열이 `NaN`이라고 보는 모델이라면 `true Infinity Infinity / NaN NaN true`로 첫 줄이 정답과 같아 둘째 줄이 배제합니다. `MAX_VALUE`를 넘는 리터럴은 모두 `Infinity`라고 보는 모델이라면 `false Infinity Infinity / Infinity -Infinity true`로 둘째 줄이 정답과 같고, 첫 줄의 첫 값(`1.7976931348623158e308 === Number.MAX_VALUE`가 `true`)이 배제합니다. 둘째 줄의 마지막 값 `1e-400 === 0`이 `true`인 것은 어느 모델과도 같아서 모델을 가르지 못합니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Number.MIN_VALUE는 가장 작은(가장 음수인) 수다">
+
+`MIN_VALUE`는 양수 가운데 가장 작은 값입니다. 예제 1의 `Number.MIN_VALUE > 0`이 `true`입니다. 가장 음수인 유한한 값은 `-Number.MAX_VALUE`입니다.
+
+</Callout>
+
+<Callout type="misconception" title="MAX_VALUE를 조금이라도 넘으면 Infinity가 된다">
+
+정확한 결과가 `MAX_VALUE`보다 크고 가운데(`MAX_VALUE + 2^970`)보다 작으면 `MAX_VALUE`로 돌아오고, 가운데 이상이어야 `Infinity`입니다. 예제 4의 `Number.MAX_VALUE + 9.9e291`과 예제 5의 리터럴 `1.7976931348623158e308`은 `MAX_VALUE`보다 큰 값을 노려도 `MAX_VALUE`와 같습니다.
+
+</Callout>
+
+<Callout type="misconception" title="0에 아주 가까운 음수가 0이 되면 부호가 사라진다">
+
+이 페이지가 다룬 곱셈·나눗셈의 반올림은 +0을 고르면 정확한 결과가 음수일 때 -0으로 바꿉니다. 덧셈·뺄셈은 정확한 합이 항상 `MIN_VALUE`의 배수라서 0이 아닌 결과가 0으로 반올림되는 일이 없습니다. 예제 2의 `Number.MIN_VALUE / -2`는 `===`로는 0과 같지만 `Object.is(neg, -0)`이 `true`이고 `1 / neg`가 `-Infinity`입니다.
+
+</Callout>

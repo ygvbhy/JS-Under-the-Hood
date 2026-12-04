@@ -89,6 +89,7 @@ export const STRING_SYMBOL_DELEGATION_PATH = '/concepts/string-symbol-delegation
 export const DOCUMENT_ALL_PATH = '/concepts/document-all'
 export const FORM_NAMED_ACCESS_PATH = '/concepts/form-named-access'
 export const DOM_EXCEPTION_PATH = '/concepts/dom-exception'
+export const NUMBER_LIMITS_PATH = '/concepts/number-limits'
 export const NUMBER_PITFALLS_PATH = '/concepts/number-pitfalls'
 export const NUMBER_PITFALLS_VIEW_NAME = '반올림 판정 보기'
 export const BIGINT_PATH = '/concepts/bigint'
