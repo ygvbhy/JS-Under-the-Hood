@@ -40,6 +40,7 @@ export const concept = {
     'classlist-style',
     'event-propagation-delegation',
     'error-handling',
+    'dom-exception',
   ],
   examples: [
     {
@@ -110,7 +111,7 @@ export const concept = {
     '표준에는 이름이 move인 다른 연산(moveBefore와 "To move a node")이 있습니다. appendChild, append, insertBefore는 그 move가 아니라 adopt의 remove 단계 뒤에 insert를 하는 것입니다. 본문의 "옮겨진다"는 결과를 가리키는 말입니다. removeChild, replaceChild, replaceWith, before, after, replaceChildren, moveBefore, importNode와 adoptNode(다른 문서)는 다루지 않습니다.',
     'append의 인수가 문자열이면 텍스트 노드가 되고 인수가 둘 이상이면 DocumentFragment를 거쳐 넣는다는 것(표준의 convert nodes into a node)은 표준 문장으로만 서술하며 예제로 실행하지 않았습니다. 예제 4의 frag.append(b, c)는 프래그먼트에 노드를 모으는 도구로만 씁니다.',
     '파서가 요소에 따라 다르게 동작하는 규칙은 예제 5의 입력에 한정합니다. div 문맥에서 tr·td 시작 태그가 무시되는 것, table 문맥에서 tbody가 만들어지는 것, 대문자 태그와 닫히지 않은 태그입니다. 삽입 모드 전체와 다른 입력은 다루지 않습니다. 직렬화 규칙도 예제에 나온 것(큰따옴표 어트리뷰트, 끝 태그가 없는 요소, 텍스트의 이스케이프)만 다루고, U+00A0의 이스케이프와 script·style 같은 요소의 자식 텍스트를 이스케이프하지 않는 규칙은 표준 문장으로만 적습니다. 또 표준이 적은 대로 직렬화한 문자열을 다시 파싱해도 원래 트리가 나온다는 보장은 없다는 점만 언급합니다.',
-    '예제 2는 예외 이름을 출력하려고 try…catch와 e.name을 씁니다. 던져지는 것은 DOMException이며 DOMException 자체와 오류 처리는 try/catch/finally 개념에서 다룹니다. 위치 문자열이 넷 중 하나가 아닐 때의 SyntaxError와 XML 문서의 예외는 표준 문장으로만 서술하며 예제로 실행하지 않았습니다. insertAdjacentHTML에서 문맥으로 고른 노드가 Element가 아니거나 HTML 문서의 html 요소이면 새로 만든 body 요소가 문맥이 되는 단계는 다루지 않습니다.',
+    '예제 2는 예외 이름을 출력하려고 try…catch와 e.name을 씁니다. 던져지는 것은 DOMException이며 DOMException 자체는 DOMException 개념에서, 오류 처리는 try/catch/finally 개념에서 다룹니다. 위치 문자열이 넷 중 하나가 아닐 때의 SyntaxError와 XML 문서의 예외는 표준 문장으로만 서술하며 예제로 실행하지 않았습니다. insertAdjacentHTML에서 문맥으로 고른 노드가 Element가 아니거나 HTML 문서의 html 요소이면 새로 만든 body 요소가 문맥이 되는 단계는 다루지 않습니다.',
     '예제 6과 7은 addEventListener, click(), 어트리뷰트 핸들러(onclick, onerror)를 결과를 보이는 도구로만 씁니다. 이벤트 API는 이벤트 전파와 위임 개념에서 다룹니다. click()으로 만든 이벤트는 isTrusted가 false입니다. cloneNode는 어트리뷰트를 복제한다고 표준이 정하지만, 어트리뷰트 핸들러가 복제본에서 동작하는지는 예제로 실행하지 않았습니다. addEventListener로 등록한 리스너가 복제본에서 실행되지 않는 것은 Chromium에서 실행한 결과입니다.',
     'img의 error 이벤트는 스크립트가 끝난 뒤에 발생한다는 것까지만 예제로 보입니다. 표준의 update the image data는 src가 빈 문자열이면 요소 태스크로 error 이벤트를 발생시킨다고 정합니다. 예제 7의 src=""는 네트워크 요청 없이 이 이벤트가 나게 하려는 장치입니다. 이미지 로딩 알고리즘 전체, 문서에 연결되지 않은 img나 template 안의 img에서의 동작은 다루지 않습니다.',
     'innerHTML로 넣은 script 요소가 기본 설정에서 실행되지 않는 것은 script의 async와 defer 개념에서 예제로 보입니다. Trusted Types 기본 정책(default policy)의 createParserOptions 콜백에서 runScripts를 켜면 실행된다고 표준의 보안 고려 절이 적은 예외와 보안 공격 시나리오(XSS)는 다루지 않고, 믿을 수 없는 문자열에는 textContent를 쓴다는 지침만 MDN 링크와 함께 한 문장으로 적습니다. 성능(리플로우) 비교도 다루지 않습니다.',

@@ -1,6 +1,6 @@
 # 추가 게시글 로드맵 8 (미뤄 둔 주제 5개)
 
-- 상태: 승인
+- 상태: 완료
 - 작성일: 2026-12-02
 - 기준: `main` @ `16b22fe`
 
@@ -39,7 +39,7 @@
 | 2 | 문자열 메서드의 심벌 위임: 'abc'.startsWith(/a/)는 왜 TypeError일까 | 31·33장 | `'abc'.startsWith(/a/)`와 `'a'.includes(/a/)`는 TypeError. `re[Symbol.match] = false`로 바꾼 `/a/`는 `'/a/'.startsWith(re)`가 true. `'abc'.replace({ [Symbol.replace](s, r) { return 'X:' + s + ':' + r } }, 'z')`는 `'X:abc:z'`, `Symbol.split` 메서드를 가진 객체로 `'a-b'.split(obj)`는 `["custom","a-b"]`, `Symbol.search`가 42를 돌려주면 `'abc'.search(obj)`는 42 (Node) | ecmascript | 317 (`match-all` 315와 `spread-destructuring` 320 사이) | 표 + 퀴즈 | 완료 |
 | 3 | document.all: typeof가 왜 'undefined'일까 | 책 범위 밖 (7장 typeof·동등 비교, 9장 ToBoolean, 39장 DOM 전제) | `typeof document.all` `'undefined'`, `document.all == null` true, `document.all === undefined` false, `!document.all` true인데 `document.all.length > 0` true, `document.all ?? 'nullish'`는 컬렉션(`[object HTMLAllCollection]`), `document.all?.length > 0` true (Chromium) | browser | 365 (`live-html-collection` 360과 `html-attribute-dom-property` 370 사이) | 표 + 퀴즈 | 완료 |
 | 4 | form 컨트롤의 이름 접근: form.action은 왜 input 요소일까 | 39장 (+ 책 범위 밖 WebIDL) | `<form action="/go">` 안에 `<input name="action">`, `<input name="id">`가 있으면 `form.action.tagName` `'INPUT'`, `form.getAttribute('action')` `'/go'`, `form.id.tagName` `'INPUT'`, `form.elements.action === form.action` true, `'action' in HTMLFormElement.prototype` true (Chromium) | browser | 372 (`html-attribute-dom-property` 370과 `classlist-style` 375 사이) | 표 + 퀴즈 | 완료 |
-| 5 | DOMException: querySelector('<')의 오류는 왜 SyntaxError의 인스턴스가 아닐까 | 47장 (+ 39장 DOM, 책 범위 밖 WebIDL) | `document.querySelector('<')`가 던진 `e`에서 `e.name` `'SyntaxError'`, `e instanceof SyntaxError` false, `e instanceof DOMException` true, `e instanceof Error` true, `e.code` 12, `Object.prototype.toString.call(e)` `'[object DOMException]'`, `Object.getPrototypeOf(DOMException.prototype) === Error.prototype` true (Chromium) | browser | 473 (`uncaught-exceptions` 472와 `async-generator` 475 사이) | 표 + 퀴즈 | 대기 |
+| 5 | DOMException: querySelector('<')의 오류는 왜 SyntaxError의 인스턴스가 아닐까 | 47장 (+ 39장 DOM, 책 범위 밖 WebIDL) | `document.querySelector('<')`가 던진 `e`에서 `e.name` `'SyntaxError'`, `e instanceof SyntaxError` false, `e instanceof DOMException` true, `e instanceof Error` true, `e.code` 12, `Object.prototype.toString.call(e)` `'[object DOMException]'`, `Object.getPrototypeOf(DOMException.prototype) === Error.prototype` true (Chromium) | browser | 473 (`uncaught-exceptions` 472와 `async-generator` 475 사이) | 표 + 퀴즈 | 완료 |
 
 ## 계획 때 확인할 것
 
@@ -92,3 +92,4 @@
 - 2026-12-02: 로드맵 7 완료 뒤 사용자 요청으로 후보를 추천했다. simplifications의 "다루지 않음" 문장 300개를 주제별로 묶고 겹침을 본문 단위로 확인했으며, 핵심 동작은 Node와 Chromium으로 실행해 확인했다. 사용자가 추천 5개로 초안을 요청했다.
 - 2026-12-03: 사용자가 초안의 목록과 order를 그대로 확정했다. 다음은 1번 숫자와 문자열의 변환 규칙(사용자 확인 후 계획).
 - 2026-12-03: 1번 `number-string-conversion` 완료(order 55·10번째/94, category fundamentals, ecmascript 예제 7개·퀴즈 7개·결과 표 7행·정리표 11행과 8행·흔한 오해 4개, 시뮬레이터 없음, reviewedAt 2026-12-03). 사용자 결정: parseInt는 한 문장+링크만, 리터럴 대비 3개(구분자·Infinity·레거시 8진 010), 연결 4곳(type-coercion·number-type·bigint simplifications, global-object 본문). 외부 검토 7건을 반영했다(2^63 정확성의 원인, 예제 3 제목, n 정의, Note 1, 용어). 다음은 2번(사용자 확인 후 계획).
+- 2026-12-04: 5번 `dom-exception` 완료(order 473·96번째/98, category browser, browser js 예제 7개·퀴즈 7개·결과 표 7행·흔한 오해 3개, 시뮬레이터 없음, 오답 모델 21개는 concept.test가 Chromium에서 실행, reviewedAt 2026-12-04). 사용자 결정: Error.isError 예제 포함, 생성자와 code 예제 포함, structuredClone 복제 제외, 연결 6곳(dom-manipulation의 틀린 문장 수정과 type-checking 포함)과 classlist-style 본문 링크. 사용자 검토 1차 5건(클래스 본문 strict·defineProperty → 예제 7, response.json() → 예제 5 13번 줄, 용어 3곳, code 문장)과 재검토 3건을 반영했다. 로드맵 8의 5개 모두 완료.

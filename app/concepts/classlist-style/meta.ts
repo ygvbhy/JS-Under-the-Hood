@@ -33,6 +33,7 @@ export const concept = {
     'live-html-collection',
     'dom-tree-nodes',
     'error-handling',
+    'dom-exception',
   ],
   examples: [
     {
@@ -99,7 +100,7 @@ export const concept = {
     "className 설명은 HTML 요소 기준입니다. SVG 요소의 className은 Chromium에서 문자열이 아니라 SVGAnimatedString 객체이고 문자열을 대입해도 class 어트리뷰트가 바뀌지 않으므로, SVG 요소에서는 classList나 getAttribute('class')를 씁니다.",
     'replace, supports, relList 같은 다른 DOMTokenList, toggle의 둘째 인수(force)와 집합이 바뀌지 않는 toggle의 동작은 다루지 않습니다. class 어트리뷰트가 없고 집합도 비어 있으면 어트리뷰트를 쓰지 않는다는 규칙은 표준 문장으로만 서술하며 예제로 실행하지 않았습니다.',
     'style 쓰기가 무시되는 경우는 값을 그 속성의 값으로 파싱하지 못하는 경우만 예제로 보입니다. 지원하지 않는 속성 이름 같은 다른 경우는 다루지 않습니다. 단위 없는 10이 width에서 무시되는 것은 <!doctype html>로 시작하는 문서에서 실행한 결과이고, doctype이 없는 문서(quirks 모드)에서는 Chromium이 10px로 받아들입니다. quirks 모드는 다루지 않습니다.',
-    '예제 5는 예외 이름을 출력하려고 try…catch와 e.name을 씁니다. 던져지는 것은 DOMException이며 DOMException 자체는 다루지 않습니다. 오류 처리는 try/catch/finally 개념에서 다룹니다.',
+    '예제 5는 예외 이름을 출력하려고 try…catch와 e.name을 씁니다. 던져지는 것은 DOMException이며 DOMException 자체는 DOMException 개념에서 다룹니다. 오류 처리는 try/catch/finally 개념에서 다룹니다.',
     '시뮬레이터는 요소의 어트리뷰트와 classList·style이 각각 나타내는 토큰 집합·선언 목록만 그립니다. 스타일시트 규칙과 계산된 스타일은 그리지 않고, 첫 단계의 토큰 집합과 선언 목록은 어트리뷰트를 파싱한 결과로 미리 그립니다(표준이 이 객체를 만드는 시점과 내부 구조는 그리지 않습니다).',
     '예제의 console.log와 이 페이지의 DOM·CSSOM API는 모두 ECMAScript 언어가 아니라 호스트(브라우저)가 제공하는 것입니다.',
   ],

@@ -76,6 +76,7 @@ import {
   STRING_SYMBOL_DELEGATION_PATH,
   DOCUMENT_ALL_PATH,
   FORM_NAMED_ACCESS_PATH,
+  DOM_EXCEPTION_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1074,6 +1075,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: form 컨트롤의 이름 접근', async ({ page }) => {
       await page.goto(FORM_NAMED_ACCESS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: DOMException', async ({ page }) => {
+      await page.goto(DOM_EXCEPTION_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

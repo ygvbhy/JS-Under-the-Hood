@@ -1,0 +1,339 @@
+`document.querySelector('<')`는 선택자 문법이 틀려서 예외를 던집니다. 받은 `e.name`은 `'SyntaxError'`인데 `e instanceof SyntaxError`는 `false`이고, `JSON.parse('<')`가 던진 오류는 이름이 같은데 `instanceof SyntaxError`가 `true`입니다. 이름은 같고 인스턴스 여부는 다른 이 둘은 무엇이 다를까요? 이 페이지는 DOM API가 던지는 `DOMException`이 어떤 규칙으로 만들어지는지, 프로토타입 체인이 어떻게 이어지는지, `name`을 바꿀 수 있는지, 생성자와 `code`는 어떻게 동작하는지, `Error.isError`는 무엇을 보는지를 실행 결과로 확인합니다.
+
+[try/catch/finally](/concepts/error-handling), [에러 객체](/concepts/error-objects), [타입 확인 방법](/concepts/type-checking), [프로토타입 체인](/concepts/prototype-chain)을 전제로 합니다. 이 주제는 책 범위 밖이며, 이 페이지는 `DOMException` 인스턴스의 동작을 설명할 뿐 어떤 API가 어떤 이름을 던지는지를 모두 모아 두지 않습니다.
+
+## 동작 원리
+
+### Web IDL은 예외를 세 종류로 나누고, 이 페이지는 그중 둘을 다룬다
+
+DOM 같은 웹 API가 던지는 예외의 규칙은 Web IDL 표준이 정합니다. Web IDL은 예외를 세 종류로 나눕니다. 첫째는 simple exception이고, 둘째는 `DOMException`이며, 셋째는 `DOMException`을 잇는 파생 인터페이스입니다. 이 페이지는 앞의 둘만 다룹니다.
+
+simple exception은 `EvalError`, `RangeError`, `ReferenceError`, `TypeError`, `URIError`입니다. Web IDL은 JavaScript의 오류 가운데 빠진 넷과 그 이유도 적습니다(넷 중 `SuppressedError`는 ES2026판에는 없고 현재 초안에 있는 오류입니다). `AggregateError`와 `SuppressedError`는 다른 오류를 감싸는 용도로만 만들어졌고, `SyntaxError`는 JavaScript 파서가 쓰도록 남겨 두었으며, `Error`는 웹 개발자(명세 용어로 author)가 쓰도록 남겨 두었다는 것입니다. 이것은 웹 API 명세가 던질 예외 종류의 규칙입니다. ECMAScript 내장 함수인 `JSON.parse`는 이 규칙과 상관없이 ECMAScript의 `SyntaxError`를 던집니다. 예제 1의 `b`가 그 경우입니다. 웹 API가 내부에서 `JSON.parse`를 부르고 그 예외를 그대로 넘기면, 웹 API를 거쳐도 ECMAScript `SyntaxError`가 나옵니다. [fetch](/concepts/fetch)의 `response.json()`이 그런 경우입니다. Infra 표준의 JSON 파싱 단계가 `JSON.parse`를 부르고 예외를 그대로 넘기므로, 본문이 잘못된 JSON이면 `SyntaxError`의 인스턴스로 거부됩니다(예제 5의 13번 줄).
+
+simple exception 목록에는 `SyntaxError`가 없고, DOM 표준은 선택자가 틀렸을 때 이름이 `"SyntaxError"`인 `DOMException`을 던진다고 적습니다.
+
+### DOMException은 인터페이스 하나이고, 종류는 이름으로 나타낸다
+
+`DOMException`은 인터페이스 하나이고, 오류의 종류는 `name`이라는 문자열로 나타냅니다. 웹 API 명세가 `DOMException`을 던질 때 쓰는 이름은 Web IDL의 DOMException names 표에 모여 있습니다. 표에는 `SyntaxError`, `InvalidCharacterError`, `HierarchyRequestError`, `NotAllowedError` 같은 이름이 있고, 일부 이름에는 옛 숫자 코드(레거시 코드)와 그 상수 이름이 붙어 있습니다. 예를 들어 `SyntaxError`는 `SYNTAX_ERR`(12), `InvalidCharacterError`는 5, `HierarchyRequestError`는 3이고, `NotAllowedError`는 레거시 코드 칸이 비어 있습니다("—").
+
+`document.querySelector`가 부르는 DOM 표준의 알고리즘(scope-match a selectors string)에는 이런 단계가 있습니다.
+
+> If selector is failure, then throw a "SyntaxError" DOMException.
+
+이 `"SyntaxError"`는 표의 이름이지 ECMAScript의 `SyntaxError` 생성자가 아닙니다. 표가 있는 절의 비규범 Note(규범이 아닌 설명)도 이 점을 밝힙니다.
+
+> Don’t confuse the "SyntaxError" DOMException defined here with JavaScript’s SyntaxError.
+
+예제 1에서 `a`는 `querySelector`가 던진 값, `b`는 `JSON.parse`가 던진 값입니다. 첫 줄은 둘의 이름이 모두 `SyntaxError`라는 것이고, 둘째 줄은 `a instanceof SyntaxError`만 `false`라는 것입니다. 셋째 줄은 `a`만 `instanceof DOMException`이 `true`입니다.
+
+### DOMException.prototype은 Error.prototype을 잇는다
+
+`SyntaxError`처럼 `Symbol.hasInstance`를 바꾸지 않은 함수에서 `instanceof`는 오른쪽 함수의 `prototype`(여기서는 `SyntaxError.prototype`)이 왼쪽 값의 [프로토타입 체인](/concepts/prototype-chain)에 있는지를 봅니다([타입 확인 방법](/concepts/type-checking)). `a`의 체인은 `DOMException.prototype`에서 시작해 `Error.prototype`으로 이어지고, `SyntaxError.prototype`은 그 체인에 없습니다. 그래서 `a instanceof SyntaxError`는 `false`이고 `a instanceof DOMException`과 `a instanceof Error`는 `true`입니다(예제 1의 둘째·셋째·넷째 줄). `DOMException`의 인터페이스 프로토타입 객체를 만드는 Web IDL 단계는 이 객체의 `[[Prototype]]`을 `Error.prototype`으로 정하는 분기를 따로 둡니다. 예제 2의 첫째·둘째 줄이 두 연결을 보입니다.
+
+생성자는 다릅니다. 인터페이스 객체(`DOMException` 함수)의 `[[Prototype]]`은 상속하는 인터페이스가 없으면 `Function.prototype`이고, `DOMException`은 IDL에서 다른 인터페이스를 상속하지 않으므로 `Object.getPrototypeOf(DOMException) === Error`는 `false`입니다. `SyntaxError` 같은 ECMAScript의 NativeError 생성자는 `Error`를 이어서 `true`입니다(예제 2의 셋째 줄). 인스턴스의 체인은 `Error.prototype`으로 이어지지만 생성자 함수는 `Error`를 잇지 않습니다.
+
+`DOMException`의 IDL에는 stringifier가 없어서 `DOMException.prototype`에 자기 `toString`이 없습니다. 그래서 `e.toString`은 체인 위의 `Error.prototype.toString`이고 예제 2의 넷째 줄 둘째 값이 `true`입니다. 같은 줄 첫째 값은 `Object.prototype.toString.call(e)`가 `[object DOMException]`이라는 것입니다. Web IDL은 인터페이스 프로토타입 객체의 class string을 인터페이스 이름으로 정하고, 이 값이 `Symbol.toStringTag` 프로퍼티로 보입니다.
+
+### name과 message는 읽기 전용 접근자다
+
+`DOMException`의 IDL에서 `name`과 `message`는 `readonly attribute`입니다. 이 속성은 `DOMException.prototype`에 getter만 있는 접근자 프로퍼티로 놓입니다([프로퍼티 어트리뷰트와 접근자](/concepts/property-attributes)). 예제 3의 첫 줄에서 `Object.hasOwn(e, 'name')`은 `false`(인스턴스의 자기 프로퍼티가 아닙니다)이고, 서술자의 `get`은 `function`, `set`은 `undefined`입니다.
+
+setter가 없는 접근자에 대입하면 `OrdinarySetWithOwnDescriptor`는 `false`를 돌려줍니다. sloppy mode에서는 `false`가 오류 없이 무시되므로 예제 3의 9번 줄 `e.name = 'TypeError'`가 아무 일도 하지 않고, 둘째 줄의 `e.name`은 그대로 `SyntaxError`입니다. strict mode에서는 이 `false`가 `TypeError`가 됩니다([strict mode](/concepts/strict-mode)). 예제는 클래식 스크립트(sloppy mode)로 실행되고, 같은 예제를 strict mode로 실행하면 9번 줄에서 `TypeError`로 멈춥니다. ES 모듈도 strict mode라 마찬가지입니다. 이것이 퀴즈의 틀린 모델 하나가 실제로는 strict mode의 결과인 이유입니다(결과와 이유의 예제 3).
+
+ECMAScript 오류는 다릅니다. `SyntaxError.prototype`의 `name`은 쓰기 가능한 데이터 프로퍼티라서 인스턴스에 대입하면 자기 프로퍼티가 생깁니다([에러 객체](/concepts/error-objects)). 예제 3의 셋째 줄 `TypeError true`가 `s.name`의 값과 `Object.hasOwn(s, 'name')`입니다.
+
+읽기 전용 접근자가 막는 것은 대입(`[[Set]]`)입니다. `Object.defineProperty`로 인스턴스에 자기 프로퍼티 `name`을 정의하는 것은 막지 않습니다(예제 7의 2번 줄). 그러면 `e.name`과 `String(e)`는 자기 프로퍼티의 `X`를 읽지만, `code` getter는 내부에 저장된 이름(`SyntaxError`)으로 계산하므로 `code`는 12 그대로입니다(예제 7의 출력 첫 줄).
+
+클래스 본문은 지시어 없이 항상 strict mode입니다([strict mode](/concepts/strict-mode)). 그래서 클래식 스크립트에서도 `DOMException`을 상속한 클래스의 생성자에서 `this.name = 'MyError'`처럼 대입하면 `TypeError`입니다(예제 7의 7번 줄, 출력 둘째 줄). [에러 객체](/concepts/error-objects)에서 본 `class … extends Error`의 이름 정하는 방법을 그대로 옮기면 이렇게 됩니다. `DOMException`을 상속한 클래스는 이름을 `super(m, 'OkError')`처럼 생성자의 둘째 인수로 넘깁니다(예제 7의 18번 줄). 이 이름은 names 표에 없으므로 `code`는 0입니다(출력 셋째 줄).
+
+### 생성자와 code는 이름에서 정해진다
+
+생성자의 IDL 선언은 `constructor(optional DOMString message = "", optional DOMString name = "Error")`입니다. 이름을 생략하면 `'Error'`가 되는데, 이 이름은 names 표에 없습니다. 생성자의 단계는 받은 이름을 표에서 확인하지 않고 그대로 저장합니다(예제 4의 2번 줄 `new DOMException('m')`은 오류 없이 만들어지고, 6번 줄에서 이름이 `Error`로 나옵니다). 이름이 표에 있어야 한다는 조건은 명세 작성자가 `DOMException`을 만들 때 지켜야 하는 규칙(Assert)이고, 사용자 코드의 생성자 호출에는 적용되지 않습니다.
+
+`code` getter는 표에서 이 이름의 레거시 코드를 찾아 돌려주고, 표에 그 이름의 항목이 없으면 0을 돌려준다고 정의됩니다. 예제 4의 `a`는 `SyntaxError`라서 `a.code`가 12이고 `DOMException.SYNTAX_ERR`와 같습니다(5번 줄). `b`의 `Error`와 `d`의 `NoSuchName`은 표에 없는 이름이라 0입니다(6번 줄, 7번 줄 둘째 이름). 0의 근거는 이 명세 문장입니다. `c`의 `NotAllowedError`는 표에는 있지만 레거시 코드 칸이 비어 있습니다. 명세 문장이 이 경우를 분명히 가리키지 않아, 이 페이지는 이 0을 Chromium에서 실행한 결과로만 보입니다(7번 줄 첫 이름).
+
+그래서 `code`가 0이라는 것으로는 어떤 오류인지 알 수 없습니다. 8번 줄은 이름을 `'SyntaxError'`로 준 `a`가 ECMAScript의 `SyntaxError` 인스턴스는 아니라는 것(`false`), `DOMException`의 인스턴스라는 것(`true`)과 `String(a)`가 `Error.prototype.toString`의 형식인 `SyntaxError: m`이라는 것을 보입니다. 마지막 값은 생성자에 넘긴 message가 들어간 값이고, API가 던진 예외의 message는 구현이 정하므로 이 페이지의 예제는 출력하지 않습니다.
+
+### 같은 메서드도 두 종류를 모두 던질 수 있다
+
+예제 5의 `info`는 함수를 실행해 던져진 값의 `name`, `code`, `DOMException` 여부를 문자열로 돌려줍니다. 8번 줄은 예제 1과 같은 선택자 실패이고, 9번 줄 `createElement('1a')`는 요소 이름이 숫자로 시작해 유효한 요소 이름이 아니므로 `"InvalidCharacterError"` DOMException(코드 5)입니다. 10번 줄은 `body`에 그 조상인 `documentElement`를 `append`하는 것이라 `append`가 부르는 삽입 전 검사에서 `"HierarchyRequestError"` DOMException(코드 3)입니다. 세 줄 모두 `DOMException`의 인스턴스입니다.
+
+11번 줄은 `querySelector()`를 인수 없이 부릅니다. 이번에는 선택자 문법을 검사하기도 전에 Web IDL의 오버로드 해석 알고리즘(오버로드가 없는 연산에도 적용됩니다)이 인수 개수에 맞는 항목이 없다고 보고 `TypeError`를 던집니다. 이 `TypeError`는 ECMAScript의 `TypeError`라서 `code` 프로퍼티가 없고(`undefined`) `DOMException`의 인스턴스도 아닙니다. 같은 `querySelector`가 선택자 실패에는 `DOMException`을, 인수가 빠지면 `TypeError`를 던집니다. 12번 줄은 `querySelectorAll`과 `matches`도 선택자가 틀리면 같은 `"SyntaxError"` DOMException을 던진다는 것입니다. 13번 줄은 `response.json()`이 잘못된 JSON을 만나면 `DOMException`이 아니라 ECMAScript `SyntaxError`로 거부된다는 것입니다(첫 절). 이 줄은 예외를 던지지 않고 거부된 프로미스를 돌려주므로 `try`/`catch`가 아니라 `.catch`로 받고, 출력은 스크립트의 동기 코드가 끝난 뒤에 나옵니다.
+
+### Error.isError는 체인이 아니라 슬롯을 본다
+
+ES2026판에서 추가된 `Error.isError`는 인수에 `[[ErrorData]]` 내부 슬롯이 없으면 `false`를 돌려줍니다. 프로토타입 체인이 아니라 슬롯을 보는 함수이고, 이 함수를 아직 구현하지 않은 환경도 있습니다. Web IDL은 인터페이스를 구현하는 새 객체를 내부적으로 만드는 알고리즘(internally create a new object implementing the interface)에 이런 단계를 둡니다.
+
+> If interface is DOMException, append [[ErrorData]] to slots.
+
+그래서 이 알고리즘으로 만들어진 `DOMException` 인스턴스는 `[[ErrorData]]`를 가지고 `Error.isError`가 `true`입니다. 예제 6의 첫 줄에서 API가 던진 `e`는 Chromium에서 `true`입니다. 둘째 줄의 `fake`는 `Object.create(DOMException.prototype)`로 체인만 같게 만든 값이라 슬롯이 없습니다. `fake instanceof DOMException`은 `true`인데 `Error.isError(fake)`는 `false`입니다. 셋째 줄은 ECMAScript의 `SyntaxError` 인스턴스는 `true`, 이름과 message만 같게 흉내 낸 일반 값은 `false`라는 것입니다. 이 페이지는 `DOMException` 인스턴스만 다루고, realm과 상관없이 판정하는 점이나 프록시를 대상으로 다시 판정하지 않는 점은 [realm](/concepts/realm)에서 다룹니다.
+
+### 종류는 instanceof와 name으로 가린다
+
+`DOMException`의 종류를 가리려면 `e instanceof DOMException && e.name === '…'`로 씁니다. `instanceof`만 쓰면 모든 `DOMException`이 걸리고, `name`만 쓰면 예제 1의 `JSON.parse`가 던진 ECMAScript `SyntaxError`도 같은 이름이라 걸립니다. 반대로 `instanceof SyntaxError`는 `DOMException`을 알아보지 못합니다. `code`로는 가리지 않습니다. 표에 없는 이름은 0이고, 레거시 코드 칸이 비어 있는 이름도 Chromium에서 0이라 예제 4에서 보듯 구별할 수 없습니다. 다른 realm에서 만든 값은 이 realm의 생성자에 대한 `instanceof`가 `false`일 수 있습니다. 이 원리는 [realm](/concepts/realm)에서 다룹니다(이 페이지는 다른 realm의 `DOMException`을 실행해 보지 않았습니다).
+
+### 이 페이지가 다루지 않는 것
+
+- `DOMException`의 파생 인터페이스(Web IDL의 셋째 종류), `message`의 내용, 자기 `stack` 프로퍼티
+- 프로미스 거부로 받는 `DOMException`, 다른 realm의 `DOMException`, 사용자 코드가 던진 값이 API를 거쳐 전파되는 경우
+- `Error.isError`와 프록시, `Symbol.toStringTag`를 지운 뒤의 태그
+- 각 DOM 알고리즘이 어떤 조건에서 어떤 이름을 던지는지의 전체 목록과 선택자 문법 자체. `classList`의 잘못된 토큰은 [classList와 style](/concepts/classlist-style), `insertAdjacentHTML`이 던지는 예외는 [DOM 조작](/concepts/dom-manipulation), `structuredClone`이 복제하지 못하는 값의 `DataCloneError`는 [structuredClone](/concepts/structured-clone)에서 다룹니다.
+- 표준과 Chromium의 결과가 다를 수 있는 동작(`simplifications`에 적었습니다)
+
+## 예제
+
+예제는 Chromium에서 `http://example.test/` 문서에 클래식 스크립트로 연결해 실행한 결과입니다. 이 절에서 'N번 줄'은 예제 파일의 줄 번호입니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+### 예제 1: 이름은 같은데 인스턴스는 다르다
+
+```js file=./examples/same-name.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'SyntaxError SyntaxError / true true / false false / false false',
+    'SyntaxError SyntaxError / true true / true false / true true',
+    'SyntaxError SyntaxError / false true / true false / true true',
+    'SyntaxError SyntaxError / false true / true false / false true',
+  ]}
+  answer={2}
+  explanation="querySelector가 던진 값 a는 이름이 SyntaxError인 DOMException이고, JSON.parse가 던진 값 b는 ECMAScript의 SyntaxError입니다. 이름은 같지만 instanceof는 프로토타입 체인을 봅니다. a의 체인에는 SyntaxError.prototype이 없어 false이고 DOMException.prototype과 Error.prototype이 있어 둘 다 true입니다. b는 SyntaxError와 Error만 true입니다."
+/>
+
+### 예제 2: 체인은 Error.prototype으로, 생성자는 Function.prototype으로
+
+```js file=./examples/prototype-chain.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true / true / false true / [object DOMException] true',
+    'true / true / true true / [object DOMException] true',
+    'true / false / false true / [object DOMException] false',
+    'true / true / false true / [object SyntaxError] true',
+  ]}
+  answer={0}
+  explanation="e의 프로토타입은 DOMException.prototype이고 그 프로토타입은 Error.prototype입니다. 생성자 DOMException의 프로토타입은 Error가 아니라 Function.prototype이라 false이고 SyntaxError 생성자는 Error를 이어 true입니다. 태그는 인터페이스 이름인 DOMException이고, 자기 toString이 없어 Error.prototype.toString을 물려받습니다."
+/>
+
+### 예제 3: name은 getter만 있는 접근자다
+
+```js file=./examples/name-getter.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다. 예제는 sloppy mode로 실행됩니다.)"
+  choices={[
+    'true function undefined / TypeError / TypeError true',
+    'false function function / TypeError / TypeError true',
+    'false function undefined / (9번 줄에서 TypeError로 멈춤)',
+    'false function undefined / SyntaxError / TypeError true',
+  ]}
+  answer={3}
+  explanation="name은 인스턴스가 아니라 DOMException.prototype의 접근자이고 getter만 있습니다. sloppy mode의 대입은 오류 없이 무시되어 e.name은 그대로 SyntaxError입니다. 예제가 strict mode였다면 9번 줄에서 TypeError로 멈춥니다. ECMAScript 오류는 대입하면 자기 프로퍼티가 생겨 TypeError true입니다."
+/>
+
+### 예제 4: 생성자의 기본 이름과 code
+
+```js file=./examples/constructor-code.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '(2번 줄에서 TypeError로 멈춤)',
+    'SyntaxError 12 true / Error 0 / NotAllowedError 0 NoSuchName 0 / false true SyntaxError: m',
+    'SyntaxError 12 true / DOMException 0 / NotAllowedError 0 NoSuchName 0 / false true SyntaxError: m',
+    'SyntaxError 12 true / Error 0 / NotAllowedError 0 NoSuchName 0 / true true SyntaxError: m',
+  ]}
+  answer={1}
+  explanation="생성자는 이름을 표에서 확인하지 않아 기본 이름 Error와 표에 없는 NoSuchName도 받습니다. code는 표에 없는 이름이면 0이고, NotAllowedError도 레거시 코드가 없어 0입니다. 이름을 SyntaxError로 줘도 ECMAScript SyntaxError의 인스턴스는 아니라 false입니다."
+/>
+
+### 예제 5: 같은 API가 두 종류를 던진다
+
+```js file=./examples/api-errors.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'SyntaxError 12 true / InvalidCharacterError 5 true / HierarchyRequestError 3 true / TypeError 0 true / SyntaxError 12 true SyntaxError 12 true / SyntaxError true false',
+    'SyntaxError 12 true / InvalidCharacterError 5 true / HierarchyRequestError 3 true / SyntaxError 12 true / SyntaxError 12 true SyntaxError 12 true / SyntaxError true false',
+    'SyntaxError 12 true / InvalidCharacterError 5 true / HierarchyRequestError 3 true / TypeError undefined false / SyntaxError 12 true SyntaxError 12 true / SyntaxError true false',
+    'SyntaxError 12 true / InvalidCharacterError 5 true / HierarchyRequestError 3 true / undefined / SyntaxError 12 true SyntaxError 12 true / SyntaxError true false',
+  ]}
+  answer={2}
+  explanation="선택자 실패, 잘못된 요소 이름, 조상을 자식으로 넣기는 각각 이름이 다른 DOMException이고 code는 표의 레거시 코드입니다. 인수가 빠진 호출은 Web IDL의 오버로드 해석 알고리즘이 ECMAScript의 TypeError를 던지므로 code가 없고 DOMException도 아닙니다. querySelectorAll과 matches도 선택자 실패는 SyntaxError DOMException입니다. response.json의 잘못된 JSON은 JSON.parse를 거쳐 ECMAScript SyntaxError로 거부됩니다."
+/>
+
+### 예제 6: Error.isError는 슬롯을 본다
+
+```js file=./examples/is-error.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true / true true / true true',
+    'true true / false true / true false',
+    'false true / false true / true false',
+    'true true / true true / true false',
+  ]}
+  answer={1}
+  explanation="Error.isError는 프로토타입 체인이 아니라 [[ErrorData]] 슬롯이 있는지를 봅니다. API가 던진 DOMException 인스턴스는 슬롯이 있어 true입니다. Object.create로 체인만 같게 만든 값은 instanceof DOMException이 true여도 슬롯이 없어 false이고, 이름과 message만 흉내 낸 일반 값도 false입니다. ECMAScript의 SyntaxError 인스턴스는 true입니다."
+/>
+
+### 예제 7: name을 바꾸거나 정하는 방법
+
+```js file=./examples/subclass-name.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다. 예제는 클래식 스크립트로 실행됩니다.)"
+  choices={[
+    'X X: m 12 / no error / OkError 0 true OkError: m',
+    'X X: m 0 / TypeError / OkError 0 true OkError: m',
+    '(2번 줄에서 TypeError로 멈춤)',
+    'X X: m 12 / TypeError / OkError 0 true OkError: m',
+  ]}
+  answer={3}
+  explanation="읽기 전용 접근자가 막는 것은 대입뿐이라 defineProperty로 만든 자기 프로퍼티 name은 X로 읽히고 String도 X: m이 됩니다. code는 내부에 저장된 이름 SyntaxError로 계산해 12입니다. 클래스 본문은 항상 strict mode라서 생성자 안의 this.name 대입은 TypeError입니다. 이름을 super의 둘째 인수로 넘기면 OkError가 되고, 표에 없는 이름이라 code는 0입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 'N번 줄'은 예제 파일의 줄 번호이고, '첫 줄', '둘째 줄'은 출력의 줄입니다. 틀린 모델은 모두 모델대로 고친 예제를 Chromium에서 실행한 결과입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 1: 이름은 같은데 인스턴스는 다르다'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'SyntaxError SyntaxError / false true / true false / true true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: 체인은 Error.prototype으로, 생성자는 Function.prototype으로'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'true / true / false true / [object DOMException] true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: name은 getter만 있는 접근자다'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'false function undefined / SyntaxError / TypeError true'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: 생성자의 기본 이름과 code'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            'SyntaxError 12 true / Error 0 / NotAllowedError 0 NoSuchName 0 / false true SyntaxError: m'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: 같은 API가 두 종류를 던진다'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            'SyntaxError 12 true / InvalidCharacterError 5 true / HierarchyRequestError 3 true / TypeError undefined false / SyntaxError 12 true SyntaxError 12 true / SyntaxError true false'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 6: Error.isError는 슬롯을 본다'}</td>
+        <td className="border-border border px-3 py-2">{'true true / false true / true false'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 7: name을 바꾸거나 정하는 방법'}</td>
+        <td className="border-border border px-3 py-2">
+          {'X X: m 12 / TypeError / OkError 0 true OkError: m'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+퀴즈의 틀린 모델은 `instanceof`가 이름을 본다고 보는 모델, `DOMException`의 `SyntaxError`는 `SyntaxError`의 하위 종류라고 보는 모델, `DOMException`은 `Error` 계층 밖이라고 보는 모델입니다. 첫 줄 `SyntaxError SyntaxError`는 13번 줄이고 세 모델 모두 같은 출력이라 이 줄로는 구별되지 않습니다. 둘째 줄 `false true`는 14번 줄이고 첫 모델과 둘째 모델(둘 다 `true true`)을 배제합니다. 셋째 모델은 같은 출력입니다. 셋째 줄 `true false`는 15번 줄이고 첫 모델(`false false`)만 배제합니다. 나머지 두 모델은 같은 출력입니다. 넷째 줄 `true true`는 16번 줄이고 첫 모델(`false false`)과 셋째 모델(`false true`)을 배제합니다. 둘째 모델은 같은 출력입니다.
+
+### 예제 2
+
+퀴즈의 틀린 모델은 생성자 `DOMException`도 `Error`를 잇는다고 보는 모델, `DOMException.prototype`이 `Error`와 무관하다고 보는 모델, 태그가 `name`을 따른다고 보는 모델입니다. 첫 줄 `true`는 7번 줄이고 세 모델 모두 같은 출력입니다. 둘째 줄 `true`는 8번 줄이고 둘째 모델(`false`)만 배제합니다. 나머지 두 모델은 같은 출력입니다. 셋째 줄 `false true`는 9번 줄이고 첫 모델(`true true`)만 배제합니다. 나머지 두 모델은 같은 출력입니다. 넷째 줄 `[object DOMException] true`는 10번 줄이고 둘째 모델(`[object DOMException] false`)과 셋째 모델(`[object SyntaxError] true`)을 배제합니다. 첫 모델은 같은 출력입니다.
+
+### 예제 3
+
+퀴즈의 틀린 모델은 `name`이 인스턴스의 쓰기 가능한 자기 데이터 프로퍼티라고 보는 모델, setter도 있는 접근자라고 보는 모델, 대입이 막히면 언제나 `TypeError`라고 보는 모델입니다. 첫 줄 `false function undefined`는 8번 줄이고 첫 모델(`true function undefined`)과 둘째 모델(`false function function`)을 배제합니다. 셋째 모델은 같은 출력입니다. 둘째 줄 `SyntaxError`는 10번 줄이고 첫 모델과 둘째 모델(둘 다 `TypeError`)을 배제합니다. 셋째 모델은 9번 줄에서 멈춰 이 줄에 닿지 않습니다. 셋째 줄 `TypeError true`는 13번 줄이고 첫 모델과 둘째 모델이 같은 출력입니다. 이 줄도 셋째 모델은 닿지 않습니다. 셋째 모델은 예제 3을 strict mode로 실행한 실제 결과와 같습니다. 이 예제는 sloppy mode라서 틀린 모델이지만, strict mode나 ES 모듈이었다면 맞는 결과입니다.
+
+### 예제 4
+
+퀴즈의 틀린 모델은 생성자가 names 표에 있는 이름만 받는다고 보는 모델, 기본 이름이 `'DOMException'`이라고 보는 모델, 이름이 `SyntaxError`이면 `SyntaxError`의 인스턴스라고 보는 모델입니다. 첫 모델은 이름을 생략한 2번 줄에서 `TypeError`로 멈추므로 출력 줄이 하나도 없고 모든 줄을 배제합니다. 첫 줄 `SyntaxError 12 true`는 5번 줄이고 나머지 두 모델은 같은 출력입니다. 둘째 줄 `Error 0`은 6번 줄이고 둘째 모델(`DOMException 0`)만 배제합니다. 셋째 모델은 같은 출력입니다. 셋째 줄 `NotAllowedError 0 NoSuchName 0`은 7번 줄이고 두 모델 모두 같은 출력입니다. 넷째 줄 `false true SyntaxError: m`은 8번 줄이고 셋째 모델(`true true SyntaxError: m`)만 배제합니다. 둘째 모델은 같은 출력입니다.
+
+### 예제 5
+
+퀴즈의 틀린 모델은 인수가 빠져도 이름이 `TypeError`인 `DOMException`이라고 보는 모델, `querySelector`의 오류는 언제나 `SyntaxError` `DOMException`이라고 보는 모델, 빠진 인수가 문자열 `'undefined'`로 바뀌어 오류가 없다고 보는 모델입니다. 첫째 줄부터 셋째 줄(8번~10번 줄)과 다섯째·여섯째 줄(12번·13번 줄)은 세 모델 모두 같은 출력이라 이 줄들로는 모델을 가를 수 없습니다. 넷째 줄 `TypeError undefined false`는 11번 줄이고 세 모델을 모두 배제합니다. 첫 모델은 `TypeError 0 true`, 둘째 모델은 `SyntaxError 12 true`, 셋째 모델은 오류가 없어서 `info`가 아무것도 돌려주지 않아 `undefined`입니다.
+
+### 예제 6
+
+퀴즈의 틀린 모델은 `Error.isError`가 `instanceof Error`와 같다고 보는 모델, 이름과 message가 있으면 `true`라고 보는 모델, `DOMException`은 플랫폼 객체라 `false`라고 보는 모델입니다. 첫 줄 `true true`는 8번 줄이고 셋째 모델(`false true`)만 배제합니다. 첫 모델과 둘째 모델은 같은 출력입니다. 둘째 줄 `false true`는 9번 줄이고 첫 모델과 둘째 모델(둘 다 `true true`)을 배제합니다. 셋째 모델은 같은 출력입니다. 셋째 줄 `true false`는 10번 줄이고 둘째 모델(`true true`)만 배제합니다. 첫 모델과 셋째 모델은 같은 출력입니다.
+
+### 예제 7
+
+퀴즈의 틀린 모델은 클래스 안의 대입도 클래식 스크립트라서 무시된다고 보는 모델, 읽기 전용이라 `Object.defineProperty`로도 `name`을 정의할 수 없다고 보는 모델, `code`도 바뀐 `name`을 따른다고 보는 모델입니다. `Object.defineProperty`는 정의에 실패하면 대입과 달리 mode와 상관없이 `TypeError`를 던지므로, 둘째 모델은 2번 줄에서 멈춰 출력 줄이 하나도 없고 모든 줄을 배제합니다. 첫 줄 `X X: m 12`는 3번 줄이고 셋째 모델(`X X: m 0`)을 배제합니다. 첫 모델은 같은 출력입니다. 둘째 줄 `TypeError`는 14번 줄이고 첫 모델(`no error`)을 배제합니다. 셋째 모델은 같은 출력입니다. 셋째 줄 `OkError 0 true OkError: m`은 22번 줄이고 첫 모델과 셋째 모델이 같은 출력이라 이 줄로는 구별되지 않습니다. 예제 7은 strict mode로 실행해도 출력이 같습니다. 2번 줄의 `Object.defineProperty`는 strict mode에서도 오류가 아니고, 클래스 본문은 처음부터 strict mode이기 때문입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="이름이 SyntaxError면 instanceof SyntaxError로 잡힌다">
+
+`instanceof`는 이름이 아니라 프로토타입 체인을 봅니다. `querySelector`가 던진 값의 이름은 `SyntaxError`지만 `instanceof SyntaxError`는 `false`입니다(예제 1). `new DOMException('m', 'SyntaxError')`도 마찬가지입니다(예제 4의 8번 줄). 종류를 가리려면 `e instanceof DOMException && e.name === 'SyntaxError'`처럼 씁니다.
+
+</Callout>
+
+<Callout type="misconception" title="DOMException은 Error와 아무 관계가 없다">
+
+`DOMException.prototype`의 프로토타입은 `Error.prototype`이라서 `e instanceof Error`는 `true`입니다(예제 1, 예제 2의 둘째 줄). 다만 생성자 `DOMException`의 프로토타입은 `Error`가 아니라 `Function.prototype`입니다(예제 2의 셋째 줄). 인스턴스의 체인과 생성자의 체인을 구분해야 합니다.
+
+</Callout>
+
+<Callout type="misconception" title="code로 오류의 종류를 가릴 수 있다">
+
+`code`는 names 표의 레거시 코드입니다. 표에 없는 이름은 0이고, 레거시 코드 칸이 비어 있는 이름(`NotAllowedError`)도 Chromium에서 0입니다(예제 4). 레거시 코드가 없는 이름은 모두 0이라서, 0으로는 서로 다른 오류를 구별할 수 없습니다. `TypeError`는 `code` 자체가 없어 `undefined`입니다(예제 5의 넷째 줄). `instanceof DOMException`과 `name`으로 가립니다.
+
+</Callout>

@@ -58,6 +58,7 @@ export const concept = {
     'error-handling',
     'type-checking',
     'realm',
+    'dom-exception',
   ],
   examples: [
     {
@@ -121,7 +122,7 @@ export const concept = {
     'stack 프로퍼티는 ECMAScript 표준이 아니라서 값을 출력하지 않고 설명하지도 않습니다. 예제를 실행한 Node(V8)는 에러 인스턴스에 열거되지 않는 자기 프로퍼티 stack을 더하는데, 이는 명세가 정하지 않은 구현의 추가 프로퍼티이고 그 형태(데이터 프로퍼티인지 접근자인지)는 Node 버전에 따라 다를 수 있습니다. Conformance 절이 구현이 명세에 없는 프로퍼티를 더하는 것을 허용하므로, 다른 엔진은 인스턴스에 열거 가능한 자기 프로퍼티를 더할 수 있고 그러면 JSON.stringify 결과가 달라집니다.',
     'JSON.stringify(에러)의 결과 {}는 Node에서 실행한 결과입니다. 명세의 Error 생성자가 만드는 자기 프로퍼티는 열거되지 않는 message와 cause뿐이고 Error.prototype에는 toJSON이 없지만, 위의 이유로 다른 엔진의 결과는 단정하지 않습니다.',
     'message·cause를 만드는 단계는 명세에서 NativeError 6개도 Error와 같습니다. 이 페이지는 그 근거로 일반화해 쓰며, 실제로 실행해 보인 NativeError는 RangeError를 new 없이 부르는 경우(예제 8)와 TypeError를 상속한 클래스의 인스턴스가 읽는 name(예제 1)뿐입니다.',
-    'Error.captureStackTrace, Error.isError, AggregateError 생성자와 errors 프로퍼티, SuppressedError, DOMException은 다루지 않습니다. 다른 realm의 Error와 instanceof는 realm 개념에서 다룹니다. [[ErrorData]] 내부 슬롯은 이 페이지의 예제에서 관찰되지 않으므로 instanceof 결과의 원인으로 쓰지 않습니다. Object.prototype.toString이 만드는 [object Error] 문자열은 타입 확인 방법 개념에서 다룹니다.',
+    'Error.captureStackTrace, AggregateError 생성자와 errors 프로퍼티, SuppressedError는 다루지 않습니다. DOMException과 Error.isError는 DOMException 개념에서 다룹니다. 다른 realm의 Error와 instanceof는 realm 개념에서 다룹니다. [[ErrorData]] 내부 슬롯은 이 페이지의 예제에서 관찰되지 않으므로 instanceof 결과의 원인으로 쓰지 않습니다. Object.prototype.toString이 만드는 [object Error] 문자열은 타입 확인 방법 개념에서 다룹니다.',
     '생성자를 직접 쓴 클래스를 new 없이 부르는 경우는 본문에서 명세의 단계만 밝히고(기본 생성자가 아니라 클래스 생성자의 호출 단계에서 TypeError가 납니다) 예제로 실행해 보이지 않습니다. 클래스 필드로 name을 정하는 방법, 옛 방식의 Error.call(this, message) 상속, message에 Symbol을 넘겼을 때의 TypeError, Error.prototype.toString을 객체가 아닌 this로 부를 때의 TypeError는 다루지 않습니다.',
     '명세 링크는 현재 초안(tc39.es/ecma262)을 가리킵니다. 본문의 영어 인용은 초안과 ES2026판에서 문장이 같은 것만 쓰고, 알고리즘 단계는 판마다 변수 이름이 달라 인용하지 않고 풀어 썼습니다.',
   ],

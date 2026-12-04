@@ -43,6 +43,7 @@ export const concept = {
     'property-order',
     'error-objects',
     'realm',
+    'dom-exception',
   ],
   examples: [
     {
@@ -123,7 +124,7 @@ export const concept = {
     'transfer 옵션과 transferable 객체, postMessage나 IndexedDB처럼 같은 알고리즘을 쓰는 다른 API, ArrayBuffer·typed array·SharedArrayBuffer는 다루지 않습니다.',
     'Error의 stack은 표준이 구현 정의 문자열로 두고, 표준은 아직 명세되지 않은 부가 데이터를 사용자 에이전트가 붙이도록 합니다(should). Chromium은 cause를 남겼지만 다른 브라우저는 확인하지 않았고 예제에도 넣지 않았습니다. 예제 6은 name을 바꾸려고 TypeError 서브클래스를 쓰지만, 에러 클래스 작성법과 Error 생성자·cause는 에러 객체 개념에서 다루고, stack 자체는 이 사이트에서 다루지 않습니다.',
     '예제는 모두 같은 문서(같은 realm)에서 structuredClone을 부른 결과입니다. 결과 객체는 this의 relevant realm에서 만들어져 그 realm의 Object.prototype 등을 프로토타입으로 가집니다. iframe 같은 다른 realm에서의 결과는 realm 개념에서 다룹니다.',
-    'DOMException 자체(이름·코드·WebIDL 정의)는 다루지 않습니다. 예제는 e.name과 instanceof DOMException만 확인하고, DOMException의 프로토타입 체인은 확인하지 않았습니다.',
+    'DOMException 자체(이름·코드·WebIDL 정의)는 DOMException 개념에서 다룹니다. 예제는 e.name과 instanceof DOMException만 확인하고, DOMException의 프로토타입 체인은 확인하지 않았습니다.',
     '[Serializable] 플랫폼 객체(Blob, DOMException 등)의 복제, 래퍼 객체(Object(1)), %Object.prototype% 자체의 복제, 배열·Map의 서브클래스는 다루지 않습니다.',
     'Promise와 WeakMap, Proxy는 DataCloneError가 나는 값의 예로만 언급합니다. Promise 개념은 복제를 다루지 않아 링크하지 않았습니다.',
     '예제는 오류를 보이려고 try…catch와 e.name을 씁니다. 오류 처리는 try/catch/finally 개념에서 다룹니다.',

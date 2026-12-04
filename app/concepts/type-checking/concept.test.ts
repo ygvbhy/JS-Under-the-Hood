@@ -690,6 +690,7 @@ describe('메타와 본문 조건', () => {
       'to-primitive',
       'data-types',
       'realm',
+      'dom-exception',
     ])
   })
 
