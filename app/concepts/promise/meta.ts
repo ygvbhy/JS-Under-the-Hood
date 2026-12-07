@@ -36,6 +36,7 @@ export const concept = {
     'iterable-for-of',
     'json',
     'promise-static-methods',
+    'promise-map-set-subclass',
   ],
   examples: [
     {
@@ -108,7 +109,7 @@ export const concept = {
     'CreateResolvingFunctions는 ES2025판까지 두 함수가 [[AlreadyResolved]] 슬롯으로 공유하는 alreadyResolved 레코드로, ES2026판부터 promiseOrEmpty 레코드의 [[Value]]를 empty로 바꾸는 방식으로 쓰여 있습니다. 두 번째 호출부터 무시되는 결과는 같습니다.',
     '시뮬레이터의 Job 목록과 "실행 중" 칸은 명세의 Job을 그림으로 나타낸 것이며 엔진이 쓰는 큐 자료구조가 아닙니다. 반응 표시는 PromiseReaction 레코드를 요약한 것입니다.',
     '[[PromiseIsHandled]]와 처리되지 않은 거부(HostPromiseRejectionTracker)는 호스트 동작이라 다루지 않으며, 예제는 모든 거부를 처리합니다.',
-    'Promise 서브클래싱과 Symbol.species, Promise.withResolvers, Promise.try는 다루지 않습니다.',
+    'Promise.withResolvers, Promise.try는 다루지 않습니다. Promise 서브클래싱과 Symbol.species는 Promise와 Map·Set의 상속 개념에서 다룹니다.',
     'try...catch는 try/catch/finally 개념에서 다루고, async/await는 async/await 개념에서 다룹니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],

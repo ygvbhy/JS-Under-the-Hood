@@ -34,6 +34,7 @@ export const concept = {
     'iterable-for-of',
     'async-await',
     'error-handling',
+    'promise-map-set-subclass',
   ],
   examples: [
     {
@@ -83,7 +84,7 @@ export const concept = {
     '시뮬레이터는 Promise.all만 그립니다. allSettled와 any는 같은 장부를 쓰는 변형이라 본문에서 설명합니다.',
     '시뮬레이터는 then이 내부적으로 만드는 새 프로미스를 그리지 않습니다.',
     '요소 함수의 AlreadyCalled 검사와 남은 개수를 1에서 시작하는 장치가 실제로 결과를 바꾸는 경우(프로미스 인스턴스의 then을 덮어써 콜백을 두 번 부르거나 반복이 끝나기 전에 부르는 경우)는 예제로 다루지 않고, 남은 개수에 대한 명세 NOTE와 두 장치의 동작만 설명합니다.',
-    '생성자의 resolve를 바꾼 경우와 Promise 서브클래싱은 다루지 않고, this가 생성자가 아닐 때 TypeError가 던져진다는 것은 한 문장으로만 언급합니다.',
+    '생성자의 resolve를 바꾼 경우는 다루지 않고, this가 생성자가 아닐 때 TypeError가 던져진다는 것은 한 문장으로만 언급합니다. Promise 서브클래싱(then과 Promise.resolve의 결과, 정적 메서드를 하위 클래스로 부른 결과)은 Promise와 Map·Set의 상속 개념에서 다룹니다.',
     'Promise.reject, Promise.withResolvers, Promise.try는 다루지 않습니다.',
     '처리되지 않은 거부 추적은 호스트 동작이라 다루지 않으며, 예제는 모든 거부를 처리합니다.',
     'async/await와 try...catch는 각각 async/await 개념과 try/catch/finally 개념에서 다룹니다.',

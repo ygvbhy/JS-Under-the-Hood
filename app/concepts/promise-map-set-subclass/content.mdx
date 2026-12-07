@@ -1,0 +1,328 @@
+`class LogSet extends Set`에서 `add`를 같은 이름으로 다시 정의하고(이 페이지에서는 이것을 덮어쓴다고 부릅니다) `new LogSet([1, 2, 2])`를 만들면, 코드에서 `add`를 직접 부르지 않았는데도 덮어쓴 `add`가 세 번 불립니다. `Promise`를 상속한 클래스에서는 `then`이 하위 클래스의 프로미스를 만들고, `Promise.resolve`는 받은 프로미스를 그대로 돌려줄 때도 있고 새로 만들 때도 있습니다.
+
+이 페이지는 내장 생성자를 상속했을 때 생성자와 메서드가 하위 클래스의 메서드를 어디서 어떻게 찾는지를 실행 결과로 확인합니다. `Set`·`Map` 생성자가 `add`·`set`을 부르는 규칙과 그 호출 시점, `then`·`catch`·`finally`가 결과 프로미스를 만드는 경로, `Promise.resolve`가 인수를 그대로 돌려주는 조건을 다룹니다. 클래스 상속과 `super()`, 파생 클래스의 필드가 초기화되는 순서는 [클래스 상속과 super](/concepts/class-inheritance)에서, 배열 메서드가 결과의 생성자를 고르는 species는 [내장 생성자 상속](/concepts/array-subclass)에서, well-known 심벌은 [심벌](/concepts/symbol)에서, `Set`과 `Map`은 [Set과 Map](/concepts/set-map)에서, 프로미스와 `finally`는 [프로미스](/concepts/promise)에서, 정적 메서드의 공통 뼈대는 [Promise 정적 메서드](/concepts/promise-static-methods)에서 보았습니다. `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서, `await`는 [async/await](/concepts/async-await)에서 다룹니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### Set과 Map 생성자는 새 인스턴스의 add와 set을 찾아 항목마다 부른다
+
+`new Set(iterable)`의 명세 단계는 이렇습니다. 먼저 `new.target`의 `prototype`을 프로토타입으로 하는 새 Set을 만듭니다(OrdinaryCreateFromConstructor). `iterable`이 `undefined`나 `null`이면 여기서 끝납니다. 아니면 그 새 Set에서 `add`를 읽고(`Get(set, "add")`), 호출할 수 없으면 TypeError를 던집니다. 그다음 이터레이터를 얻어 항목을 하나씩 꺼내며, 읽어 둔 `add`를 `this`가 그 새 Set이 되도록 불러 항목을 넘깁니다.
+
+`add`는 새 Set의 프로토타입 체인에서 찾습니다. `new LogSet(...)`이면 새 Set의 프로토타입이 `LogSet.prototype`이므로, `LogSet.prototype`에 정의한 `add`가 `Set.prototype.add`보다 먼저 나옵니다. 덮어써도 `Set.prototype.add`는 그대로 있고, 프로토타입 체인에서 하위 클래스의 `add`가 먼저 찾아질 뿐입니다. 그래서 `LogSet`이 `add`를 덮어쓰면 생성자가 그 `add`를 부릅니다. 항목마다 부르므로 같은 값이 두 번 있어도 `add`는 두 번 불립니다. 예제 1의 `new LogSet([1, 2, 2])`는 `add`를 세 번 부르고(첫 줄 `3:add 1,add 2,add 2`), 이미 들어 있는 두 번째 `2`에서도 부릅니다. 덮어쓴 `add`가 `super.add(v)`로 원래 `add`를 부르므로 Set에는 1과 2만 들어가 `size`는 2이고, `s instanceof LogSet`은 true입니다.
+
+`new Map(iterable)`도 같은 순서입니다. 인수가 `undefined`나 `null`이 아니면 새 Map에서 `set`을 읽고(호출할 수 없으면 TypeError), AddEntriesFromIterable이 이터레이터에서 항목을 하나씩 꺼내 처리합니다. 항목이 객체가 아니면 TypeError를 던지고(확인용 코드로 `new Map([1])`을 실행하면 TypeError입니다), 객체이면 프로퍼티 `"0"`과 `"1"`을 읽어 키와 값으로 삼아 `set`을 `this`가 그 새 Map이 되도록 부릅니다. 예제 1의 `new LogMap([['a', 1], ['b', 2]])`는 `set`을 두 번 부릅니다(셋째 줄 `2:set a,set b 2`에서 앞의 `2:set a,set b`가 호출 기록이고 끝의 `2`는 `m.size`입니다).
+
+### add와 set은 이터레이터를 얻기 전에 한 번 찾는다
+
+인수가 `undefined`나 `null`이 아니면 `add`(Map은 `set`)를 읽는 일은 이터레이터를 얻기 전에, 그리고 한 번만 일어납니다. 읽은 값이 함수가 아니면 항목이 하나도 없어도 TypeError입니다. 인수가 없거나 `null`이면 읽지 않습니다.
+
+예제 2의 `NoAdd`는 `NoAdd.prototype.add = undefined`로 `add`를 함수가 아니게 만든 `Set` 하위 클래스입니다. 첫 줄 `TypeError`는 `new NoAdd([1])`의 결과입니다. 둘째 줄 `0 0`은 `new NoAdd().size`와 `new NoAdd(null).size`입니다. 이 둘은 `try`로 감싸지 않았으므로 `add`를 찾아 호출 가능한지 검사했다면 잡히지 않은 TypeError로 끝났을 것이고, 출력이 `0 0`이라는 것은 이 두 호출이 그 검사에 이르지 않는다는 것만 보입니다. `add`를 읽지도 않는다는 것은 아래 getter 확인용 코드가 보입니다. 셋째 줄 `TypeError`는 원소가 없는 `new NoAdd([])`의 결과이고, 원소가 없어도 찾는다는 것까지만 보입니다. "이터레이터를 얻기 전"과 "한 번"은 예제로 구별되지 않으므로 확인용 코드로 봅니다.
+
+`G.prototype`에 `add` 접근자 프로퍼티를 정의해 읽힐 때마다 횟수를 세고 `Set.prototype.add`를 돌려주게 한 뒤 `new G([1, 2, 3])`을 만들면, 접근자(getter)는 한 번만 불리고 `size`는 3입니다. 항목이 세 개여도 `add`를 읽는 것은 한 번이고, 읽어 둔 함수를 항목마다 부르는 것입니다. 읽는 시점은 호출을 기록하는 `Symbol.iterator` 메서드를 가진 이터러블을 넘기면 보입니다. `Set` 하위 클래스에서 `add` getter를 두면 기록은 `get add,iter` 순서이고, `Map` 하위 클래스에서 `set` getter를 두면 `get set,iter` 순서입니다. `add`나 `set`을 찾는 것이 이터레이터를 얻기 전입니다. 같은 `G`로 `new G()`와 `new G(null)`을 만들어도 getter가 불린 횟수는 늘지 않고 1 그대로이므로, 인수가 없거나 `null`이면 `add`를 읽지 않습니다. `set`이 함수가 아닌 `Map` 하위 클래스의 `new NoSet([])`도 TypeError입니다.
+
+### 그 호출은 super() 안에서 일어나서 생성자의 나머지 본문보다 먼저다
+
+예제 3의 `Count`는 생성자에서 `super(items)` 다음에 `this.count = 0`을 씁니다. `super(items)`는 부모 `Set`의 `[[Construct]]`를 부르고, 위에서 본 항목마다의 `add` 호출은 그 안에서 일어납니다. 그래서 `add` 호출은 `super(items)`가 돌아오기 전이고 `this.count = 0`보다 먼저입니다. `Count`의 `add` 메서드는 전역 `adds`를 1 올리고 `this.count`에 1을 더합니다. `new Count([1, 2])` 뒤 첫 줄 `2 0 2`는 `adds`가 2라서 `add`가 두 번 불렸다는 뜻입니다. 그 두 번의 호출 동안에는 `this.count`가 아직 없어서 `undefined + 1`이 `NaN`을 만들었고(확인용 코드로 `add`가 1을 더한 뒤 `String(this.count)`를 기록하게 한 하위 클래스로 `new X([1, 2])`를 실행하면 기록이 `NaN,NaN`입니다), 그 뒤 본문의 `this.count = 0`이 0을 다시 대입했습니다. `size`는 2입니다. 이어서 `c.add(3)`을 직접 부른 뒤 둘째 줄 `3 1 3`은 `adds` 3, `count` 1, `size` 3입니다.
+
+클래스 필드로 둔 `add`는 다릅니다. `FieldAdd`는 `add = function (v) { ... }`를 인스턴스 필드로 둡니다. 파생 클래스의 인스턴스 필드는 `super()`가 돌아온 뒤에 정의되므로(SuperCall이 부모의 `[[Construct]]`가 돌아온 뒤 InitializeInstanceElements를 수행합니다), `Set` 생성자가 `add`를 읽을 때 그 필드는 아직 없습니다. 이때는 프로토타입 체인의 `Set.prototype.add`가 쓰입니다. 예제 3의 셋째 줄 `0 1`은 `new FieldAdd([1])` 뒤 필드 함수가 생성 중에 0번 불렸고 항목은 들어가 `size`가 1이라는 뜻입니다. 부모 생성자가 하위 클래스의 메서드를 부르고 필드는 나중에 정의되는 같은 순서를 [클래스 상속과 super](/concepts/class-inheritance#필드-초기화-순서)의 필드 초기화 순서 절과 그 페이지의 예제 7에서 보았습니다. private 필드(`#n`)도 `super()`가 돌아온 뒤에 정의됩니다(private 필드 자체는 [클래스는 함수다](/concepts/class-basics)에서 보았습니다). 확인용 코드로 `#n = 0`을 둔 `Set` 하위 클래스 `Pv`의 `add`가 `this.#n++`을 하게 하면, `new Pv([1])`은 `add`가 `super()` 안에서 `#n`이 생기기 전에 불려 TypeError이고, `add`를 부르지 않는 `new Pv().size`는 0입니다.
+
+정리하면 프로토타입 체인에서 찾은 `add`·`set`이 생성 중에 불리는 것은 인수가 `undefined`나 `null`이 아니고 이터러블이 항목을 낼 때, 그 항목마다입니다(`Map`은 항목이 객체일 때). 빈 이터러블이면 찾기만 하고 부르지 않습니다(확인용 코드로 호출 횟수를 세는 `Set` 하위 클래스에 `new L([])`를 실행하면 0번입니다). 필드로 둔 `add`는 `Set` 생성자 안에서는 쓰이지 않습니다.
+
+### then은 species로 결과 프로미스의 생성자를 고른다
+
+`p.then(f)`는 결과가 될 새 프로미스를 만들기 전에 SpeciesConstructor로 생성자를 고릅니다. SpeciesConstructor는 `p.constructor`를 읽습니다. 값이 `undefined`이면 기본 생성자 `Promise`를 쓰고, 객체이면 그 `Symbol.species`를 읽어 `undefined`나 `null`이면 기본 생성자를, 생성자이면 그 값을 쓰고, 생성자가 아니면 TypeError를 던집니다. `constructor`가 `undefined`도 객체도 아니어도 TypeError입니다. 확인용 코드로 `Symbol.species` getter가 화살표 함수를 돌려주는 `Promise` 하위 클래스 `B`의 `B.resolve(1).then(function () {})`를 실행하면 TypeError이고, `p = Promise.resolve(1)`에 `p.constructor = 1`을 둔 뒤 `p.then(function () {})`를 실행해도 TypeError입니다. 고른 생성자로 결과 프로미스를 만듭니다(NewPromiseCapability). 배열 메서드가 결과 배열의 생성자를 고르는 species는 [내장 생성자 상속](/concepts/array-subclass)에서 보았고, well-known 심벌은 [심벌](/concepts/symbol)에서 보았습니다.
+
+`Promise`에는 `this`를 돌려주는 정적 접근자 `Symbol.species`가 있고 하위 클래스는 이를 상속합니다. 확인용 코드로 `Promise[Symbol.species] === Promise`와 `MyP[Symbol.species] === MyP`를 실행하면 둘 다 true입니다. 그래서 `MyP`의 프로미스에 부른 `then`은 기본으로 `MyP` 프로미스를 만듭니다. 예제 4의 `MyP`는 생성자가 불릴 때마다 `made`를 1 올립니다. `MyP.resolve(1)`이 하나, `p.then(...)`의 결과 프로미스가 하나여서 첫 줄 `2 true true`의 `made`는 2이고, `p instanceof MyP`와 `q instanceof MyP`가 모두 true입니다.
+
+`Symbol.species`를 바꾸면 `then`의 결과가 바뀝니다. `PlainThen`은 `static get [Symbol.species]() { return Promise; }`를 정의합니다. `PlainThen.resolve(1)`의 결과 `r`은 `PlainThen`입니다(`resolve`는 호출한 `this`로 프로미스를 만들기 때문입니다). 하지만 `r.then(...)`의 결과는 species가 `Promise`라서 `PlainThen`이 아닙니다. 둘째 줄 `true false false`는 `r instanceof PlainThen`이 true이고 `r.then(...)`과 `r.catch(...)`의 결과는 `PlainThen`이 아니라는 뜻입니다. 확인용 코드로 `Object.getPrototypeOf(PlainThen.resolve(1).then(f)) === Promise.prototype`을 실행하면 true이므로, 결과는 하위 클래스가 아닌 기본 `Promise`의 인스턴스입니다.
+
+`then`은 고른 생성자 `C`를 `new C(executor)`로 불러 결과 프로미스를 만듭니다(NewPromiseCapability). `C`의 생성자는 넘겨받은 executor를 호출해 호출 가능한 `resolve`·`reject` 함수를 넘겨주어야 하고, `new C(executor)`가 돌아온 뒤에도 그 두 함수를 받지 못했으면 TypeError입니다. `Promise.resolve`도 호출한 생성자로 같은 방식으로 새 프로미스를 만듭니다. 그래서 생성자의 매개변수 모양을 바꾼 하위 클래스는 이 경로에서 실패합니다. 확인용 코드로 `class Fixed extends Promise { constructor(ms) { super(function (res) { res(ms); }); } }`를 정의하면, 이 생성자는 받은 executor를 쓰지 않으므로 `Fixed.resolve(1)`과 `new Fixed(5).then(function () {})`를 실행했을 때 둘 다 TypeError입니다.
+
+### catch와 finally는 this의 then을 불러 그 결과를 돌려준다
+
+`p.catch(onRejected)`는 명세에서 `p`의 `then`을 `undefined`와 `onRejected`로 불러(Invoke) 그 결과를 돌려줍니다. `p.finally(onFinally)`도 마지막 단계에서 `p`의 `then`을 불러 그 결과를 돌려줍니다. 그래서 `then`을 덮어쓰지 않은 하위 클래스에서는 `catch`와 `finally`의 결과도 `then`이 만든 프로미스이고, 앞 절의 species를 따릅니다. 덮어쓴 `then`이 있으면 그 `then`이 돌려준 값이 그대로 결과입니다. 확인용 코드로 `then() { return marker; }`를 정의한 하위 클래스의 프로미스 `u`에서 `u.catch(f) === marker`와 `u.finally(f) === marker`를 실행하면 둘 다 true입니다. 예제 4의 둘째 줄 셋째 값(`r.catch(...)`의 결과가 `PlainThen`이 아님)은 `catch`의 결과도 `PlainThen`이 아니라는 것만 보이고, `catch`가 `then`을 부른다는 것은 이 확인용 코드가 보입니다. `finally`가 부르는 `then`의 설명은 [프로미스](/concepts/promise)의 `finally` 절에서 보았습니다.
+
+`finally`는 `then`을 부르기 전에 SpeciesConstructor로 생성자도 고릅니다. 이 생성자는 `onFinally`가 돌려준 값을 PromiseResolve로 감쌀 때만 쓰이고, `finally`가 돌려주는 프로미스를 만드는 것은 `then`입니다.
+
+### Promise.resolve는 인수가 프로미스이고 constructor가 같을 때만 인수를 그대로 돌려준다
+
+`Promise.resolve(x)`는 호출한 `this`를 생성자 `C`로 해서 PromiseResolve(C, x)를 합니다. PromiseResolve는 `x`가 프로미스이고 `x.constructor`를 읽은 값이 `C`와 SameValue이면 `x`를 그대로 돌려줍니다. 아니면 `C`로 새 프로미스를 만들어 `x`로 resolve합니다. `instanceof`로 검사하지 않고 `constructor` 프로퍼티의 값을 비교합니다. [프로미스](/concepts/promise)에서 `Promise.resolve(inner) === inner`가 true인 것을 보았는데, 이것은 `inner.constructor`가 `Promise`인 프로미스에 `Promise.resolve`를 부른 경우입니다.
+
+예제 5의 `mp`는 `MyP.resolve(1)`이고 `pp`는 `Promise.resolve(1)`입니다. 첫 줄 `false true`는 `Promise.resolve(mp) === mp`가 false이고 `MyP.resolve(mp) === mp`가 true라는 뜻입니다. `mp`는 프로토타입 체인으로 `constructor`가 `MyP`이므로 `Promise`와 같지 않아 새 프로미스를 만들고, `MyP`와는 같아 그대로 돌려줍니다. 확인용 코드로 `mp instanceof Promise`를 실행하면 true입니다. `Promise`의 인스턴스인데도 `Promise.resolve(mp)`가 새 프로미스를 돌려주는 것이므로 비교하는 것은 `instanceof`가 아닙니다. 둘째 줄 `true false true`는 반대로 `Promise.resolve(pp) === pp`가 true, `MyP.resolve(pp) === pp`가 false이고, `MyP.resolve(pp)`의 결과는 `MyP`라는 뜻입니다.
+
+비교하는 값이 `constructor` 프로퍼티라는 것은 확인용 코드로 보입니다. `mp.constructor = Promise`로 `mp`에 자기 프로퍼티를 두면 `Promise.resolve(mp) === mp`가 true가 되고 `MyP.resolve(mp) === mp`는 false가 됩니다. `mp`의 프로토타입은 그대로입니다. 또 인수가 프로미스여야 합니다. 여기서 프로미스는 `then`을 가진 객체(thenable)가 아니라 프로미스의 내부 상태 슬롯을 가진 실제 프로미스 객체입니다(명세의 IsPromise). `{ constructor: Promise, then(res) { res(1); } }`인 객체 `o`는 `constructor`가 `Promise`이고 thenable이지만 프로미스가 아니므로 `Promise.resolve(o) === o`는 false이고, 결과는 프로미스입니다(`Promise.resolve(o) instanceof Promise`는 true).
+
+`MyP.all([])`처럼 정적 메서드를 하위 클래스로 부르면 결과도 하위 클래스 프로미스입니다. 확인용 코드로 `MyP.all([]) instanceof MyP`와 `MyP.race([]) instanceof MyP`를 실행하면 둘 다 true입니다. 호출한 생성자로 결과 프로미스를 만드는 단계는 [Promise 정적 메서드](/concepts/promise-static-methods)의 공통 뼈대에서 보았습니다.
+
+하위 클래스 프로미스를 await하면 어떤 경로를 타는지는 [async/await](/concepts/async-await)에서 다룹니다.
+
+### Map과 Set의 메서드는 species를 읽지 않는다
+
+`Map`과 `Set`에도 `this`를 돌려주는 `Symbol.species` 접근자가 있지만, ES2026판 명세에서 이 접근자를 읽는 `Map`·`Set`의 메서드는 없습니다. 새 `Set`을 돌려주는 ES2025판의 `union` 같은 메서드도 species를 읽지 않고 `Set.prototype`을 프로토타입으로 결과를 만듭니다.
+
+### 정리표
+
+호출마다 하위 클래스의 메서드를 어디서 찾는지를 정리하면 이렇습니다. 칸의 내용은 예제와 위의 확인용 코드로 확인했습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="내장 생성자가 하위 클래스의 메서드를 찾는 곳 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'연산'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'찾는 것'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'하위 클래스에서 일어나는 일'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'new Set(iterable)'}</td>
+        <td className="border-border border px-3 py-2">{'새 인스턴스의 add(한 번)'}</td>
+        <td className="border-border border px-3 py-2">
+          {'프로토타입에 정의한 add가 항목마다 불림'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'new Map(iterable)'}</td>
+        <td className="border-border border px-3 py-2">{'새 인스턴스의 set(한 번)'}</td>
+        <td className="border-border border px-3 py-2">
+          {'프로토타입에 정의한 set이 항목마다 불림'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'then'}</td>
+        <td className="border-border border px-3 py-2">
+          {'this의 constructor와 그 Symbol.species'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'species 생성자로 결과를 만듦(기본은 하위 클래스)'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'catch·finally'}</td>
+        <td className="border-border border px-3 py-2">{'this의 then'}</td>
+        <td className="border-border border px-3 py-2">{'then이 돌려준 값을 결과로 돌려줌'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Promise.resolve(x)'}</td>
+        <td className="border-border border px-3 py-2">{'x의 constructor'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            'x가 프로미스이고 x.constructor가 호출한 생성자(this)와 같으면 x 그대로, 아니면 새 프로미스'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Map·Set의 메서드'}</td>
+        <td className="border-border border px-3 py-2">{'없음'}</td>
+        <td className="border-border border px-3 py-2">{'species를 읽지 않음(ES2026판 명세)'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+`Promise.all` 같은 정적 메서드가 호출한 생성자의 `resolve` 메서드를 읽는 단계(GetPromiseResolve)와 `resolve`를 바꾼 경우는 다루지 않습니다. 하위 클래스 프로미스를 `await`하는 경로는 [async/await](/concepts/async-await)에서 다룹니다. `WeakMap`·`WeakSet`, ES2025판의 `Set.prototype.union` 같은 새 메서드(결과가 species를 읽지 않는다는 것만 위에서 썼습니다), ES2024판의 `Map.groupBy`, `RegExp` 상속, `Reflect.construct`, species가 `Promise`나 하위 클래스가 아닌 생성자를 돌려주는 경우, 성능도 다루지 않습니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 예제 2는 `try`와 `catch`로 오류의 이름을 출력하는데, 이 문법은 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 예제 1: Set과 Map 생성자가 부르는 add와 set
+
+```js file=./examples/set-adder.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '0: / 2 true / 0: 2',
+    '3:add 1,add 2,add 2 / 2 true / 2:set a,set b 2',
+    '2:add 1,add 2 / 2 true / 2:set a,set b 2',
+  ]}
+  answer={1}
+  explanation="Set과 Map 생성자는 항목마다 새 인스턴스의 프로토타입 체인에서 찾은 add와 set을 부르고, 이미 들어 있는 값에도 add를 부릅니다. 그래서 add는 세 번, set은 두 번 불리고 size는 2입니다. 덮어쓴 메서드를 부르지 않는다고 보는 모델은 호출 기록이 비는 첫째 선택지, 중복을 먼저 걸러 낸다고 보는 모델은 add가 두 번 불리는 셋째 선택지가 됩니다."
+/>
+
+### 예제 2: add가 함수가 아닐 때
+
+```js file=./examples/missing-adder.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['TypeError / 0 0 / TypeError', 'ok / 0 0 / ok', 'TypeError / 0 0 / ok']}
+  answer={0}
+  explanation="Set 생성자는 인수가 undefined나 null이 아니면 add를 찾고, 함수가 아니면 TypeError를 던집니다. 원소가 없는 빈 배열이어도 찾으므로 첫째 줄과 셋째 줄이 TypeError이고, 인수가 없거나 null이면 add를 찾지 않아 둘째 줄이 0 0입니다. 함수가 아니면 Set.prototype.add를 쓴다고 보는 모델은 오류 없이 ok가 나오는 둘째 선택지, 원소를 넣을 때만 찾는다고 보는 모델은 셋째 줄이 ok인 셋째 선택지가 됩니다."
+/>
+
+### 예제 3: add가 불리는 시점
+
+```js file=./examples/adder-timing.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '2 2 2 / 3 3 3 / 0 1',
+    '0 0 2 / 1 1 3 / 0 1',
+    '2 0 2 / 3 1 3 / 0 1',
+    '2 0 2 / 3 1 3 / 1 1',
+  ]}
+  answer={2}
+  explanation="Set 생성자는 super(items) 안에서 add를 부르므로 add는 생성자의 나머지 본문보다 먼저 두 번 불립니다. 그 뒤 this.count = 0이 count에 0을 다시 대입해 첫 줄이 2 0 2이고, c.add(3) 뒤 둘째 줄은 3 1 3입니다. 클래스 필드로 둔 add는 super() 뒤에 정의되어 생성 중에는 쓰이지 않으므로 필드 함수는 0번 불리고 size는 1입니다. 본문이 끝난 뒤 add가 불린다고 보면 count가 2가 되고, 생성 중에는 덮어쓴 add를 부르지 않는다고 보면 adds가 0이 되며, 필드도 생성 중에 불린다고 보면 셋째 줄이 1 1이 됩니다."
+/>
+
+### 예제 4: then의 결과와 Symbol.species
+
+```js file=./examples/promise-species.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '2 true true / true false false',
+    '1 true false / true false false',
+    '2 true true / true true true',
+  ]}
+  answer={0}
+  explanation="then은 SpeciesConstructor로 결과 프로미스의 생성자를 고르고, MyP는 Symbol.species를 상속해 MyP를 돌려받습니다. 그래서 MyP 생성자는 resolve와 then에서 두 번 불리고 결과 q도 MyP입니다. PlainThen은 species가 Promise라서 then과 catch의 결과가 PlainThen이 아닙니다. then이 늘 Promise를 만든다고 보면 첫 줄이 1 true false가 되고, species를 읽지 않고 constructor를 그대로 쓴다고 보면 둘째 줄이 true true true가 됩니다."
+/>
+
+### 예제 5: Promise.resolve가 인수를 그대로 돌려줄 때
+
+```js file=./examples/promise-resolve.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true / true true false',
+    'true true / true false true',
+    'false true / true false true',
+  ]}
+  answer={2}
+  explanation="Promise.resolve는 인수가 프로미스이고 그 constructor가 호출한 생성자와 같을 때만 인수를 그대로 돌려줍니다. mp의 constructor는 MyP라서 Promise.resolve(mp)는 새 프로미스이고 MyP.resolve(mp)는 mp 그대로입니다. pp는 반대로 Promise.resolve(pp)만 그대로이고 MyP.resolve(pp)는 MyP 프로미스를 새로 만듭니다. 프로미스면 늘 그대로 돌려준다고 보면 === 비교가 모두 true가 되고, instanceof로 비교한다고 보면 Promise.resolve(mp) === mp가 true가 되어 첫 줄이 true true가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다. "모델"은 결과가 틀린 규칙을 가정하고 예제를 고쳐 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 1: Set과 Map 생성자가 부르는 add와 set'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'3:add 1,add 2,add 2 / 2 true / 2:set a,set b 2'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: add가 함수가 아닐 때'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError / 0 0 / TypeError'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: add가 불리는 시점'}</td>
+        <td className="border-border border px-3 py-2">{'2 0 2 / 3 1 3 / 0 1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: then의 결과와 Symbol.species'}</td>
+        <td className="border-border border px-3 py-2">{'2 true true / true false false'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 5: Promise.resolve가 인수를 그대로 돌려줄 때'}
+        </td>
+        <td className="border-border border px-3 py-2">{'false true / true false true'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `3:add 1,add 2,add 2`는 `new LogSet([1, 2, 2])`가 덮어쓴 `add`를 세 번, 중복인 `2`에서도 불렀다는 것입니다. 둘째 줄 `2 true`는 `size`가 2이고 `s instanceof LogSet`이 true라는 것입니다. 셋째 줄 `2:set a,set b 2`는 `LogMap`의 `set`이 두 번 불리고 `m.size`가 2라는 것입니다.
+
+모델 A(생성자는 덮어쓴 메서드를 부르지 않는다)는 호출 기록을 남기는 두 줄을 지워 실행한 값 `0: / 2 true / 0: 2`로 첫째·셋째 줄이 다릅니다(×○×). 모델 B(중복은 `add`를 부르기 전에 걸러진다)는 입력을 `[1, 2]`로 바꿔 실행한 값 `2:add 1,add 2 / 2 true / 2:set a,set b 2`로 첫째 줄만 다릅니다(×○○). 둘째 줄은 어느 모델도 가르지 않습니다.
+
+### 예제 2
+
+첫 줄 `TypeError`는 `add`가 `undefined`인 `NoAdd`에 항목을 넘긴 `new NoAdd([1])`의 결과입니다. 둘째 줄 `0 0`은 인수가 없거나 `null`인 `new NoAdd()`와 `new NoAdd(null)`의 `size`입니다. 이 둘은 `try`로 감싸지 않았으므로 `add`를 찾아 호출 가능한지 검사했다면 잡히지 않은 TypeError로 끝났을 것이고, 이 줄은 호출 가능한지 검사하는 단계에 이르지 않았다는 것만 보입니다. `add`를 읽지도 않는다는 것은 위의 getter 확인용 코드가 보입니다. 셋째 줄 `TypeError`는 원소가 없는 `new NoAdd([])`가 `add`를 찾아 TypeError를 던졌다는 것입니다.
+
+모델 A(함수가 아니면 `Set.prototype.add`를 쓴다)는 `NoAdd.prototype.add = undefined;` 줄을 지워 실행한 값 `ok / 0 0 / ok`로 첫째·셋째 줄이 다릅니다(×○×). 모델 B(원소를 넣을 때만 `add`를 찾는다)는 `new NoAdd([])`를 `new NoAdd()`로 바꿔 실행한 값 `TypeError / 0 0 / ok`로 셋째 줄만 다릅니다(○○×). 둘째 줄은 두 모델을 가르지 않고, 호출 가능한지 검사하는 단계에 이르지 않았다는 것만 보입니다. 셋째 줄은 원소가 없어도 찾는다는 것까지만 보이고, 한 번만 찾는다는 것과 이터레이터를 얻기 전에 찾는다는 것은 위의 확인용 코드가 보입니다.
+
+### 예제 3
+
+첫 줄 `2 0 2`는 `new Count([1, 2])` 뒤 `adds`가 2, `count`가 0, `size`가 2라는 것입니다. 둘째 줄 `3 1 3`은 `c.add(3)` 뒤의 값입니다. 셋째 줄 `0 1`은 필드로 둔 `add`가 생성 중에 0번 불렸고 `size`가 1이라는 것입니다.
+
+모델 A(생성자 본문이 끝난 뒤 `add`가 불린다)는 `super(items); this.count = 0;`을 `super(); this.count = 0;` 뒤에 항목마다 `this.add(v)`를 부르는 줄이 오도록 바꿔 실행한 값 `2 2 2 / 3 3 3 / 0 1`로 첫째·둘째 줄이 다릅니다(××○). 모델 B(필드로 둔 `add`도 생성 중에 불린다)는 `new FieldAdd([1])`을 `new FieldAdd();` 다음에 `f.add(1);`을 부르도록 바꿔 실행한 값 `2 0 2 / 3 1 3 / 1 1`로 셋째 줄만 다릅니다(○○×). 모델 C(생성 중에는 덮어쓴 `add`를 부르지 않는다)는 `super(items);`를 `Set.prototype.add`를 직접 부르는 반복으로 바꿔 실행한 값 `0 0 2 / 1 1 3 / 0 1`로 첫째·둘째 줄이 다릅니다(××○). 셋째 줄은 모델 B만 가릅니다.
+
+### 예제 4
+
+첫 줄 `2 true true`는 `MyP` 생성자가 두 번 불렸고 `p`와 `q`가 모두 `MyP`라는 것입니다. 둘째 줄 `true false false`는 `PlainThen.resolve(1)`의 결과는 `PlainThen`이지만 `then`과 `catch`의 결과는 `PlainThen`이 아니라는 것입니다.
+
+모델 A(`then`은 늘 `Promise`를 만든다)는 `p.then(...)`을 `Promise.prototype.then.call(Promise.resolve(p), ...)`로 바꿔 실행한 값 `1 true false / true false false`로 첫 줄만 다릅니다(×○). 모델 B(`then`은 species가 아니라 `constructor`를 그대로 쓴다)는 `PlainThen`의 `Symbol.species` 접근자를 지워 실행한 값 `2 true true / true true true`로 둘째 줄만 다릅니다(○×). 둘째 줄의 셋째 값은 `catch`의 결과가 `PlainThen`이 아니라는 것만 보이고, `catch`가 `then`을 부른다는 것은 확인용 코드의 몫입니다.
+
+### 예제 5
+
+첫 줄 `false true`는 `Promise.resolve(mp)`는 새 프로미스, `MyP.resolve(mp)`는 `mp` 그대로라는 것입니다. 둘째 줄 `true false true`는 `Promise.resolve(pp)`는 `pp` 그대로, `MyP.resolve(pp)`는 `pp`가 아니라 `MyP` 프로미스라는 것입니다.
+
+모델 A(프로미스면 그대로 돌려준다)는 예제 앞에서 `Promise.resolve`를 인수가 `Promise`의 인스턴스이면 그대로 돌려주도록 바꿔 실행한 값 `true true / true true false`로 두 줄이 모두 다릅니다(××). 모델 B(`instanceof`로 검사한다)는 `Promise.resolve`를 인수가 `this`의 인스턴스이면 그대로 돌려주도록 바꿔 실행한 값 `true true / true false true`로 첫 줄만 다릅니다(×○). 모델 B를 가르는 것은 첫 줄의 `Promise.resolve(mp) === mp`입니다. `mp`는 `Promise`의 인스턴스이지만 `constructor`가 `MyP`라서 새 프로미스가 만들어집니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="super(items) 뒤에 초기화하면 덮어쓴 add에서 그 값을 쓸 수 있다">
+
+덮어쓴 `add`는 `super(items)` 안에서 먼저 불리고, 그 뒤의 본문이 실행됩니다. 예제 3에서 `new Count([1, 2])` 뒤 `add`는 두 번 불렸지만(`adds`가 2) `count`는 본문의 `this.count = 0`이 다시 대입한 0이었습니다. 본문이 끝난 뒤 `add`가 불린다고 보는 모델 A와, 생성 중에는 덮어쓴 `add`를 부르지 않는다고 보는 모델 C는 모두 정답과 다른 출력을 냈습니다.
+
+</Callout>
+
+<Callout type="misconception" title="Promise 하위 클래스의 then은 Promise를 돌려준다">
+
+`then`의 결과는 `p.constructor`의 `Symbol.species`가 정한 생성자로 만들어지고, 하위 클래스는 기본으로 자기 자신을 돌려받습니다. 예제 4의 첫 줄에서 `p.then(...)`의 결과 `q`는 `MyP`였습니다. `Symbol.species`를 `Promise`로 바꾼 `PlainThen`에서만 결과가 `PlainThen`이 아니었습니다. `then`이 늘 `Promise`를 만든다고 보는 모델 A는 첫 줄이 `1 true false`가 되어 정답과 다릅니다.
+
+</Callout>
+
+<Callout type="misconception" title="Promise.resolve는 프로미스를 받으면 늘 그대로 돌려준다">
+
+`Promise.resolve`가 인수를 그대로 돌려주는 것은 인수가 프로미스이고 그 `constructor` 프로퍼티가 호출한 생성자와 같을 때입니다. 예제 5에서 `mp`는 `Promise`의 인스턴스인데도 `Promise.resolve(mp) === mp`는 false였고, `MyP.resolve(pp)`도 `pp`가 아니라 `MyP` 프로미스였습니다. 프로미스면 늘 그대로 돌려준다고 보는 모델 A와 `instanceof`로 검사한다고 보는 모델 B는 모두 정답과 다른 출력을 냈습니다.
+
+</Callout>
