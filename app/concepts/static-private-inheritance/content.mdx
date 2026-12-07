@@ -46,7 +46,7 @@ staticElements는 지금 평가하는 그 클래스 본문의 요소만 모읍�
 
 ### 이 페이지가 다루지 않는 것
 
-인스턴스의 private 접근자(getter와 setter)는 [클래스의 getter와 setter](/concepts/class-accessors)에서 다루고, static private 접근자는 다루지 않습니다. 클래스 밖에서의 사용, 중복 선언, `delete this.#x`, 선언하지 않은 이름처럼 private 이름의 문법 오류는 실행 전에 SyntaxError로 걸러지므로 예제로 보이지 않습니다. 계산된 이름, 데코레이터와 `accessor` 키워드, 서브클래스마다 따로 상태를 두는 방법, 다른 realm은 다루지 않습니다. 부모 생성자가 다른 객체를 `return`하면 파생 클래스의 private 요소는 `super()`가 돌려준 그 객체에 더해지므로, 그 클래스가 만들지 않은 객체도 `#x`를 가질 수 있습니다. 그래서 `#x in o`가 `true`라는 것은 `o`에 그 이름이 더해졌다는 뜻이지 그 클래스가 `o`를 만들었다는 뜻은 아닙니다. 이 경우의 세부와, 웹 브라우저 호스트가 일부 특수한 호스트 객체에 private 요소가 더해지는 것을 막을 수 있게 하는 HostEnsureCanAddPrivateElement는 다루지 않습니다. 필드 초기화 순서의 세부는 [클래스 상속과 super](/concepts/class-inheritance)에서, 프록시로 감싼 객체에서 private 접근이 실패하는 경우는 [Proxy와 Reflect](/concepts/proxy-reflect)에서 다룹니다.
+인스턴스의 private 접근자(getter와 setter)는 [클래스의 getter와 setter](/concepts/class-accessors)에서 다루고, static private 접근자는 다루지 않습니다. 클래스 밖에서의 사용, 중복 선언, `delete this.#x`, 선언하지 않은 이름처럼 private 이름의 문법 오류는 실행 전에 SyntaxError로 걸러지므로 예제로 보이지 않습니다. 공개 요소의 계산된 이름은 [클래스의 계산된 키](/concepts/class-computed-keys)에서 다룹니다. 데코레이터와 `accessor` 키워드, 서브클래스마다 따로 상태를 두는 방법, 다른 realm은 다루지 않습니다. 부모 생성자가 다른 객체를 `return`하면 파생 클래스의 private 요소는 `super()`가 돌려준 그 객체에 더해지므로, 그 클래스가 만들지 않은 객체도 `#x`를 가질 수 있습니다. 그래서 `#x in o`가 `true`라는 것은 `o`에 그 이름이 더해졌다는 뜻이지 그 클래스가 `o`를 만들었다는 뜻은 아닙니다. 이 경우의 세부와, 웹 브라우저 호스트가 일부 특수한 호스트 객체에 private 요소가 더해지는 것을 막을 수 있게 하는 HostEnsureCanAddPrivateElement는 다루지 않습니다. 필드 초기화 순서의 세부는 [클래스 상속과 super](/concepts/class-inheritance)에서, 프록시로 감싼 객체에서 private 접근이 실패하는 경우는 [Proxy와 Reflect](/concepts/proxy-reflect)에서 다룹니다.
 
 ## 예제
 

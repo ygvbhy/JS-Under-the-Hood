@@ -1,0 +1,313 @@
+클래스 본문에 `[key()] = val()`이라고 쓰면 `key()`는 `new`를 할 때마다 불리지 않고, 클래스를 정의할 때 한 번 불립니다.
+
+이 페이지는 클래스 요소의 계산된 키(computed key)가 언제 평가되고, 그 요소의 값(필드 초기화 식과 static 블록)은 언제 실행되는지를 실행 결과로 설명합니다. 키는 클래스를 정의할 때 소스 순서대로 평가되고, 인스턴스 필드의 값은 `new`마다, static 필드의 값과 static 블록은 모든 요소의 키를 평가한 뒤 소스 순서대로 실행됩니다. 계산된 키 안에서는 클래스 이름이 아직 초기화되지 않았다는 점과, 같은 키의 필드와 메서드가 있을 때 인스턴스에서 필드가 보이는 이유도 봅니다.
+
+인스턴스 필드와 static은 [클래스는 함수다](/concepts/class-basics)에서, 계산된 프로퍼티 이름의 결과가 심벌이 아니면 문자열 키가 된다는 것은 [프로퍼티 키](/concepts/property-keys)에서, static 블록은 [static과 private의 상속](/concepts/static-private-inheritance)에서 보았습니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### 클래스를 정의할 때 요소를 소스 순서대로 평가한다
+
+클래스 선언이나 클래스 식을 평가하면(명세의 ClassDefinitionEvaluation) 본문의 요소를 소스 순서대로 하나씩 처리합니다. private이 아닌 메서드와 접근자는 이때 키를 평가하고 곧바로 프로토타입(static이면 클래스 자신)에 정의합니다. 메서드가 프로토타입에 열거 불가 프로퍼티로 정의된다는 것은 [클래스는 함수다](/concepts/class-basics)에서 보았습니다. 필드는 이때 키만 평가하고, 초기화 식은 나중에 실행하도록 남겨 둡니다. static 블록은 키가 없고 나중에 실행할 것으로 남겨 둡니다. 나중에 실행하는 시점은 아래 절들에서 봅니다.
+
+### 계산된 키는 이때 한 번 평가되어 키가 된다
+
+`[식]` 형태의 키는 식을 평가한 뒤 그 값을 프로퍼티 키로 바꿉니다(ComputedPropertyName의 평가와 ToPropertyKey). 계산된 키의 결과가 심벌이 아니면 문자열 키가 된다는 점은 [프로퍼티 키](/concepts/property-keys)에서 객체 리터럴의 `{ [식]: 값 }`으로 본 것과 같습니다. 예제 5의 `k`처럼 `toString`만 직접 정의한(`Symbol.toPrimitive`가 없고 `toString`이 원시 값을 돌려주는) 객체를 키로 쓰면, 클래스를 정의할 때 그 `toString`이 불려 키가 정해집니다. 어떤 메서드를 어떤 순서로 부르는지는 [객체를 원시 값으로](/concepts/to-primitive)에서 다룹니다. 심벌을 키로 쓰는 경우는 [심벌](/concepts/symbol)에서 다룹니다.
+
+이 평가는 클래스 정의를 평가할 때 일어나는 일이므로 `new`로는 다시 평가되지 않습니다. 같은 클래스에서 인스턴스를 몇 개 만들든 키는 이미 정해져 있습니다(예제 1과 3). 정확히는 "클래스 정의를 평가할 때마다 한 번"입니다. 함수 안의 클래스 식처럼 클래스 정의 자체를 다시 평가하면 그때마다 키도 다시 평가됩니다. 이 페이지의 예제는 클래스를 한 번만 평가해서 이 경우를 보이지 않습니다.
+
+계산된 이름의 접근자도 마찬가지입니다. `get [key(3)]() {}`의 키는 클래스를 정의할 때 한 번 평가되어 프로토타입의 접근자 프로퍼티 키가 되고, 프로퍼티를 읽을 때는 getter 본문만 실행됩니다. 읽을 때마다 키가 다시 평가되지 않습니다(예제 2의 둘째 줄). getter가 프로토타입에 있다는 것은 [클래스의 getter와 setter](/concepts/class-accessors)에서 보았습니다.
+
+### 필드의 값은 나중에 실행된다
+
+필드의 키를 평가하는 일은 클래스를 정의할 때 끝나지만(ClassFieldDefinitionEvaluation), 초기화 식은 그때 평가되지 않습니다. 초기화 식이 있으면 명세는 그 식을 본문으로 하는 함수를 만들어 필드 정의와 함께 저장해 둘 뿐입니다. 인스턴스 필드의 값은 인스턴스를 만들 때 InitializeInstanceElements가 저장된 필드를 차례로 처리하면서(DefineField) 초기화 함수를 불러 값을 얻고, 정의할 때 정해 둔 키로 인스턴스에 자기 데이터 프로퍼티를 정의합니다. 그래서 값은 `new`마다 평가되고, 키는 정의할 때의 값 그대로입니다(예제 3).
+
+이 일을 하는 시점은 생성자를 쓴 경로에 따라 둘로 나뉩니다. 이 페이지의 예제 5개는 모두 생성자를 쓰지 않은 클래스입니다. 이 경우 명세가 클래스를 정의할 때 만들어 두는 기본 생성자가 객체를 만든 뒤 InitializeInstanceElements를 부릅니다. 기반 클래스가 생성자를 직접 쓴 경우에는 함수 객체의 `[[Construct]]`가 객체를 만들고 `this`를 묶은 뒤, 생성자의 매개변수 기본값과 본문을 평가하기 전에 같은 일을 합니다. 두 경우 모두 객체를 만든 직후, 생성자의 매개변수 기본값이나 본문보다 먼저 필드가 초기화됩니다. 파생 클래스는 `super()`가 돌아온 뒤에 초기화되며, 이는 [클래스 상속과 super](/concepts/class-inheritance)의 "필드 초기화 순서"에서 보았습니다.
+
+### static 필드의 값과 static 블록은 모든 키 뒤에 소스 순서대로 실행된다
+
+클래스의 모든 요소를 처리하는 반복이 끝나면, 명세는 클래스 안쪽 이름 바인딩을 초기화한 뒤 남겨 둔 static 요소를 소스 순서대로 실행합니다. static 필드는 값을 평가해 클래스에 정의하고, static 블록은 클래스를 `this`로 해서 실행합니다([static과 private의 상속](/concepts/static-private-inheritance)에서 static 블록이 static 필드와 소스 순서대로 한 번 실행된다는 것을 보았습니다). 이 실행은 모든 요소의 키를 평가하고 메서드와 접근자를 정의한 뒤이므로, 뒤쪽에 쓴 요소의 키도 이미 평가되어 있습니다.
+
+그래서 순서는 두 단계입니다. 키는 필드, 메서드, 접근자, static 필드를 가리지 않고 모든 요소에 걸쳐 소스 순서대로 먼저 평가됩니다. static 필드의 값과 static 블록은 그 뒤에 소스 순서대로 실행됩니다. 예제 1에서 static 필드 `static [key(3)] = val(3);`의 키 `key3`는 소스 순서대로 평가되지만, 값 `val3`은 뒤에 있는 `[key(4)]`의 키 `key4`까지 평가한 뒤에 실행됩니다.
+
+### 키를 평가하는 동안 클래스 이름은 초기화 전이다
+
+클래스를 평가할 때 명세는 클래스만을 위한 환경을 만들고, 이름이 있는 클래스(이름 있는 클래스 선언이나 `class Name { … }` 같은 이름 있는 클래스 식)이면 그 환경에 안쪽 이름 바인딩을 만들되 초기화하지는 않습니다. 이름 없는 클래스에는 안쪽 이름 바인딩이 없습니다. 이 안쪽 이름은 [클래스는 함수다](/concepts/class-basics)의 "클래스 이름 바인딩"에서 본 바로 그 바인딩입니다. 요소를 처리하는 반복은 이 환경에서 일어나므로, 계산된 키 안에서 클래스 이름을 읽으면 초기화 전 바인딩을 읽는 것이라 ReferenceError입니다. [TDZ](/concepts/tdz)에서 본 `let`과 `const`의 초기화 전 상태와 같은 오류입니다.
+
+예제 4의 첫 `try`는 이를 보입니다. 바깥에 `var Name = 'outer'`가 있는데도 클래스 식 `class Name { [Name]() {} }`의 키 `[Name]`은 바깥 변수를 읽지 않습니다. 클래스 안쪽의 `Name`이 바깥 변수를 가리고 있고 아직 초기화되기 전이라 ReferenceError입니다. 바깥 변수를 읽었다면 `'ok'`가 출력됩니다. 반면 필드 초기화 식은 클래스 안쪽 이름 바인딩이 초기화된 뒤에 실행되므로(인스턴스 필드는 `new`할 때, static 필드는 정의의 끝에서) `typeof Self`가 `'function'`입니다. 초기화 전 바인딩이면 `typeof`도 오류를 내므로 `'function'`은 이미 초기화되었다는 증거입니다. 이 설명은 클래스 안쪽 이름 바인딩에 관한 것이고, 클래스 선언이 바깥 스코프에 만드는 바인딩의 TDZ([클래스는 함수다](/concepts/class-basics)의 "호이스팅과 TDZ")와는 별개입니다.
+
+### 같은 키의 인스턴스 필드와 static이 아닌 메서드
+
+메서드는 클래스를 정의할 때 프로토타입에 정의되고, 인스턴스 필드는 `new`마다 인스턴스의 자기 프로퍼티로 생깁니다. 둘의 키가 같아도 다른 객체에 생기므로 한쪽이 다른 쪽을 덮어쓰지 않습니다. 인스턴스에서 그 키를 읽으면 자기 프로퍼티가 먼저 찾아져 필드가 보이고, 프로토타입의 메서드는 가려집니다. 소스에서 필드가 메서드보다 앞에 있어도 마찬가지입니다. 예제 5는 `m = 'field'`와 키가 `'m'`이 되는 `[k]() { … }`를 함께 쓰고, `typeof H.prototype.m`은 `'function'`, 인스턴스의 `typeof h1.m`은 `'string'`이고 `h1`의 자기 프로퍼티입니다. 이 페이지는 인스턴스 필드와 static이 아닌 메서드의 쌍만 다룹니다.
+
+### 평가 시점 정리하기
+
+요소 종류별로 키와 값이 언제 평가되고 어디에 생기는지 정리하면 이렇습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="클래스 요소별 평가 시점 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'요소'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'키를 평가하는 때'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'값·본문을 실행하는 때'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'생기는 곳'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'인스턴스 필드'}</td>
+        <td className="border-border border px-3 py-2">
+          {'클래스를 정의할 때, 소스 순서대로 한 번'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {
+            'new마다 필드 소스 순서대로(기반 클래스는 객체를 만든 직후 생성자의 매개변수 기본값과 본문보다 먼저, 파생 클래스는 super()가 돌아온 뒤)'
+          }
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'인스턴스(자기 데이터 프로퍼티), 예제 1·3'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'메서드'}</td>
+        <td className="border-border border px-3 py-2">{'클래스를 정의할 때'}</td>
+        <td className="border-border border px-3 py-2">{'부를 때'}</td>
+        <td className="border-border border px-3 py-2">
+          {'프로토타입(static이면 클래스), 예제 1'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'접근자(get)'}</td>
+        <td className="border-border border px-3 py-2">{'클래스를 정의할 때'}</td>
+        <td className="border-border border px-3 py-2">{'프로퍼티를 읽을 때'}</td>
+        <td className="border-border border px-3 py-2">
+          {'프로토타입(static이면 클래스), 예제 2'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'static 필드'}</td>
+        <td className="border-border border px-3 py-2">{'클래스를 정의할 때'}</td>
+        <td className="border-border border px-3 py-2">
+          {'정의의 끝, 모든 키를 평가한 뒤 static 블록과 함께 소스 순서대로'}
+        </td>
+        <td className="border-border border px-3 py-2">{'클래스, 예제 1·2'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'static 블록'}</td>
+        <td className="border-border border px-3 py-2">{'키 없음'}</td>
+        <td className="border-border border px-3 py-2">
+          {'정의의 끝, static 필드와 함께 소스 순서대로'}
+        </td>
+        <td className="border-border border px-3 py-2">{'프로퍼티를 만들지 않음, 예제 2'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+파생 클래스의 필드 초기화 순서는 [클래스 상속과 super](/concepts/class-inheritance)에서 보았습니다. 심벌 키는 [심벌](/concepts/symbol)에서, 키로 쓴 객체를 원시 값으로 바꾸는 과정은 [객체를 원시 값으로](/concepts/to-primitive)에서, 필드 초기화 식 안의 화살표 함수와 `this`는 이 페이지에서 다루지 않습니다. private 이름은 계산할 수 없어 다루지 않고, static 필드와 static 메서드가 같은 키인 경우, static 메서드, 데코레이터, 키를 평가하는 도중 예외가 난 뒤의 상태도 다루지 않습니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 예제 4는 `try`와 `catch`로 오류의 이름을 출력하는데, 이 문법은 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 예제 1: 키와 값을 평가하는 순서
+
+```js file=./examples/definition-order.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '["key2","key3","val3"] / ["key1","val1","key4","val4","key1","val1","key4","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]',
+    '["key1","key2","key3","val3","key4"] / ["val1","val4","val1","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]',
+    '["key1","key2","key3","key4","val3"] / ["val1","val4","val1","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]',
+    '["key2","key1","key3","key4","val3"] / ["val1","val4","val1","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]',
+  ]}
+  answer={2}
+  explanation="계산된 키 key1부터 key4는 필드, 메서드, static 필드에 걸쳐 클래스를 정의할 때 소스 순서대로 한 번씩 평가됩니다. static 필드의 값 val3은 모든 키를 평가한 뒤에 실행되어 key4 뒤에 기록됩니다. new를 두 번 해도 평가되는 것은 인스턴스 필드의 값 val1과 val4뿐이고 키는 다시 평가되지 않습니다."
+/>
+
+### 예제 2: static 요소와 접근자의 키
+
+```js file=./examples/static-after-keys.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '["key1","val1","block","key2","val2","key3"] / g g 0',
+    '["key1","key2","val1","block","val2"] / g g 2',
+    '["key1","key2","key3","val1","val2","block"] / g g 0',
+    '["key1","key2","key3","val1","block","val2"] / g g 0',
+  ]}
+  answer={3}
+  explanation="키 key1부터 key3는 접근자의 키까지 모두 평가한 뒤에 static 필드의 값과 static 블록이 소스 순서대로 실행됩니다. 접근자 키 key3는 정의할 때 한 번 평가되므로 읽기를 두 번 해도 기록이 늘지 않아 log.length가 0입니다."
+/>
+
+### 예제 3: new마다 평가되는 필드 값
+
+```js file=./examples/value-per-new.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '["id0","b"] ["id2","b"] / 1 2 undefined 4',
+    '["id0","b"] ["id0","b"] / 1 2 3 4',
+    '["id0","b"] ["id0","b"] / 1 2 1 2',
+  ]}
+  answer={1}
+  explanation="키 id0은 클래스를 정의할 때 n이 0인 채로 한 번 정해지므로 두 인스턴스 모두 id0을 가집니다. 필드의 값은 new마다 평가되어 next()가 1, 2, 3, 4를 차례로 돌려줍니다."
+/>
+
+### 예제 4: 키 안과 필드 안의 클래스 이름
+
+```js file=./examples/class-name-tdz.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'ReferenceError / function function',
+    'ok / function function',
+    'ReferenceError / ReferenceError',
+  ]}
+  answer={0}
+  explanation="계산된 키를 평가하는 동안 클래스 안쪽 이름 바인딩은 있지만 초기화 전이라, 바깥에 같은 이름의 변수가 있어도 바깥을 읽지 않고 ReferenceError가 납니다. 필드 초기화 식은 바인딩이 초기화된 뒤 실행되어 typeof Self가 function입니다."
+/>
+
+### 예제 5: 같은 키의 필드와 메서드
+
+```js file=./examples/object-key-shadow.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '0 / 2 function / string true',
+    '1 / 1 function / string true',
+    '1 / 1 function / function false',
+    '0 / 0 undefined / string true',
+  ]}
+  answer={1}
+  explanation="키로 쓴 객체의 toString은 클래스를 정의할 때 한 번 불려 키가 m으로 정해집니다. 메서드는 프로토타입에, 필드는 인스턴스의 자기 프로퍼티로 생기므로 소스에서 필드가 앞이어도 인스턴스에서는 필드가 보입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다. "모델"은 결과가 틀린 규칙을 가정하고 예제를 고쳐 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 키와 값을 평가하는 순서'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            '["key1","key2","key3","key4","val3"] / ["val1","val4","val1","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: static 요소와 접근자의 키'}</td>
+        <td className="border-border border px-3 py-2">
+          {'["key1","key2","key3","val1","block","val2"] / g g 0'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: new마다 평가되는 필드 값'}</td>
+        <td className="border-border border px-3 py-2">{'["id0","b"] ["id0","b"] / 1 2 3 4'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 4: 키 안과 필드 안의 클래스 이름'}
+        </td>
+        <td className="border-border border px-3 py-2">{'ReferenceError / function function'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: 같은 키의 필드와 메서드'}</td>
+        <td className="border-border border px-3 py-2">{'1 / 1 function / string true'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `["key1","key2","key3","key4","val3"]`은 키 네 개가 필드, 메서드, static 필드에 걸쳐 소스 순서대로 평가되고, static 필드의 값 `val3`은 모든 키를 평가한 뒤(`key4` 뒤)에 평가된다는 것입니다. 둘째 줄 `["val1","val4","val1","val4"]`은 `new`를 두 번 하는 동안 인스턴스 필드의 값 `val1`과 `val4`만 두 번씩 평가되고 키는 평가되지 않았다는 것입니다. 셋째 줄은 인스턴스 `a`의 자기 프로퍼티가 필드 `k1`, `k4`이고, `C.prototype`의 자기 프로퍼티가 `constructor`와 메서드 `k2`, `C`의 열거 가능한 자기 프로퍼티가 static 필드 `k3`이라는 것입니다. 계산된 키를 `new`마다 평가한다고 보는 모델(인스턴스 필드를 생성자 안의 대입으로 바꿔 실행)이라면 `["key2","key3","val3"] / ["key1","val1","key4","val4","key1","val1","key4","val4"] / ["k1","k4"] ["constructor","k2"] ["k3"]`로 첫 두 줄이 다릅니다. static 필드를 그 자리에서 키와 값을 함께 평가한다고 보는 모델이라면 첫 줄이 `["key1","key2","key3","val3","key4"]`이고 나머지 줄은 정답과 같습니다. 메서드 키가 필드 키보다 먼저 평가된다고 보는 모델이라면 첫 줄이 `["key2","key1","key3","key4","val3"]`이고 나머지 줄은 같습니다. 줄 안의 증거 범위는 이렇습니다. 첫 줄에서 static 필드의 키와 값을 묶는 모델은 `val3`의 위치(`key4` 앞)가 가르고, 메서드 키가 먼저라고 보는 모델은 `key2`의 위치가 가릅니다. 키가 생기는 곳을 보이는 셋째 줄은 어느 모델도 가르지 못합니다. 세 모델의 셋째 줄이 모두 정답과 같기 때문입니다.
+
+### 예제 2
+
+첫 줄 `["key1","key2","key3","val1","block","val2"]`은 키 `key1`부터 `key3`가 접근자의 키까지 모두 평가된 뒤에 static 필드의 값 `val1`, static 블록 `block`, static 필드의 값 `val2`가 소스 순서대로 실행된다는 것입니다. 접근자 `get [key(3)]()`는 소스에서 가장 뒤에 있지만 그 키는 `val1`보다 앞에 평가됩니다. 둘째 줄 `g g 0`은 `new C()`를 한 뒤 `c.k3`를 두 번 읽은 값이 `g`이고, 기록을 비우고 난 뒤 `log.length`가 `0`이라는 것입니다. 읽을 때 키를 평가하지 않았다는 증거입니다. static 요소(필드의 값과 블록)를 소스에서 만나는 그 자리에서 실행한다고 보는 모델이라면 `["key1","val1","block","key2","val2","key3"] / g g 0`으로 첫 줄이 다릅니다. 접근자 키를 읽을 때마다 평가한다고 보는 모델이라면 `["key1","key2","val1","block","val2"] / g g 2`로 두 줄이 모두 다릅니다. static 블록이 static 필드가 모두 끝난 뒤에 실행된다고 보는 모델이라면 `["key1","key2","key3","val1","val2","block"] / g g 0`으로 첫 줄이 다릅니다. 줄 안의 증거 범위는 이렇습니다. 둘째 줄의 `g g`는 세 모델이 모두 같아서 모델을 가르지 못하고, 끝의 `0`만 접근자 키를 읽을 때마다 평가한다고 보는 모델을 가릅니다.
+
+### 예제 3
+
+첫 줄 `["id0","b"] ["id0","b"]`은 두 인스턴스가 모두 같은 키 `id0`과 `b`를 가진다는 것입니다. 키 `'id' + n`은 클래스를 정의할 때 `n`이 `0`인 채로 한 번 평가되어 `id0`이 되었고, 그 뒤 `n`이 바뀌어도 다시 평가되지 않았습니다. 둘째 줄 `1 2 3 4`는 필드의 값 `next()`가 `new`마다 평가되어 `p1.id0`이 `1`, `p1.b`가 `2`, `p2.id0`이 `3`, `p2.b`가 `4`라는 것입니다. 키를 `new`마다 평가한다고 보는 모델(필드를 생성자 안의 대입으로 바꿔 실행)이라면 `["id0","b"] ["id2","b"] / 1 2 undefined 4`로 두 줄이 모두 다릅니다. 두 번째 인스턴스의 키가 `id2`가 되어 `p2.id0`이 `undefined`입니다. 값도 정의할 때 한 번만 평가한다고 보는 모델이라면 `["id0","b"] ["id0","b"] / 1 2 1 2`로 첫 줄은 정답과 같고 둘째 줄이 다릅니다.
+
+### 예제 4
+
+첫 줄 `ReferenceError`는 계산된 키 `[Name]`이 바깥 변수 `Name`이 아니라 초기화 전인 클래스 안쪽 이름을 읽었다는 것입니다. 둘째 줄 `function function`은 인스턴스 필드 초기화 식의 `typeof Self`와 static 필드 초기화 식의 `typeof Self`가 모두 `'function'`이라는 것으로, 필드 초기화 식은 바인딩이 초기화된 뒤에 실행됩니다. 계산된 키에서 안쪽 이름이 보이지 않아 바깥 변수를 읽는다고 보는 모델이라면 `ok / function function`으로 첫 줄만 다릅니다. 필드 초기화 식도 클래스를 정의할 때 평가한다고 보는 모델이라면 `ReferenceError / ReferenceError`로 첫 줄은 정답과 같고 둘째 줄이 다릅니다. 줄 안의 증거 범위는 이렇습니다. 둘째 줄은 필드 초기화 식도 정의할 때 평가한다고 보는 모델만 가르고, 바깥 변수를 읽는다고 보는 모델은 첫 줄이 가릅니다.
+
+### 예제 5
+
+첫 줄 `1`은 클래스를 정의한 직후(첫 `new` 전)에 키로 쓴 객체의 `toString`이 한 번 불렸다는 것이고, 둘째 줄 `1 function`은 `new`를 두 번 한 뒤에도 `1`로 그대로이고 `H.prototype.m`이 메서드(`'function'`)라는 것입니다. 셋째 줄 `string true`는 인스턴스에서 읽은 `h1.m`이 필드의 문자열이고 `h1`의 자기 프로퍼티라는 것으로, 소스에서 필드가 메서드보다 앞에 있어도 인스턴스에서는 필드가 보입니다. 객체 키를 `new`마다 문자열로 바꾼다고 보는 모델(키를 `m()`으로 두고 생성자에서 `String(k)`)이라면 `0 / 2 function / string true`로 앞의 두 줄이 다릅니다. 나중에 쓴 메서드가 이긴다고 보는 모델(필드 줄을 지워 실행)이라면 `1 / 1 function / function false`로 셋째 줄만 다릅니다. 객체 키가 `toString`과 상관없이 `'[object Object]'`가 된다고 보는 모델이라면 `0 / 0 undefined / string true`로 앞의 두 줄이 다릅니다. 줄 안의 증거 범위는 이렇습니다. 첫 줄 `1`은 정의할 때 변환한다는 증거로, 객체 키를 `new`마다 바꾼다고 보는 모델과 `toString`을 쓰지 않는다고 보는 모델은 `0`입니다. 둘째 줄의 `function`은 `toString`을 쓰지 않는다고 보는 모델만 가르고(그 모델은 `undefined`), 셋째 줄은 나중에 쓴 메서드가 이긴다고 보는 모델만 가릅니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="계산된 키는 new를 할 때마다 다시 평가된다">
+
+계산된 키는 클래스 정의를 평가할 때 한 번 평가되어 키가 정해지고, `new`로는 다시 평가되지 않습니다. 예제 1의 둘째 줄에는 `key`가 기록되지 않았고, 예제 3의 두 인스턴스는 키 `id0`을 똑같이 가집니다. 다시 평가되는 것은 인스턴스 필드의 값입니다. 정확히는 클래스 정의를 평가할 때마다 한 번이라서, 함수 안의 클래스 식처럼 정의 자체를 다시 평가하면 키도 다시 평가됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="static 필드는 소스 순서대로 키와 값이 함께 평가된다">
+
+키는 모든 요소에 걸쳐 소스 순서대로 먼저 평가되고, static 필드의 값과 static 블록은 모든 키를 평가한 뒤에 소스 순서대로 실행됩니다. 예제 1에서 static 필드의 값 `val3`은 뒤에 있는 필드의 키 `key4` 뒤에 기록되고, 예제 2에서는 소스에서 가장 뒤에 있는 접근자의 키 `key3`가 앞쪽 static 필드의 값 `val1`보다 먼저 평가됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="필드와 메서드가 같은 키면 나중에 쓴 쪽이 이긴다">
+
+인스턴스 필드와 static이 아닌 메서드는 생기는 곳이 달라서(필드는 인스턴스의 자기 프로퍼티, 메서드는 프로토타입) 서로 덮어쓰지 않고, 인스턴스에서는 자기 프로퍼티인 필드가 보입니다. 예제 5는 필드가 소스에서 메서드보다 앞인데도 필드가 보입니다.
+
+</Callout>
