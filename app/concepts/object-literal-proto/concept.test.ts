@@ -793,6 +793,7 @@ describe('메타와 본문 조건', () => {
       'function-name',
       'error-handling',
       'new-operator',
+      'set-prototype-of',
     ])
   })
 

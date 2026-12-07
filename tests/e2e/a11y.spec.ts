@@ -79,6 +79,7 @@ import {
   DOM_EXCEPTION_PATH,
   NUMBER_LIMITS_PATH,
   CLASS_COMPUTED_KEYS_PATH,
+  SET_PROTOTYPE_OF_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1098,6 +1099,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 클래스의 계산된 키', async ({ page }) => {
       await page.goto(CLASS_COMPUTED_KEYS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 프로토타입 바꾸기', async ({ page }) => {
+      await page.goto(SET_PROTOTYPE_OF_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

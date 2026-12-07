@@ -44,6 +44,7 @@ export const concept = {
     'function-name',
     'error-handling',
     'new-operator',
+    'set-prototype-of',
   ],
   examples: [
     {
@@ -93,8 +94,8 @@ export const concept = {
     "예제는 Node vm에서 strict mode가 아닌 스크립트로 실행했고, 7개 모두 첫 줄에 'use strict';를 붙여도 출력이 같습니다. console은 ECMAScript가 아니라 호스트가 제공하는 API입니다.",
     '예제 7은 함수를 정의하는 방법 개념에서 다룬 Function 생성자를 문법 검사 도구로만 씁니다. try…catch와 e.name은 오류 종류를 보이려는 용도로만 씁니다(try/catch/finally 개념에서 다룹니다). new는 new 연산자 개념에서 다룹니다. 오류 메시지 문구는 엔진마다 달라 인용하지 않습니다.',
     'Object.prototype의 __proto__ 접근자는 명세에서 "Normative Optional, Legacy"로 분류되어 ECMAScript 구현이 갖지 않을 수 있습니다(웹 브라우저는 일반적으로 구현해야 합니다). 예제 3은 접근자를 지워 그런 상태를 흉내 냅니다. 객체 리터럴의 __proto__: 처리는 선택 기능이 아닙니다.',
-    '[[SetPrototypeOf]]가 실패하는 경우(확장할 수 없는 객체, 프로토타입 순환 등)에 __proto__ 대입이 TypeError가 되는 것은 본문에서 설명만 하고 예제로 보이지 않습니다.',
-    '대입 설명은 체인에 Proxy나 직접 정의한 __proto__ setter가 없는 경우 기준입니다. 그런 경우는 다루지 않습니다. 대상이나 중간 프로토타입에 자기 __proto__ 프로퍼티가 있으면 그 프로퍼티가 먼저 찾아져 프로토타입이 바뀌지 않는다는 것은 본문에서 설명만 하고 예제로 보이지 않습니다. Object.setPrototypeOf·Reflect.setPrototypeOf, 객체 리터럴 메서드의 super, __defineGetter__ 같은 다른 레거시 메서드, 디스트럭처링 패턴의 __proto__(디스트럭처링 대입의 패턴으로 쓰인 리터럴에는 중복 규칙이 적용되지 않는 것 포함), 클래스 필드 이름 __proto__, 프로토타입 오염 같은 보안 주제도 다루지 않습니다.',
+    '[[SetPrototypeOf]]가 실패하는 경우(확장할 수 없는 객체, 프로토타입 순환 등)에 __proto__ 대입이 TypeError가 되는 것은 이 페이지에서는 설명만 하고, 예제는 프로토타입 바꾸기 개념에 있습니다.',
+    '대입 설명은 체인에 Proxy나 직접 정의한 __proto__ setter가 없는 경우 기준입니다. 그런 경우는 다루지 않습니다. 대상이나 중간 프로토타입에 자기 __proto__ 프로퍼티가 있으면 그 프로퍼티가 먼저 찾아져 프로토타입이 바뀌지 않는다는 것은 본문에서 설명만 하고 예제로 보이지 않습니다. 객체 리터럴 메서드의 super, __defineGetter__ 같은 다른 레거시 메서드, 디스트럭처링 패턴의 __proto__(디스트럭처링 대입의 패턴으로 쓰인 리터럴에는 중복 규칙이 적용되지 않는 것 포함), 클래스 필드 이름 __proto__, 프로토타입 오염 같은 보안 주제도 다루지 않습니다. Object.setPrototypeOf와 Reflect.setPrototypeOf는 프로토타입 바꾸기 개념에서 다룹니다.',
     'JSON.parse의 설명은 명세가 결과를 정의하는 방식이며, 엔진이 실제로 텍스트를 괄호로 감싸 스크립트로 파싱한다는 뜻은 아닙니다. reviver가 있을 때도 자기 프로퍼티가 생기지만 예제로 보이지 않습니다. JSON.rawJSON 같은 새 판 기능과 ParseJSON의 단계 번호는 다루지 않습니다.',
     '리터럴의 __proto__: 값이 익명 함수일 때 name을 받지 않는 것은 함수의 name 개념에서 다룹니다.',
   ],

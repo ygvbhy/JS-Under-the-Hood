@@ -1,0 +1,347 @@
+체인에 Proxy가 없으면 `Object.setPrototypeOf(a, c)`는 `c`의 프로토타입 체인에 `a`가 있을 때 TypeError를 냅니다. `c`의 직접 프로토타입이 `a`가 아니어도 마찬가지입니다.
+
+이 페이지는 프로토타입을 바꾸는 연산이 언제 성공하고 언제 실패하는지, 실패를 어떻게 알리는지를 실행 결과로 설명합니다. 순환 말고도 확장할 수 없는 대상, `Object.prototype`, 원시 값 인수, 그리고 Proxy가 순환 검사를 멈추는 경우를 함께 봅니다.
+
+프로토타입 체인과 `[[Prototype]]`, `__proto__` 접근자는 [프로토타입 체인](/concepts/prototype-chain)에서, 확장 가능 여부와 `Object.preventExtensions`는 [프로퍼티 어트리뷰트와 접근자](/concepts/property-attributes)에서, Proxy와 Reflect는 [Proxy와 Reflect](/concepts/proxy-reflect)에서 보았습니다. `__proto__` setter의 다른 분기는 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다룹니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### 프로토타입을 바꾸는 연산은 성공 여부를 불리언으로 돌려준다
+
+객체의 `[[Prototype]]`을 바꾸는 일은 명세에서 내부 메서드 `[[SetPrototypeOf]]`로 정의되어 있고, 이 메서드는 바꾸는 데 성공하면 true, 실패하면 false를 돌려줍니다. 이 false를 어떻게 알리는지는 부르는 쪽마다 다릅니다. `Object.setPrototypeOf`는 false를 받으면 TypeError를 던지고, `Reflect.setPrototypeOf`는 받은 불리언을 그대로 돌려줍니다. `__proto__` 접근자의 setter도 false를 받으면 TypeError를 던집니다.
+
+[Proxy와 Reflect](/concepts/proxy-reflect)의 [실패 알림 비교 표](/concepts/proxy-reflect#실패-알림-비교-표)에서 프로퍼티 대입의 실패를 보았습니다. `[[Set]]`이 false를 돌려주면 sloppy mode에서는 대입이 조용히 무시되고 strict mode에서만 TypeError가 났습니다. `__proto__` setter는 다릅니다. 대입하는 코드가 sloppy mode든 strict mode든 setter가 스스로 TypeError를 던지므로, sloppy mode로 실행한 예제 1과 3의 `__proto__` 대입도 TypeError가 됩니다. 이는 대입하는 객체가 `Object.prototype`의 `__proto__` 접근자를 상속할 때의 이야기입니다. [프로토타입 체인](/concepts/prototype-chain)에서 본 대로 명세는 이 접근자를 Normative Optional, Legacy로 분류합니다. 체인에 이 접근자가 없는 객체에 대입하면 자기 프로퍼티가 생긴다는 것은 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다룹니다.
+
+### 일반 객체와 `Object.prototype`에서는 같은 값이면 성공한다
+
+일반 객체의 `[[SetPrototypeOf]]`(명세의 OrdinarySetPrototypeOf)는 새 프로토타입이 지금의 `[[Prototype]]`과 같은 값이면 다른 검사를 하지 않고 곧바로 true를 돌려줍니다. 배열이나 함수처럼 `[[GetPrototypeOf]]`와 `[[SetPrototypeOf]]`를 일반 객체의 정의대로 쓰는 객체도 같고, 아래의 확장 가능 여부와 순환 검사도 그대로 적용됩니다. `Object.prototype`의 `[[SetPrototypeOf]]`(SetImmutablePrototype)도 처음 검사가 같습니다. 그래서 아래에서 볼 확장할 수 없는 객체도, `Object.prototype`도 지금과 같은 프로토타입으로 바꾸는 일은 성공합니다. 다만 모든 객체에 이 규칙이 보장되는 것은 아닙니다. `setPrototypeOf` 트랩이 false를 돌려주는 Proxy는 같은 값이어도 false가 되는데, 트랩은 이 페이지에서 다루지 않습니다.
+
+### 확장할 수 없는 객체는 다른 프로토타입으로 바꿀 수 없다
+
+같은 값이 아니면 OrdinarySetPrototypeOf는 대상의 `[[Extensible]]`을 확인하고, 확장할 수 없는 객체이면 false를 돌려줍니다. [프로퍼티 어트리뷰트와 접근자](/concepts/property-attributes)에서는 `Object.preventExtensions`를 새 프로퍼티를 추가하지 못하게 하는 것으로 보았지만, 확장할 수 없는 객체는 프로토타입을 다른 값으로 바꾸는 것도 막습니다.
+
+예제 3에서 `obj`는 `Object.preventExtensions({})`의 결과입니다. 다른 프로토타입 `proto`로 바꾸려는 `Object.setPrototypeOf(obj, proto)`는 TypeError, `Reflect.setPrototypeOf(obj, proto)`는 false입니다. 지금과 같은 `Object.prototype`으로 바꾸는 `Reflect.setPrototypeOf(obj, Object.prototype)`는 true입니다. `obj.__proto__ = proto` 대입도 TypeError입니다.
+
+### 순환은 새 프로토타입의 체인을 따라 올라가며 검사한다
+
+대상이 확장 가능하면 OrdinarySetPrototypeOf는 순환이 생기는지 확인합니다. 새 프로토타입에서 시작해 `[[Prototype]]`을 따라 한 단계씩 올라가다가 null에 이르면 순환이 없다고 보고 바꿉니다. 올라가는 도중 대상 자신을 만나면 false를 돌려줍니다. 새 프로토타입의 직접 프로토타입만 보는 것이 아니라 체인을 따라 올라가며 보므로, 대상이 몇 단계 위에 있어도 걸립니다. 올라가다 일반 객체의 것이 아닌 `[[GetPrototypeOf]]`를 가진 객체를 만나면 거기서 멈추는데, 이는 아래 Proxy 절에서 봅니다.
+
+예제 1에서 `b = Object.create(a)`, `c = Object.create(b)`이므로 `c`의 체인은 `c`, `b`, `a`, `Object.prototype` 순서입니다. `Object.setPrototypeOf(a, c)`는 `c`에서 시작해 `b`를 거쳐 `a`를 만나므로 TypeError입니다. `c`의 직접 프로토타입은 `b`이지 `a`가 아닌데도 실패하므로, 한 단계만 보는 검사가 아닙니다. `Reflect.setPrototypeOf(a, c)`는 같은 이유로 false이고, `Reflect.setPrototypeOf(a, a)`는 새 프로토타입이 곧 대상이라 false입니다. 둘 다 실패했으므로 `a`의 프로토타입은 그대로 `Object.prototype`입니다. 마지막 줄은 별도로 만든 `d`와 `g = Object.create(d)`로 `d.__proto__ = g`를 대입한 것이고, 역시 순환이라 setter가 TypeError를 던집니다.
+
+순환이 생기면 무엇이 문제인지는 프로퍼티 탐색에서 드러납니다. [프로토타입 체인](/concepts/prototype-chain)에서 본 것처럼 일반 객체의 `[[Get]]`과 `[[HasProperty]]`, 그리고 없는 키에 대입할 때의 `[[Set]]`은 자기 프로퍼티가 없으면 프로토타입에 같은 일을 맡깁니다. 체인이 순환하면 어디에도 없는 키를 찾는 탐색은 명세상 끝나지 않습니다. 순환 검사는 체인에 Proxy가 없으면 이런 순환이 생기지 않게 합니다.
+
+### `Object.prototype`은 다른 프로토타입으로 바꿀 수 없다
+
+`Object.prototype`의 프로토타입을 다른 값으로 바꾸려 하면 실패합니다. 원인은 확장 불가도, 순환도 아닙니다. 명세는 `Object.prototype`을 immutable prototype exotic object로 정의하고, 그 `[[SetPrototypeOf]]`(SetImmutablePrototype)는 새 값이 지금의 프로토타입과 같을 때만 true를 돌려줍니다. `Object.prototype`의 프로토타입은 null이므로 null로 바꾸는 것만 성공하고, 그것은 아무것도 바꾸지 않습니다.
+
+예제 2가 두 가지 오해를 가립니다. 셋째 줄의 `Object.isExtensible(Object.prototype)`은 true이므로 확장 불가가 원인이 아닙니다. `bare = Object.create(null)`의 프로토타입은 null이라 `bare`의 체인에는 `Object.prototype`이 없으므로 순환도 아닙니다. 그런데도 `Object.setPrototypeOf(Object.prototype, bare)`는 TypeError, `Reflect.setPrototypeOf(Object.prototype, bare)`는 false입니다. 같은 값 null로 바꾸는 `Object.setPrototypeOf(Object.prototype, null)`은 성공해 `Object.prototype`을 그대로 돌려줍니다.
+
+### 원시 값 인수는 대상과 프로토타입에서 다르게 다뤄진다
+
+`Object.setPrototypeOf`는 대상(첫 인수)이 null이나 undefined이면 TypeError를 던지고(명세의 RequireObjectCoercible), 프로토타입 인수(둘째 인수)가 객체도 null도 아니어도 TypeError를 던집니다. 두 검사를 지나고 대상이 객체가 아니면(숫자나 문자열 같은 원시 값) `[[SetPrototypeOf]]`를 부르지 않고 대상을 그대로 돌려줍니다. 래퍼 객체로 바꾸지 않고 프로토타입도 바뀌지 않습니다. 프로토타입 인수 검사는 원시 값을 돌려주기 전에 일어나므로, 대상이 원시 값이어도 프로토타입 인수가 객체도 null도 아니면 TypeError입니다.
+
+`Reflect.setPrototypeOf`는 대상이 객체가 아니면 TypeError를 던집니다. 예제 4는 이를 차례로 보입니다. 첫 줄은 `Object.setPrototypeOf(1, null)`이 `1`을 그대로 돌려주고(`=== 1`) 문자열 `'s'` 대상도 `typeof`가 `'string'`이라는 것입니다. 둘째 줄은 `Object.setPrototypeOf(1, 2)`가 원시 값 대상인데도 TypeError라는 것이고, 셋째 줄은 `null` 대상, 넷째 줄은 `Reflect.setPrototypeOf(1, null)`의 TypeError입니다.
+
+### 일반 객체가 아닌 `[[GetPrototypeOf]]`에서는 순환 검사가 멈춘다
+
+순환을 확인하는 반복은 새 프로토타입에서 시작해 `[[Prototype]]`을 따라 올라가다가, 만난 객체의 `[[GetPrototypeOf]]`가 일반 객체의 것이 아니면(Proxy가 그렇습니다) 거기서 끝납니다. 그 전에 대상을 만나지 않았다면 순환을 찾지 못한 채 끝나 `[[Prototype]]`이 바뀝니다. 명세의 Note도 이 반복이 순환 없음을 보장하는 범위를 일반 객체의 `[[GetPrototypeOf]]`와 `[[SetPrototypeOf]]`만 쓰는 체인으로 한정합니다.
+
+예제 5의 `px`는 `b`를 감싼 Proxy입니다(`b`는 `Object.create(a)`). `Reflect.setPrototypeOf(a, px)`는 `px`에서 시작합니다. `px`는 `a`가 아니고 `px`의 `[[GetPrototypeOf]]`는 Proxy의 것이라 검사가 여기서 멈추고, 결과는 true입니다. 이제 `a`의 프로토타입은 `px`입니다. Proxy에는 `[[Prototype]]` 슬롯이 없고, 트랩이 없는 `px`의 `[[GetPrototypeOf]]`는 대상 `b`에 맡기므로 `Object.getPrototypeOf(px)`는 `b`의 프로토타입인 `a`입니다(둘째 줄 `true true`). 슬롯으로 따지면 `a`의 `[[Prototype]]`은 `px`, `px`의 대상은 `b`, `b`의 `[[Prototype]]`은 `a`로 이어지는 순환입니다. 반대로 셋째 줄은 올라가는 길에서 Proxy `p2`보다 먼저 대상을 만나는 경우입니다. `n`의 체인은 `n`, `m`, `p2` 순서이고, `Reflect.setPrototypeOf(m, n)`은 `n`에서 시작해 한 단계 위의 `m`을 만나 false입니다.
+
+예제 5는 만들어진 순환 체인에서 프로퍼티를 읽지 않고 `Object.getPrototypeOf`로 프로토타입만 확인합니다. 이 체인에서 없는 키를 찾으면 `a`에서 `px`로, `px`에서 대상 `b`로, `b`에서 다시 `a`로 맡기기를 되풀이하므로 명세상 탐색이 끝나지 않습니다. 확인용 코드로 예제 5와 같은 배치에서 `a.nope`, `'nope' in a`, `a.nope = 1`을 실행하면 Node에서는 셋 다 RangeError였습니다. 이는 명세가 정한 결과가 아니라 엔진이 실행 한계에 걸려 멈춘 것이고, 다른 엔진에서는 결과가 다를 수 있습니다.
+
+### 결과 정리표
+
+경우마다 두 함수의 결과를 정리하면 이렇습니다. 예제 1부터 5의 출력에서 나온 칸이 대부분이고, 1·6·7행의 일부 칸은 예제에 없어서 확인용 코드를 따로 실행해 확인한 값입니다. 대상을 그대로 돌려줌은 `Object.setPrototypeOf`가 첫 인수로 받은 대상 자신을 돌려준다는 뜻입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="프로토타입 바꾸기 결과 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'경우'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Object.setPrototypeOf'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Reflect.setPrototypeOf'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'이유'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'일반 객체에 지금과 같은 값'}</td>
+        <td className="border-border border px-3 py-2">{'대상을 그대로 돌려줌'}</td>
+        <td className="border-border border px-3 py-2">{'true'}</td>
+        <td className="border-border border px-3 py-2">{'처음 검사에서 같은 값이면 바로 성공'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'확장할 수 없는 대상에 다른 값'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'false'}</td>
+        <td className="border-border border px-3 py-2">{'확장할 수 없으면 실패(예제 3)'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'Proxy가 없는 체인에서 순환이 생기는 값'}
+        </td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'false'}</td>
+        <td className="border-border border px-3 py-2">
+          {'새 프로토타입의 체인에서 대상을 만나면 실패(예제 1)'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Object.prototype에 다른 값'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'false'}</td>
+        <td className="border-border border px-3 py-2">
+          {'같은 값만 허용하는 SetImmutablePrototype(예제 2)'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'null·undefined가 아닌 원시 값 대상(프로토타입 인수는 객체나 null)'}
+        </td>
+        <td className="border-border border px-3 py-2">{'대상을 그대로 돌려줌'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            'Object.setPrototypeOf는 원시 값이면 그대로 돌려주고, Reflect.setPrototypeOf는 대상이 객체가 아니면 TypeError(예제 4)'
+          }
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'프로토타입 인수가 객체도 null도 아님'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">
+          {'두 함수 모두 프로토타입 인수가 객체나 null이 아니면 TypeError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'대상이 null이나 undefined'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">
+          {
+            'Object.setPrototypeOf는 RequireObjectCoercible, Reflect.setPrototypeOf는 대상이 객체가 아님'
+          }
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+Proxy의 `setPrototypeOf` 트랩과 그 트랩이 지켜야 하는 불변 조건은 다루지 않습니다. 웹 브라우저의 `window`나 `location`처럼 호스트가 따로 정하는 immutable prototype 객체도 HTML 표준이 정하는 내용이라 다루지 않습니다. `__proto__` setter의 다른 분기는 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다룹니다. 클래스의 `extends null`과 모듈 네임스페이스 객체의 프로토타입도 다루지 않습니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 예제 1부터 4는 `try`와 `catch`로 오류의 이름을 출력하는데, 이 문법은 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 예제 1: 순환이 생기는 프로토타입
+
+```js file=./examples/cycle.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'ok / true true false / ok',
+    'ok / true false false / TypeError',
+    'TypeError / false false true / ok',
+    'TypeError / false false true / TypeError',
+    'TypeError / true true false / TypeError',
+  ]}
+  answer={3}
+  explanation="c의 체인은 c, b, a 순서라서 a의 프로토타입을 c로 바꾸려 하면 b를 거쳐 a를 만나 순환으로 실패합니다. 직접 프로토타입이 a가 아니어도 걸립니다. Object.setPrototypeOf는 false를 TypeError로, Reflect.setPrototypeOf는 false 그대로 알리고, 실패했으므로 a의 프로토타입은 Object.prototype 그대로입니다. __proto__ setter는 sloppy mode에서도 스스로 TypeError를 던집니다."
+/>
+
+### 예제 2: Object.prototype의 프로토타입
+
+```js file=./examples/object-prototype.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'TypeError / true false / true false',
+    'TypeError / true false / true true',
+    'ok / true true / false true',
+    'ok / true false / true true',
+  ]}
+  answer={1}
+  explanation="Object.prototype은 확장 가능하고(isExtensible이 true) bare의 체인에는 Object.prototype이 없어 순환도 아닌데, 프로토타입이 null인 Object.prototype에 다른 값을 주면 실패합니다. 새 값이 지금의 프로토타입과 같을 때만 성공하는 immutable prototype의 규칙 때문입니다. 같은 값 null은 성공합니다."
+/>
+
+### 예제 3: 확장할 수 없는 객체의 프로토타입
+
+```js file=./examples/non-extensible.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'ok / true true false / ok',
+    'TypeError / false false true / TypeError',
+    'TypeError / true false true / TypeError',
+    'ok / true false true / ok',
+  ]}
+  answer={2}
+  explanation="확장할 수 없는 객체는 지금과 다른 프로토타입으로 바꿀 수 없어서 Object.setPrototypeOf와 __proto__ 대입은 TypeError, Reflect.setPrototypeOf는 false입니다. 지금과 같은 Object.prototype으로 바꾸는 것은 같은 값이라 확장 여부를 보기 전에 true가 됩니다."
+/>
+
+### 예제 4: 원시 값 인수
+
+```js file=./examples/primitive-arguments.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false object / TypeError / TypeError / TypeError',
+    'true string / ok / TypeError / TypeError',
+    'true string / TypeError / TypeError / ok',
+    'true string / TypeError / TypeError / TypeError',
+  ]}
+  answer={3}
+  explanation="Object.setPrototypeOf는 원시 값 대상을 래퍼 객체로 바꾸지 않고 그대로 돌려줍니다. 하지만 프로토타입 인수가 객체도 null도 아니면 원시 값을 돌려주기 전에 TypeError입니다. null 대상도 TypeError이고, Reflect.setPrototypeOf는 대상이 객체가 아니면 TypeError입니다."
+/>
+
+### 예제 5: Proxy가 순환 검사를 멈춘다
+
+```js file=./examples/proxy-cycle.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['false / false true / false', 'true / true true / false', 'true / true true / true']}
+  answer={1}
+  explanation="순환 검사는 올라가다 Proxy처럼 [[GetPrototypeOf]]가 일반 객체의 것이 아닌 객체를 만나면 거기서 멈춥니다. px에서 멈추므로 a를 px로 바꾸는 것이 성공해 순환이 생깁니다. 반대로 Proxy보다 먼저 대상 m을 만나면 평소처럼 false입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다. "모델"은 결과가 틀린 규칙을 가정하고 예제를 고쳐 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 순환이 생기는 프로토타입'}</td>
+        <td className="border-border border px-3 py-2">
+          {'TypeError / false false true / TypeError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 2: Object.prototype의 프로토타입'}
+        </td>
+        <td className="border-border border px-3 py-2">{'TypeError / true false / true true'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 3: 확장할 수 없는 객체의 프로토타입'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'TypeError / true false true / TypeError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: 원시 값 인수'}</td>
+        <td className="border-border border px-3 py-2">
+          {'true string / TypeError / TypeError / TypeError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: Proxy가 순환 검사를 멈춘다'}</td>
+        <td className="border-border border px-3 py-2">{'true / true true / false'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `TypeError`는 `Object.setPrototypeOf(a, c)`가 순환이라 실패한 것입니다. 둘째 줄 `false false true`는 `Reflect.setPrototypeOf(a, c)`와 `Reflect.setPrototypeOf(a, a)`가 모두 false이고, 실패한 뒤에도 `a`의 프로토타입이 그대로 `Object.prototype`이라는 것입니다. 셋째 줄 `TypeError`는 `d.__proto__ = g`에서 setter가 스스로 던진 것입니다.
+
+모델 A(순환 검사가 없다)는 `ok / true true false / ok`로 세 줄이 모두 다릅니다(×××). 모델 B(새 프로토타입이 대상이거나 그 직접 프로토타입이 대상일 때만 거부한다)는 `ok / true false false / TypeError`로 첫째·둘째 줄이 다릅니다(××○). 셋째 줄의 `g`는 직접 프로토타입이 `d`라서 모델 B도 거부하기 때문입니다. 모델 C(`__proto__` 대입은 실패를 조용히 무시한다)는 `TypeError / false false true / ok`로 셋째 줄만 다릅니다(○○×). 모델 D(`Reflect.setPrototypeOf`는 순환도 만든다)는 `TypeError / true true false / TypeError`로 둘째 줄만 다릅니다(○×○). 둘째 줄의 가운데 값 `Reflect.setPrototypeOf(a, a)`는 정답·B·C에서 false이고 A·D에서 true입니다. B는 대상이 두 단계 위에 있는 `c`를 새 프로토타입으로 준 첫째 줄에서 정답과 갈립니다. B의 둘째 줄 첫 값과 셋째 값이 다른 것은 첫째 줄에서 `a`의 프로토타입이 이미 `c`로 바뀐 결과를 이어받은 것입니다.
+
+### 예제 2
+
+첫 줄 `TypeError`는 `Object.prototype`의 프로토타입을 순환이 아닌 `bare`로 바꾸려는 시도가 실패한 것입니다. 둘째 줄 `true false`의 첫 값은 같은 값 `null`로 바꾸는 `Object.setPrototypeOf(Object.prototype, null)`이 `Object.prototype`을 그대로 돌려준다는 것이고, 둘째 값은 `Reflect.setPrototypeOf(Object.prototype, bare)`의 false입니다. 셋째 줄 `true true`는 `Object.prototype`의 프로토타입이 null 그대로이고 확장 가능하다는 것입니다.
+
+모델 A(`Object.prototype`이 확장 불가라서 바뀌지 않는다, `isExtensible`이 false라고 가정)는 `TypeError / true false / true false`로 셋째 줄만 다릅니다(○○×). 모델 B(일반 객체의 규칙인 순환 검사만 있다)는 `ok / true true / false true`로 모든 줄이 다릅니다(×××). 모델 C(`Object.setPrototypeOf`는 다른 값이면 TypeError 없이 넘어간다)는 `ok / true false / true true`로 첫째 줄만 다릅니다(×○○). 둘째 줄의 첫 값 `true`(같은 값 `null`)는 어느 모델도 가르지 않습니다.
+
+### 예제 3
+
+첫 줄 `TypeError`는 확장할 수 없는 `obj`를 다른 프로토타입 `proto`로 바꾸려는 `Object.setPrototypeOf`가 실패한 것입니다. 둘째 줄 `true false true`는 같은 값 `Object.prototype`으로는 true, 다른 값 `proto`로는 false이고 프로토타입이 그대로 `Object.prototype`이라는 것입니다. 셋째 줄 `TypeError`는 `obj.__proto__ = proto`입니다.
+
+모델 A(`preventExtensions`는 프로퍼티 추가만 막는다)는 `ok / true true false / ok`로 모든 줄이 다릅니다(×××). 모델 B(확장 불가면 같은 값도 거부한다)는 `TypeError / false false true / TypeError`로 둘째 줄만 다릅니다(○×○). 모델 C(`Object.setPrototypeOf`와 `__proto__` 대입은 실패를 TypeError 없이 넘긴다)는 `ok / true false true / ok`로 둘째 줄만 같습니다(×○×).
+
+### 예제 4
+
+첫 줄 `true string`은 `Object.setPrototypeOf(1, null)`이 `1`을 그대로 돌려주고, 문자열 대상도 래퍼 객체가 아닌 문자열 그대로라는 것입니다. 둘째 줄 `TypeError`는 대상이 원시 값이어도 프로토타입 인수 `2`가 객체도 null도 아니면 실패한다는 것이고, 셋째 줄 `TypeError`는 `null` 대상, 넷째 줄 `TypeError`는 `Reflect.setPrototypeOf(1, null)`입니다.
+
+모델 A(원시 값을 래퍼 객체로 바꿔 돌려준다)는 `false object / TypeError / TypeError / TypeError`로 첫째 줄만 다릅니다(×○○○). 모델 B(null·undefined가 아닌 원시 값이면 프로토타입 인수를 보기 전에 돌려준다)는 `true string / ok / TypeError / TypeError`로 둘째 줄만 다릅니다(○×○○). 모델 C(`Reflect.setPrototypeOf`도 원시 값은 그대로 둔다)는 `true string / TypeError / TypeError / ok`로 넷째 줄만 다릅니다(○○○×). 셋째 줄(`null` 대상)은 어느 모델도 가르지 않습니다.
+
+### 예제 5
+
+첫 줄 `true`는 `Reflect.setPrototypeOf(a, px)`가 Proxy `px`에서 멈춰 성공했다는 것입니다. 둘째 줄 `true true`는 `a`의 프로토타입이 `px`이고 `px`의 프로토타입이 `a`라는 것입니다. 셋째 줄 `false`는 Proxy보다 먼저 대상 `m`을 만나는 배치에서는 평소처럼 실패한다는 것입니다.
+
+모델 A(Proxy 너머까지 따라가 검사한다)는 `false / false true / false`로 첫째·둘째 줄이 다릅니다(××○). 모델 B(Proxy가 하나라도 있으면 순환을 검사하지 않는다)는 `true / true true / true`로 셋째 줄만 다릅니다(○○×). 둘째 줄의 둘째 값(`px`의 프로토타입이 `a`)은 어느 모델도 가르지 않습니다. 모델 B를 배제하는 것은 Proxy보다 먼저 대상을 만나는 셋째 줄입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Object.setPrototypeOf로는 순환을 못 만들지만 Reflect.setPrototypeOf로는 만들 수 있다">
+
+두 함수는 같은 `[[SetPrototypeOf]]`를 부르고, 순환이면 `[[SetPrototypeOf]]`가 false를 돌려줍니다. `Object.setPrototypeOf`는 그 false를 TypeError로, `Reflect.setPrototypeOf`는 false 그대로 알릴 뿐입니다. 예제 1의 `Reflect.setPrototypeOf(a, c)`도 false였고 `a`의 프로토타입은 그대로였습니다. 반대로 Proxy가 끼어 검사가 멈추면 `Object.setPrototypeOf`도 순환을 만듭니다. 예제 5와 같은 배치에서 확인용 코드로 `Object.setPrototypeOf(a, px) === a`를 실행하면 true입니다.
+
+</Callout>
+
+<Callout type="misconception" title="Object.prototype의 프로토타입을 못 바꾸는 것은 확장할 수 없어서다">
+
+`Object.prototype`은 확장할 수 있습니다(예제 2의 `Object.isExtensible(Object.prototype)`은 true). 순환이어서도 아닙니다. 순환이 아닌 `bare`로 바꾸려 해도 실패합니다. 원인은 `Object.prototype`의 `[[SetPrototypeOf]]`가 새 값이 지금의 프로토타입과 같을 때만 true를 돌려주는 immutable prototype의 규칙(SetImmutablePrototype)이기 때문이고, 같은 값 `null`로 바꾸는 것은 성공합니다.
+
+</Callout>
+
+<Callout type="misconception" title="Object.preventExtensions는 새 프로퍼티 추가만 막는다">
+
+`Object.preventExtensions`는 새 프로퍼티 추가를 막고, 확장할 수 없는 객체는 프로토타입을 지금과 다른 값으로 바꾸는 것도 막습니다. 예제 3에서 `Object.setPrototypeOf(obj, proto)`는 TypeError이고 `Reflect.setPrototypeOf(obj, proto)`는 false였습니다. 지금과 같은 프로토타입으로 바꾸는 것은 허용됩니다(예제 3 둘째 줄의 첫 값 true).
+
+</Callout>

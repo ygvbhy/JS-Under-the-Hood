@@ -42,7 +42,7 @@ JSON 쪽 표준에도 `"__proto__"`를 다르게 다루는 규칙은 없습니�
 
 반대로 예제 4의 `parsed`처럼 자기 데이터 프로퍼티 `__proto__`를 가진 객체에서는 읽을 때와 마찬가지로 그 프로퍼티가 먼저 찾아집니다. 그래서 `parsed.__proto__ = base`는 그 프로퍼티의 값만 `base`로 바꾸고 프로토타입은 `Object.prototype` 그대로 둡니다. `parsed`를 프로토타입으로 삼은 객체에 대입하면 `parsed`의 프로퍼티는 그대로이고 그 객체에 자기 `__proto__` 프로퍼티가 생깁니다(둘 다 확인용 코드). `parsed`를 펼친 객체 스프레드의 결과나 계산된 키로 만든 객체처럼 자기 `__proto__` 프로퍼티를 가진 객체는 모두 같습니다.
 
-setter는 값이 객체도 `null`도 아니면 아무것도 하지 않고 끝납니다. 그래서 `o.__proto__ = 5`는 sloppy mode와 strict mode 모두 오류 없이 프로토타입을 그대로 둡니다(확인용 코드, 예제 6 둘째 줄). 값이 객체나 `null`이고 `this`가 객체이면 `this`의 [[SetPrototypeOf]]를 부르고, 이것이 `false`를 돌려주면 TypeError입니다. 확장할 수 없는 객체에 지금과 다른 프로토타입을 주거나 프로토타입 순환을 만드는 값 등이 그런 경우입니다(확인용 코드, 예제로는 보이지 않습니다). 체인에 그 접근자가 없는 확장 가능한 객체(`Object.create(null)`로 만든 객체나 접근자를 지운 경우)에 대입하면 자기 데이터 프로퍼티가 생깁니다(예제 6 셋째 줄, 예제 3 셋째 줄). 이 설명은 체인에 Proxy나 직접 정의한 `__proto__` setter가 없는 경우 기준입니다.
+setter는 값이 객체도 `null`도 아니면 아무것도 하지 않고 끝납니다. 그래서 `o.__proto__ = 5`는 sloppy mode와 strict mode 모두 오류 없이 프로토타입을 그대로 둡니다(확인용 코드, 예제 6 둘째 줄). 값이 객체나 `null`이고 `this`가 객체이면 `this`의 [[SetPrototypeOf]]를 부르고, 이것이 `false`를 돌려주면 TypeError입니다. 확장할 수 없는 객체에 지금과 다른 프로토타입을 주거나 프로토타입 순환을 만드는 값 등이 그런 경우입니다(확인용 코드. 두 경우를 `__proto__` 대입으로 보이는 예제는 [프로토타입 바꾸기](/concepts/set-prototype-of)에 있습니다). 체인에 그 접근자가 없는 확장 가능한 객체(`Object.create(null)`로 만든 객체나 접근자를 지운 경우)에 대입하면 자기 데이터 프로퍼티가 생깁니다(예제 6 셋째 줄, 예제 3 셋째 줄). 이 설명은 체인에 Proxy나 직접 정의한 `__proto__` setter가 없는 경우 기준입니다.
 
 ### `__proto__: 값`을 두 번 쓰면 SyntaxError
 
@@ -184,7 +184,7 @@ setter는 값이 객체도 `null`도 아니면 아무것도 하지 않고 끝납
 
 ### 이 페이지가 다루지 않는 것
 
-`Object.setPrototypeOf`와 `Reflect.setPrototypeOf` 자체, 객체 리터럴 메서드의 `super`, `__defineGetter__` 같은 다른 레거시 메서드, 디스트럭처링 패턴의 `__proto__`, 클래스 필드 이름 `__proto__`, 프로토타입 오염 같은 보안 주제, `JSON.rawJSON` 같은 새 판 기능은 다루지 않습니다. 체인에 Proxy가 있거나 `__proto__` setter를 직접 정의한 경우는 대입 설명이 달라질 수 있어 다루지 않습니다. 리터럴의 `__proto__: 값`이 익명 함수일 때 `name`을 받지 않는 것은 [함수의 name](/concepts/function-name)에서 다룹니다.
+객체 리터럴 메서드의 `super`, `__defineGetter__` 같은 다른 레거시 메서드, 디스트럭처링 패턴의 `__proto__`, 클래스 필드 이름 `__proto__`, 프로토타입 오염 같은 보안 주제, `JSON.rawJSON` 같은 새 판 기능은 다루지 않습니다. `Object.setPrototypeOf`와 `Reflect.setPrototypeOf`는 [프로토타입 바꾸기](/concepts/set-prototype-of)에서 다룹니다. 체인에 Proxy가 있거나 `__proto__` setter를 직접 정의한 경우는 대입 설명이 달라질 수 있어 다루지 않습니다. 리터럴의 `__proto__: 값`이 익명 함수일 때 `name`을 받지 않는 것은 [함수의 name](/concepts/function-name)에서 다룹니다.
 
 ## 예제
 
