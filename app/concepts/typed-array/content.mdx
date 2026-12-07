@@ -1,0 +1,364 @@
+Uint8Array에 256을 넣으면 0이 저장되고 -1을 넣으면 255가 저장되는데, Uint8ClampedArray에 같은 값을 넣으면 255와 0이 저장됩니다. 대입한 값은 요소 타입이 정한 변환을 거쳐 바이트로 저장되기 때문입니다.
+
+이 페이지는 TypedArray에 값을 대입할 때 일어나는 변환(정수 타입, Uint8ClampedArray, Float32Array, BigInt64Array)과, 범위 밖 인덱스에 대입하면 무엇이 저장되는지, 같은 ArrayBuffer를 보는 뷰가 바이트를 어떻게 공유하는지, TypedArray가 배열과 어디서 갈라지는지를 실행 결과로 확인합니다. Number가 배정밀도 부동소수점이고 0.1이 가장 가까운 값으로 저장된다는 것은 [숫자 타입](/concepts/number-type)에서, 가운데 값을 짝수 쪽으로 반올림하는 규칙은 [숫자의 함정](/concepts/number-pitfalls)에서, BigInt는 [BigInt와 Number](/concepts/bigint)에서 보았습니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### TypedArray는 ArrayBuffer의 바이트를 요소 타입으로 읽고 쓰는 뷰다
+
+ArrayBuffer는 바이트가 모인 덩어리이고, TypedArray는 그 바이트를 `Uint8Array`, `Int8Array`, `Float32Array`처럼 정해진 요소 타입으로 읽고 쓰는 뷰(view)입니다. TypedArray는 `Uint8Array` 같은 생성자들을 묶어 부르는 이름이고, 그 이름의 전역 바인딩은 없습니다. 확인용 코드로 `typeof TypedArray`를 실행하면 `'undefined'`입니다. 이 생성자들의 공통 부모(명세의 %TypedArray%)는 전역 이름이 없어서 `Object.getPrototypeOf(Uint8Array)`, 곧 생성자 함수 자신의 `[[Prototype]]`으로 얻습니다(`Uint8Array.prototype`이 아닙니다). 명세의 생성자 표가 요소마다 타입, 요소 크기, 값을 요소 타입의 정수로 바꾸는 변환 연산을 정합니다(변환 연산이 없는 것은 부동소수점 타입뿐이고, 이 타입은 바이트를 만드는 NumericToRawBytes가 반올림합니다). `Int8Array`·`Uint8Array`·`Uint8ClampedArray`의 요소 크기는 1바이트, `Uint16Array`는 2바이트, `Float32Array`는 4바이트, `Float64Array`와 `BigInt64Array`는 8바이트입니다. `new Uint8Array(n)`처럼 개수를 넘기면 요소 n개를 담을 만큼(n에 요소 크기를 곱한 바이트 수)의 새 버퍼를 0으로 채워 만듭니다. 확인용 코드로 `new Uint16Array(3).buffer.byteLength`를 실행하면 `6`입니다.
+
+TypedArray와 ArrayBuffer는 이 사이트가 따르는 책의 범위 밖이어서, 이 페이지는 위에서 말한 네 가지로 범위를 좁힙니다.
+
+### Uint8Array와 Int8Array는 값을 숫자로 바꾼 뒤 범위로 감싼다
+
+`u8[0] = 256`처럼 TypedArray의 인덱스에 대입하면, 명세의 TypedArraySetElement는 먼저 값을 ToNumber로 숫자로 바꿉니다(BigInt64Array와 BigUint64Array는 ToBigInt). 그다음 유효한 인덱스이면 요소 타입의 변환으로 바이트를 만들어 버퍼에 씁니다. 그래서 `'7'` 같은 문자열도 숫자 7로 바뀐 뒤 저장되고, 확인용 코드로 `Uint8Array`의 요소에 `'0x1F'`를 대입하면 31이 저장됩니다.
+
+`Uint8Array`의 변환 ToUint8은 값이 NaN이나 무한대이거나 0이면 0으로 만들고, 그렇지 않으면 소수 부분을 버린(truncate) 정수를 2의 8제곱으로 나눈 수학적 나머지(modulo)로 바꿉니다. 이 나머지는 항상 0 이상 255 이하입니다. 다시 말해 0~255로 감싸 줍니다. 자바스크립트의 `%` 연산자와는 다릅니다. `%`는 부호가 왼쪽 피연산자를 따라서 확인용 코드로 `-1 % 256`을 실행하면 `-1`이지만, `Uint8Array`에 -1을 넣으면 255가 저장됩니다. 그래서 256은 0, -1은 255이고, 1.9는 소수 부분을 버려 1입니다.
+
+`Int8Array`의 변환 ToInt8은 같은 방식으로 0~255로 감싼 뒤 128 이상이면 256을 뺍니다. 200은 -56이 되고 128은 -128이 됩니다. 예제 1이 이 두 타입과 다음 절의 `Uint8ClampedArray`의 결과를 보입니다.
+
+### Uint8ClampedArray는 0~255로 자르고 가운데는 짝수 쪽으로 반올림한다
+
+`Uint8ClampedArray`의 변환 ToUint8Clamp는 감싸지 않고 범위로 자릅니다. NaN은 0, 0 이하는 0, 255 이상은 255입니다. 그 사이의 값은 가장 가까운 정수가 되고, 두 정수의 정확히 가운데이면 짝수 쪽을 고릅니다. 가운데에서 짝수 쪽을 고른다는 발상은 [숫자의 함정](/concepts/number-pitfalls)에서 본 roundTiesToEven과 같지만, 여기서 짝수인지 보는 것은 정수 자체입니다. 그래서 1.5는 2이고 2.5도 2입니다. 명세의 Note는 이것이 대부분의 다른 정수 변환과 달리 버리지 않고 반올림하며, `Math.round`가 가운데를 +∞ 쪽으로 고르는 규칙(round half up)과도 다르다고 적습니다. `Math.round`가 두 정수의 가운데에서 +∞ 쪽을 고르는 것은 [Math](/concepts/math)에서 1.5로 보았고, `Math.round(2.5)`가 3인 것은 [숫자의 함정](/concepts/number-pitfalls)에서 보았습니다.
+
+예제 1의 둘째 줄이 `Uint8ClampedArray`입니다. 256은 255로, -1은 0으로 잘리고, 1.5와 2.5는 둘 다 2입니다. 같은 256과 -1이 `Uint8Array`에서는 0과 255가 되는 것이 감싸기와 자르기의 차이입니다.
+
+### Float32Array는 binary32로 반올림해 저장한다
+
+`Float32Array`의 요소는 32비트(binary32) 부동소수점입니다. 명세의 NumericToRawBytes는 값을 가장 가까운 binary32 값으로 바꾸고, 가운데이면 짝수 쪽을 고릅니다(roundTiesToEven). binary32의 가장 큰 유한 값보다 큰 값은 [숫자의 한계값](/concepts/number-limits)에서 본 Number의 경우처럼, 가까우면 그 최댓값으로 돌아오고 반올림 경계(최댓값과 그다음 2의 거듭제곱의 가운데)에 닿거나 넘으면 Infinity가 됩니다(음수 쪽은 -Infinity). 확인용 코드로 `Float32Array`에 `3.4028235e38`을 넣으면 `3.4028234663852886e+38`이고, 경계값인 `3.4028235677973366e38`과 `1e39`를 넣으면 `Infinity`, `-1e39`를 넣으면 `-Infinity`입니다. Number는 64비트(binary64)이므로 [숫자 타입](/concepts/number-type)에서 본 0.1의 저장 값이 binary32에서는 더 거칠어집니다. 예제 2의 첫 줄에서 `Float32Array`에 0.1을 넣고 읽으면 `0.10000000149011612`이고 `0.1`과 같지 않습니다(`false`). 읽을 때는 binary32 값이 그대로 Number가 되기 때문입니다. `Float64Array`는 Number와 같은 binary64를 그대로 쓰므로 0.1을 넣고 읽어도 `0.1`과 같습니다(둘째 줄 `true`).
+
+### BigInt64Array는 값을 ToBigInt로 바꾼다
+
+`BigInt64Array`의 요소는 BigInt이므로 TypedArraySetElement가 ToNumber 대신 ToBigInt를 부릅니다. ToBigInt는 Number를 받으면 TypeError를 던집니다. 예제 2의 셋째 줄에서 `big[0] = 1`이 TypeError인 이유입니다. BigInt를 넣으면 변환 ToBigInt64가 값을 2의 64제곱 범위(0 이상 2의 64제곱 미만)로 감싼 뒤 2의 63제곱 이상이면 2의 64제곱을 뺍니다. `2n ** 63n`이 `-9223372036854775808`이 되는 것이 넷째 줄입니다. BigInt 자체는 [BigInt와 Number](/concepts/bigint)에서 보았습니다.
+
+### 유효한 정수 인덱스가 아닌 숫자 키에 직접 대입하면 아무것도 저장되지 않는다
+
+길이가 2인 `Uint8Array`에 `u[5] = 9`나 `u[-1] = 9`를 대입하면 오류도 없고 아무것도 저장되지 않습니다. 명세에서 TypedArray의 `[[Set]]`은 키가 문자열이고 CanonicalNumericIndexString이 undefined가 아니면(Number를 문자열로 바꾼 모양과 정확히 같은 문자열, 그리고 문자열 `'-0'`이 여기에 속합니다) 값을 TypedArraySetElement로 보냅니다. 이 연산은 값을 숫자로 바꾼 뒤 IsValidIntegerIndex를 확인하고, 유효하지 않으면 아무것도 하지 않습니다. 명세의 Note도 범위를 벗어난 쓰기는 항상 성공한 것처럼 보이지만 효과가 없다고 적습니다. 이 규칙은 그 TypedArray에 직접 대입하는 경우의 이야기이고, 상속한 객체를 통해 대입하는 경우는 다루지 않습니다.
+
+예제 3의 첫 줄에서 출력으로 직접 보이는 것은 두 가지입니다. `-1` 키가 프로퍼티 목록(`Object.keys`)에 없다는 것과 `length`가 2 그대로라는 것입니다. `u[5]`가 undefined인 것은 읽기도 정규 숫자 키이면 TypedArray의 요소 읽기로 가기 때문이고, 키 `'5'`에 저장되지 않았다는 근거는 위에서 말한 `[[Set]]`의 명세입니다(`'5'`는 정수 인덱스라 `Object.keys`가 나열하는 범위 밖이어서 그 목록은 증거가 되지 못합니다). 둘째 줄은 같은 대입을 한 보통 배열입니다. [배열의 인덱스와 length](/concepts/array-index-length)에서 본 대로 배열은 `arr[5] = 9`로 length가 6이 되고 `-1`은 보통 프로퍼티가 되어 `0,1,5,-1`이 나열됩니다. 셋째 줄은 범위 밖 인덱스 7에 `valueOf`를 가진 객체를 대입한 것입니다. `valueOf`가 한 번 불려 `calls`가 1이고 `length`는 2 그대로입니다. 범위 밖이어도 값 변환은 일어난다는 것만 보입니다. 변환이 인덱스 검사보다 앞에 놓여 있다는 단계 배치는 명세의 문장일 뿐, 이 출력이 순서를 가르는 것은 아닙니다.
+
+값 변환이 오류 없이 끝나면 `[[Set]]`이 true를 돌려주므로 strict mode에서도 TypeError가 나지 않습니다. 예제 3은 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. 반대로 변환이 던지면 범위 밖이어도 오류가 납니다. 확인용 코드로 길이가 1인 `BigInt64Array`의 `big[5] = 1`을 실행하면 범위 밖인데도 TypeError이고, sloppy mode와 strict mode에서 같습니다.
+
+키의 모양이 정확히 같은 숫자 문자열이 아니면 보통 프로퍼티입니다. 길이 2인 `u`에 `u['01'] = 9`를 대입하면 `Object.keys(u)`가 `0,1,01`이 됩니다. 반대로 `u[1.5] = 9`, 문자열 키 `u['-0'] = 9`, `u.NaN = 1`은 숫자 키라서 저장되지 않아 읽으면 undefined이고 키 목록도 그대로입니다. 숫자 `-0`을 쓴 `u[-0] = 9`는 다릅니다. 프로퍼티 키로 바뀔 때 `-0`은 문자열 `'0'`이 되므로 `u[0]`이 9가 됩니다. 문자열 키 `'-0'`과 숫자 `-0`은 다른 경로입니다. 이 문단의 결과는 모두 확인용 코드로 실행해 확인한 값입니다.
+
+### 같은 ArrayBuffer를 보는 뷰는 바이트를 공유한다
+
+`new Uint8Array(buf)`는 `buf`의 바이트를 처음부터 보는 뷰이고, 둘째 인수 `byteOffset`을 주면 그 바이트 위치부터 봅니다. 1바이트 요소 뷰에서는 길이가 버퍼 길이에서 offset을 뺀 값이라(여러 바이트 요소는 나누어떨어지지 않으면 RangeError입니다), 4바이트 버퍼에서 `new Uint8Array(buf, 2)`는 요소 2개입니다. 두 뷰는 같은 버퍼(`buffer` 프로퍼티가 같은 ArrayBuffer)를 보므로 한쪽에서 바이트를 바꾸면 다른 쪽에서 보입니다. 예제 4의 첫 줄에서 `a[2] = 7`이 `b[0]`으로 보입니다.
+
+`subarray`는 같은 ArrayBuffer를 보는 새 뷰를 만들고, `slice`는 새 버퍼를 만들어 값을 옮깁니다. 둘째 줄에서 `a[1] = 5` 뒤 `sub[0]`은 5이고 `copy[0]`은 0입니다. `sub.buffer === buf`는 true, `copy.buffer === buf`는 false입니다. 이 페이지의 예제는 모두 1바이트 요소 뷰로 공유를 보입니다. 여러 바이트 요소는 바이트 순서를 구현이 정하므로 섞어 읽는 예는 다루지 않습니다.
+
+`subarray`와 `slice`도 `map`처럼 결과를 만들 생성자를 고르므로, 이 설명은 `constructor`와 `Symbol.species`를 바꾸지 않았을 때의 이야기입니다.
+
+### TypedArray는 배열이 아니다
+
+`Array.isArray`는 명세의 IsArray를 따르는데, IsArray는 Array exotic object이면(Proxy이면 그 대상이 그러면) true이고, TypedArray는 Array exotic object가 아니므로 false입니다. 길이를 바꾸는 `push`·`pop`·`shift`·`unshift`·`splice`와 배열을 이어 붙이는 `concat`은 TypedArray의 프로토타입에 없고(예제 5의 `typeof v.push`가 `'undefined'`), `set`·`fill`·`copyWithin`·`reverse`·`sort`는 있지만 내용만 바꿉니다. TypedArray에 대입하거나 TypedArray 자신의 메서드를 불러서는 길이가 바뀌지 않습니다. 고정 길이 ArrayBuffer를 보는 TypedArray의 길이는 만들 때 정해집니다(버퍼가 detach되는 경우는 다루지 않습니다).
+
+`map`은 결과를 만들 생성자를 고르는 방식이 배열과 다릅니다. 결과를 만들 생성자를 `constructor`와 `Symbol.species`로 고르는 방식은 배열의 경우를 [내장 생성자 상속](/concepts/array-subclass)에서 보았습니다. TypedArray의 `map`은 같은 요소 타입을 기본값으로 하는 별도 연산(TypedArraySpeciesCreate)을 씁니다. 그래서 `constructor`와 `Symbol.species`를 바꾸지 않았다면 `Uint8Array`의 `map`은 `Uint8Array`를 돌려주고, 콜백이 돌려준 값은 결과에 대입되므로 위에서 본 변환이 적용됩니다. 예제 5의 둘째 줄이 그 결과입니다. `255 * 200`은 51000이지만 `Uint8Array`에 저장되면 56입니다. 반면 `Array.prototype.map.call(v, …)`은 `this`가 배열이 아니면 일반 배열을 만드는 ArraySpeciesCreate를 쓰므로(빌려 쓴 배열 메서드는 [유사 배열 객체](/concepts/array-like-objects)에서 보았습니다) 51000이 그대로 남은 배열이 됩니다(셋째 줄).
+
+### 변환 정리표
+
+요소 타입마다 값 7개를 대입했을 때 저장되는 값입니다. 칸의 값은 `t[0] = 값` 뒤에 `t[0]`을 읽는 확인용 코드를 실행해 확인했습니다. `BigInt64Array`는 이 7개 값(Number) 모두 TypeError라서 표에 넣지 않았습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="요소 타입별 변환 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'요소 타입'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'변환'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'256'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'-1'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'1.5'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'2.5'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'0.1'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'NaN'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Infinity'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Uint8Array'}</td>
+        <td className="border-border border px-3 py-2">{'ToUint8'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'255'}</td>
+        <td className="border-border border px-3 py-2">{'1'}</td>
+        <td className="border-border border px-3 py-2">{'2'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Uint8ClampedArray'}</td>
+        <td className="border-border border px-3 py-2">{'ToUint8Clamp'}</td>
+        <td className="border-border border px-3 py-2">{'255'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'2'}</td>
+        <td className="border-border border px-3 py-2">{'2'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'255'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Int8Array'}</td>
+        <td className="border-border border px-3 py-2">{'ToInt8'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'-1'}</td>
+        <td className="border-border border px-3 py-2">{'1'}</td>
+        <td className="border-border border px-3 py-2">{'2'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Uint16Array'}</td>
+        <td className="border-border border px-3 py-2">{'ToUint16'}</td>
+        <td className="border-border border px-3 py-2">{'256'}</td>
+        <td className="border-border border px-3 py-2">{'65535'}</td>
+        <td className="border-border border px-3 py-2">{'1'}</td>
+        <td className="border-border border px-3 py-2">{'2'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+        <td className="border-border border px-3 py-2">{'0'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'Float32Array'}</td>
+        <td className="border-border border px-3 py-2">{'binary32 반올림'}</td>
+        <td className="border-border border px-3 py-2">{'256'}</td>
+        <td className="border-border border px-3 py-2">{'-1'}</td>
+        <td className="border-border border px-3 py-2">{'1.5'}</td>
+        <td className="border-border border px-3 py-2">{'2.5'}</td>
+        <td className="border-border border px-3 py-2">{'0.10000000149011612'}</td>
+        <td className="border-border border px-3 py-2">{'NaN'}</td>
+        <td className="border-border border px-3 py-2">{'Infinity'}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+resizable ArrayBuffer와 `transfer`(ES2024판), `Float16Array`(ES2025판), `Uint8Array.fromBase64` 같은 새 판의 기능은 다루지 않습니다. SharedArrayBuffer, Atomics, DataView, detached 버퍼, 여러 바이트 요소의 바이트 순서, `length` 대입, 이터레이터와 서브클래싱, 프로퍼티 키 목록의 순서도 다루지 않습니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 예제 2는 `try`와 `catch`로 오류의 이름을 출력하는데, 이 문법은 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 예제 1: 정수 요소 타입의 변환
+
+```js file=./examples/integer-conversion.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '256,-1,1.9,7 / 256,-1,1.5,2.5 / 200,128',
+    '255,0,1,7 / 255,0,2,2 / 127,127',
+    '0,255,1,7 / 255,0,2,2 / -56,-128',
+    '0,255,1,7 / 255,0,2,3 / -56,-128',
+    '0,255,1,7 / 255,0,1,2 / -56,-128',
+  ]}
+  answer={2}
+  explanation="Uint8Array는 값을 0~255로 감싸서 256은 0, -1은 255이고 소수 부분은 버립니다. Uint8ClampedArray는 0~255로 자르고 가운데 값은 짝수 쪽으로 반올림해서 1.5와 2.5가 둘 다 2입니다. Int8Array는 감싼 뒤 128 이상이면 256을 빼서 200은 -56, 128은 -128입니다."
+/>
+
+### 예제 2: Float32Array와 BigInt64Array
+
+```js file=./examples/float-bigint.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '0.10000000149011612 false / true / TypeError / -9223372036854775808',
+    '0.1 true / true / TypeError / -9223372036854775808',
+    '0.10000000149011612 false / true / ok / -9223372036854775808',
+    '0.10000000149011612 false / true / TypeError / 9223372036854775808',
+  ]}
+  answer={0}
+  explanation="Float32Array는 값을 binary32로 반올림해 저장하므로 0.1을 읽으면 0.10000000149011612이고 0.1과 같지 않습니다. Float64Array는 Number와 같은 binary64라서 그대로입니다. BigInt64Array는 ToBigInt가 Number를 거부해 TypeError를 던지고, BigInt 2의 63제곱은 ToBigInt64로 감싸져 음수가 됩니다."
+/>
+
+### 예제 3: 범위 밖 인덱스에 대입
+
+```js file=./examples/out-of-range.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '9 9 6 0,1,5,-1 / 9 9 6 0,1,5,-1 / 0 8',
+    'undefined undefined 2 0,1 / 9 9 6 0,1,5,-1 / 1 2',
+    'undefined undefined 2 0,1 / 9 9 6 0,1,5,-1 / 0 2',
+  ]}
+  answer={1}
+  explanation="TypedArray는 범위 밖 인덱스에 저장하지 않고 length도 그대로이며 -1 키도 만들어지지 않습니다. 배열은 length가 늘고 -1이 프로퍼티가 됩니다. 범위 밖이어도 값은 숫자로 바뀌므로 valueOf가 한 번 불립니다."
+/>
+
+### 예제 4: 같은 버퍼를 보는 뷰
+
+```js file=./examples/shared-buffer.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '0 2 false / 0 0 false false',
+    '7 2 true / 0 0 false false',
+    '7 2 true / 5 5 true true',
+    '7 2 true / 5 0 true false',
+    '0 2 true / 5 0 true false',
+  ]}
+  answer={3}
+  explanation="두 뷰는 같은 ArrayBuffer를 보므로 a[2] = 7이 b[0]으로 보입니다. subarray는 같은 버퍼를 보는 뷰라서 a[1] = 5가 보이고, slice는 새 버퍼에 복사하므로 값이 0 그대로이며 buffer도 다릅니다. new Uint8Array(buf, 2)의 둘째 인수는 길이가 아니라 byteOffset입니다."
+/>
+
+### 예제 5: 배열이 아닌 TypedArray
+
+```js file=./examples/not-an-array.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true function 2 / 0,51000 false / 0,51000 true',
+    'false undefined 2 / 0,56 true / 0,51000 true',
+    'false undefined 2 / 0,51000 false / 0,51000 true',
+    'false undefined 2 / 0,56 true / 0,56 false',
+  ]}
+  answer={1}
+  explanation="TypedArray는 Array exotic object가 아니라서 isArray가 false이고 push가 없습니다. constructor와 Symbol.species를 바꾸지 않은 map은 같은 Uint8Array를 만들어 결과에도 대입 변환이 적용되므로 255 곱하기 200인 51000이 56이 됩니다. Array.prototype.map.call은 this가 배열이 아니면 일반 배열을 만들어 51000이 그대로입니다."
+/>
+
+## 결과와 이유
+
+이 절에서 첫 줄, 둘째 줄처럼 쓴 것은 출력의 줄입니다. 모델은 결과가 틀린 규칙을 가정하고 예제를 고쳐 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: 정수 요소 타입의 변환'}</td>
+        <td className="border-border border px-3 py-2">{'0,255,1,7 / 255,0,2,2 / -56,-128'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: Float32Array와 BigInt64Array'}</td>
+        <td className="border-border border px-3 py-2">
+          {'0.10000000149011612 false / true / TypeError / -9223372036854775808'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: 범위 밖 인덱스에 대입'}</td>
+        <td className="border-border border px-3 py-2">
+          {'undefined undefined 2 0,1 / 9 9 6 0,1,5,-1 / 1 2'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 4: 같은 버퍼를 보는 뷰'}</td>
+        <td className="border-border border px-3 py-2">{'7 2 true / 5 0 true false'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: 배열이 아닌 TypedArray'}</td>
+        <td className="border-border border px-3 py-2">
+          {'false undefined 2 / 0,56 true / 0,51000 true'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `0,255,1,7`은 `Uint8Array`의 256, -1, 1.9, `'7'`이 0, 255, 1, 7이 된 것입니다. 둘째 줄 `255,0,2,2`는 `Uint8ClampedArray`가 256을 255로, -1을 0으로 자르고 1.5와 2.5를 둘 다 2로 만든 것이며, 셋째 줄 `-56,-128`은 `Int8Array`의 200과 128입니다.
+
+모델 A(배열처럼 그대로 저장한다)는 `256,-1,1.9,7 / 256,-1,1.5,2.5 / 200,128`로 세 줄이 모두 다릅니다(×××). 모델 B(정수 타입은 모두 범위의 끝값으로 자른다)는 `255,0,1,7 / 255,0,2,2 / 127,127`로 첫째·셋째 줄이 다릅니다(×○×). 모델 C(`Uint8ClampedArray`가 `Math.round`처럼 반올림한다)는 `0,255,1,7 / 255,0,2,3 / -56,-128`로 둘째 줄만 다릅니다(○×○). 모델 D(`Uint8ClampedArray`도 소수 부분을 버린다)는 `0,255,1,7 / 255,0,1,2 / -56,-128`로 둘째 줄만 다릅니다(○×○). 둘째 줄에서 C는 2.5가 3이고 D는 1.5가 1이라 서로 다른 칸이 틀립니다. 첫 줄의 `'7'`이 7로 나오는 것은 문자열을 그대로 저장하는 모델과 `join` 출력이 같아서, `'7'`이 ToNumber를 거친다는 증거는 아닙니다. 그 증거는 확인용 코드의 `'0x1F'`가 31이 되는 것입니다.
+
+### 예제 2
+
+첫 줄 `0.10000000149011612 false`는 `Float32Array`가 0.1을 binary32 값으로 저장해 읽은 값과 `0.1`이 같지 않다는 것입니다. 둘째 줄 `true`는 `Float64Array`가 0.1을 그대로 저장한다는 것이고, 셋째 줄 `TypeError`는 `big[0] = 1`이 던진 오류의 이름이며, 넷째 줄 `-9223372036854775808`은 `2n ** 63n`을 넣고 읽은 값입니다.
+
+모델 A(`Float32Array`도 Number를 그대로 저장한다)는 `0.1 true / true / TypeError / -9223372036854775808`로 첫 줄만 다릅니다(×○○○). 모델 B(`BigInt64Array`는 숫자를 BigInt로 바꿔 저장한다)는 `ok`가 나와 셋째 줄만 다릅니다(○○×○). 모델 C(큰 BigInt도 그대로 저장한다)는 넷째 줄이 `9223372036854775808`이라 넷째 줄만 다릅니다(○○○×). 둘째 줄의 `Float64Array`는 대조용이라 어느 모델도 가르지 않습니다.
+
+### 예제 3
+
+첫 줄 `undefined undefined 2 0,1`은 범위 밖 인덱스 5와 -1을 읽으면 undefined이고 `length`가 2이며 `Object.keys`에 `-1`이 없다는 것입니다. 둘째 줄 `9 9 6 0,1,5,-1`은 같은 대입을 한 배열입니다. 셋째 줄 `1 2`는 범위 밖 인덱스 7에 대입해도 `valueOf`가 한 번 불렸고 `length`는 그대로라는 것입니다.
+
+모델 A(값을 바꾸지 않고 배열처럼 저장한다)는 `9 9 6 0,1,5,-1 / 9 9 6 0,1,5,-1 / 0 8`로 첫째·셋째 줄이 다릅니다(×○×). 모델 B(범위 밖이면 값을 바꾸지도 않고 무시한다, `valueOf`를 부르지 않는다)는 `undefined undefined 2 0,1 / 9 9 6 0,1,5,-1 / 0 2`로 셋째 줄만 다릅니다(○○×). 둘째 줄의 배열은 대조용이라 어느 모델도 가르지 않습니다. 첫 줄에서 출력으로 직접 보이는 것은 `-1` 키가 없다는 것과 `length` 2뿐이고, 셋째 줄은 범위 밖이어도 값 변환이 일어난다는 것만 보입니다. 변환과 인덱스 검사 중 무엇이 먼저인지는 이 출력으로 가를 수 없습니다.
+
+### 예제 4
+
+첫 줄 `7 2 true`는 `a[2] = 7`이 `b[0]`으로 보이고, `b`의 길이가 2이며 두 뷰의 `buffer`가 같다는 것입니다. 둘째 줄 `5 0 true false`는 `a[1] = 5` 뒤 `subarray`의 `sub[0]`은 5, `slice`의 `copy[0]`은 0이고, `sub.buffer === buf`만 true라는 것입니다.
+
+모델 A(뷰마다 버퍼를 복사한다)는 `0 2 false / 0 0 false false`로 두 줄이 모두 다릅니다(××). 모델 B(`subarray`도 복사한다)는 `7 2 true / 0 0 false false`로 둘째 줄만 다릅니다(○×). 모델 C(`slice`도 공유한다)는 `7 2 true / 5 5 true true`로 둘째 줄만 다릅니다(○×). 모델 D(둘째 인수가 길이다, `new Uint8Array(buf, 0, 2)`)는 `0 2 true / 5 0 true false`로 첫 줄만 다릅니다(×○). 첫 줄의 `b.length`가 2인 것과 `a.buffer === b.buffer`가 true인 것은 모델 D도 같아서 모델 D를 가르지 않고, 가르는 것은 `b[0]`입니다. 요소가 1바이트뿐이라 `byteOffset`이 바이트 단위라는 것은 명세의 문장으로만 씁니다.
+
+### 예제 5
+
+첫 줄 `false undefined 2`는 `Array.isArray(v)`가 false이고 `typeof v.push`가 `'undefined'`이며 길이가 2라는 것입니다. 둘째 줄 `0,56 true`는 `map`의 결과 `doubled`가 `Uint8Array`이고 255에 200을 곱한 51000이 56으로 저장된 것입니다. 셋째 줄 `0,51000 true`는 `Array.prototype.map.call`의 결과가 일반 배열이라 51000이 그대로라는 것입니다.
+
+모델 A(`Uint8Array`가 보통 배열이다, `[0, 0]`으로 바꿔 실행)는 `true function 2 / 0,51000 false / 0,51000 true`로 첫째·둘째 줄이 다릅니다(××○). 모델 B(`map`은 보통 배열을 돌려준다)는 `false undefined 2 / 0,51000 false / 0,51000 true`로 둘째 줄만 다릅니다(○×○). 모델 C(`Array.prototype.map.call`도 같은 타입을 돌려준다)는 `false undefined 2 / 0,56 true / 0,56 false`로 셋째 줄만 다릅니다(○○×). 셋째 줄은 모델 C만 가릅니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Uint8Array에 256을 넣으면 255로 잘린다">
+
+범위로 자르는 것은 `Uint8ClampedArray`입니다. `Uint8Array`는 0~255로 감싸서 256이 0이 되고 -1이 255가 됩니다. 예제 1의 첫 줄과 둘째 줄이 같은 값에서 다른 결과를 보입니다.
+
+</Callout>
+
+<Callout type="misconception" title="TypedArray도 배열처럼 범위 밖 인덱스에 대입하면 늘어난다">
+
+TypedArray에 범위 밖 숫자 키로 직접 대입하면 값은 저장되지 않고, `length`는 늘지 않으며, `-1` 같은 프로퍼티도 생기지 않습니다. 예제 3의 첫 줄과 둘째 줄이 같은 대입에서 갈립니다. 다만 값 변환은 일어나서 `valueOf`는 한 번 불립니다.
+
+</Callout>
+
+<Callout type="misconception" title="slice와 subarray는 같다">
+
+`subarray`는 같은 ArrayBuffer를 보는 뷰이고 `slice`는 새 버퍼에 값을 복사한 TypedArray입니다. 예제 4의 둘째 줄에서 원본을 바꾸면 `subarray` 쪽은 바뀐 값이 보이고 `slice` 쪽은 그대로입니다.
+
+</Callout>

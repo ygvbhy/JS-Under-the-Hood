@@ -1,0 +1,11 @@
+var u = new Uint8Array(2);
+u[5] = 9;
+u[-1] = 9;
+console.log(u[5], u[-1], u.length, Object.keys(u).join(','));
+var arr = [0, 0];
+arr[5] = 9;
+arr[-1] = 9;
+console.log(arr[5], arr[-1], arr.length, Object.keys(arr).join(','));
+var calls = 0;
+u[7] = { valueOf: function () { calls++; return 1; } };
+console.log(calls, u.length);

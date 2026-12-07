@@ -1,0 +1,16 @@
+var u8 = new Uint8Array(4);
+u8[0] = 256;
+u8[1] = -1;
+u8[2] = 1.9;
+u8[3] = '7';
+console.log(u8.join(','));
+var c8 = new Uint8ClampedArray(4);
+c8[0] = 256;
+c8[1] = -1;
+c8[2] = 1.5;
+c8[3] = 2.5;
+console.log(c8.join(','));
+var i8 = new Int8Array(2);
+i8[0] = 200;
+i8[1] = 128;
+console.log(i8.join(','));
