@@ -34,7 +34,7 @@ export const concept = {
     { label: '함수 호출' },
     { label: '객체 리터럴과 프로퍼티 접근' },
   ],
-  related: ['hoisting', 'execution-context', 'document-all'],
+  related: ['hoisting', 'execution-context', 'document-all', 'optional-chaining'],
   examples: [
     {
       id: 'truthy-falsy',
@@ -78,7 +78,7 @@ export const concept = {
     'ToBoolean에는 브라우저 호스트의 document.all(명세 부록 B의 [[IsHTMLDDA]])만 falsy로 다루는 예외가 있으며 document.all 개념에서 다룹니다.',
     'console.log는 호스트 API이며, 문자열을 따옴표 없이 출력하는 것은 호스트의 출력 형식입니다. 시각화의 값 표시에서는 문자열에 큰따옴표를 붙입니다.',
     '변수 열에는 이 코드가 선언한 변수만 표시합니다. console, JSON 같은 내장 값은 표시하지 않습니다.',
-    '명세는 ?.를 연산자가 아니라 OptionalChain 문법으로 정의하지만, 이 페이지는 편의상 네 가지를 함께 ‘연산자’라고 부릅니다. ?.[]와 ?.(), 괄호로 체인이 끊기는 경우((a?.b).c)는 다루지 않습니다.',
+    '명세는 ?.를 연산자가 아니라 OptionalChain 문법으로 정의하지만, 이 페이지는 편의상 네 가지를 함께 ‘연산자’라고 부릅니다. ?.[]와 ?.(), 괄호로 체인이 끊기는 경우((a?.b).c)는 옵셔널 체이닝 개념에서 다룹니다.',
   ],
   references: [
     {

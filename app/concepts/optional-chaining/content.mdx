@@ -1,0 +1,330 @@
+`a`가 `null`일 때 `a?.[k()]`를 평가하면 `k()`는 한 번도 호출되지 않고, `(a?.b).c`처럼 괄호로 감싸면 TypeError가 납니다.
+
+이 페이지는 `?.`가 평가를 건너뛸 때 어디까지 건너뛰는지, 괄호가 그 범위를 어떻게 바꾸는지, 옵셔널 체인을 쓸 수 없는 자리와 건너뛴 `delete`, 선언되지 않은 이름을 실행 결과로 확인합니다. `?.`의 왼쪽이 `null`·`undefined`이면 결과가 `undefined`라는 기본 동작은 [단축 평가](/concepts/short-circuit-evaluation)에서, 기준 값이 `null`·`undefined`일 때 TypeError 대신 `undefined`를 돌려주는 것은 [원시 값의 메서드 호출](/concepts/primitive-methods)에서, 메서드 호출의 `this`는 [this](/concepts/this-binding)에서, 함수 호출은 [함수 호출](/concepts/function-calls)에서 보았습니다. 태그드 템플릿은 [태그드 템플릿](/concepts/tagged-templates)에서, `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다. 예제는 모두 Node의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### ?.는 왼쪽만 보고, 건너뛰면 이어지는 체인 전체를 평가하지 않는다
+
+왼쪽 값이 `null`이나 `undefined`이면 오른쪽을 평가하지 않고 결과가 `undefined`라는 기본 동작은 [단축 평가](/concepts/short-circuit-evaluation)에서 보았습니다. 거기서는 점 표기(`guest?.profile.age`)로 보았고, 이 페이지는 `?.` 뒤에 키 식이나 인수가 오는 경우를 확인합니다.
+
+명세는 `a?.b.c(k())`를 OptionalExpression으로 읽습니다. 왼쪽 `a`를 평가해 값을 꺼낸(GetValue) 결과가 `undefined`나 `null`이면 `undefined`를 돌려주고, 아니면 `?.` 뒤에 이어지는 OptionalChain 전체를 ChainEvaluation으로 평가합니다. OptionalChain은 `?.` 바로 뒤의 `이름`·`[식]`·`(인수)`와 그 뒤에 계속 이어지는 `.이름`·`[식]`·`(인수)`입니다(private 이름과, 늘 SyntaxError인 템플릿 형태는 빼고 말합니다). 그래서 건너뛸 때는 그 안에 있는 `[k()]`의 키 식 `k()`와 `(k())`의 인수 `k()`도 평가되지 않습니다. 예제 1의 첫 줄은 `a`가 `null`일 때 `a?.[key()]`, `a?.b.c(key())`, `a?.b[key()].d`가 모두 `undefined`이고 `key`가 0번 불렸다는 것을 보입니다.
+
+체인은 이어지는 `.`·`[]`·`()`까지입니다. 체인 바깥의 식은 건너뛰어지지 않습니다. `a?.b + key()`에서 `+`의 오른쪽 피연산자 `key()`는 체인이 아니므로 평가됩니다. 예제 1의 둘째 줄이 그 경우입니다. 건너뛴 `a?.b`는 `undefined`이고 `key()`는 `'x'`를 돌려주므로 `+`가 문자열 `undefinedx`를 만들고, `key`는 1번 불렸습니다.
+
+왼쪽이 `null`·`undefined`가 아니면 건너뛰지 않습니다. 예제 1의 셋째 줄에서 `o`가 객체이면 `o?.[key()].y`는 `1`이고 `key`는 1번 불렸습니다. 이 줄은 건너뛰지 않을 때의 대조입니다.
+
+`?.`가 보는 것은 바로 왼쪽 값 하나뿐입니다. 왼쪽이 통과한 뒤 체인 중간의 값이 `undefined`여도 건너뛰지 않습니다. 확인용 코드로 `o = {}`일 때 `o?.b.c`는 `o`가 객체라 체인을 이어 가고, `o.b`가 `undefined`라서 `.c`를 읽다 TypeError입니다. 중간에서도 멈추려면 `o?.b?.c`처럼 그 자리에 `?.`를 다시 써야 하고, 이 식은 `undefined`입니다.
+
+### 괄호는 체인을 끊는다
+
+괄호로 감싼 식(ParenthesizedExpression)은 OptionalChain의 일부가 아니라 그 자체로 한 식입니다. 그래서 `(a?.b)`에서 체인은 닫는 괄호에서 끝납니다. `a`가 `null`일 때 `a?.b.c`는 `.c`가 체인에 속해 건너뛰어지므로 `undefined`입니다. 그런데 `(a?.b).c`의 `.c`는 체인 바깥입니다. 괄호 안이 `undefined`로 평가된 뒤 그 `undefined`의 프로퍼티 `c`를 읽으려 하므로 TypeError입니다. 괄호 뒤에 다시 `?.`를 쓴 `(a?.b)?.c`는 건너뛰어 `undefined`입니다. 예제 2의 첫 줄이 이 세 경우입니다.
+
+왼쪽이 `null`·`undefined`가 아니면 괄호가 있어도 읽기 결과는 같습니다. 예제 2의 둘째 줄에서 `o?.x.y`와 `(o?.x).y`는 둘 다 `1`입니다. 괄호가 결과를 바꾸는 것은 `?.`가 건너뛰어 괄호 안이 `undefined`가 될 때입니다.
+
+### ?.()는 메서드 호출의 this를 지키고, ?.가 보는 것은 null·undefined뿐이다
+
+`q.fn?.()`처럼 `?.()`로 메서드를 부르면 `this`는 어떻게 될까요? 명세의 ChainEvaluation은 `?.` 뒤에 인수가 오면 왼쪽 `q.fn`의 참조를 그대로 EvaluateCall에 넘기고, EvaluateCall은 참조가 프로퍼티 참조이면 그 기준 값 `q`를 `this`로 씁니다. 메서드 호출에서 `this`가 정해지는 규칙과 `book?.whoAmI()`가 `this`를 유지한다는 것은 [this](/concepts/this-binding)에서 보았습니다. 예제 3의 첫 줄 첫 값 `q.fn?.()`가 `true`인 것이 그 결과입니다. 둘째 값 `q?.fn()`도 `?.fn`이 만든 프로퍼티 참조로 호출되어 `true`입니다.
+
+괄호와 쉼표도 [this](/concepts/this-binding)의 예제 11에서 보았습니다. 괄호 식은 안쪽 식의 평가 결과를 그대로 돌려주므로 참조가 유지되어 `(q?.fn)()`의 `this`는 `q`이고(`true`), 쉼표 연산자는 값을 꺼내므로 `(0, q.fn)?.()`의 `this`는 `q`가 아닙니다(`false`). 이 줄의 `q?.fn()`과 `(0, q.fn)?.()`는 이미 본 규칙을 확인하는 값입니다.
+
+`?.`가 보는 것은 `null`과 `undefined`뿐입니다. 그 밖의 값이면 평가를 이어 갑니다. 예제 3의 둘째 줄에서 `g`가 `5`이면 `null`도 `undefined`도 아니므로 `g?.()`는 호출을 이어 가고, `5`는 함수가 아니라서 TypeError입니다. `''?.length`는 빈 문자열이 falsy여도 `null`·`undefined`가 아니므로 `length`를 읽어 `0`입니다. `box.m?.()`는 `box.m`의 값이 `undefined`라서 건너뛰어 `undefined`입니다.
+
+### 옵셔널 체인을 쓸 수 없는 자리
+
+옵셔널 체인을 대입·증감 대상으로 쓰거나 `new`와 인수 목록 사이의 생성자 식이나 태그드 템플릿의 태그로 괄호 없이 쓰면 소스를 읽는(컴파일하는) 단계에서 SyntaxError입니다. 이 오류는 코드가 실행되기 전에 정해지므로, 예제 4는 Function 생성자([함수를 정의하는 방법](/concepts/function-definitions)에서 보았습니다)로 문자열을 컴파일해 `new Function('a', 본문)`이 오류를 던지는지(`SyntaxError`) 만들어지는지(`ok`)를 보입니다. 예제 4의 결과는 strict mode와 무관합니다. 확인용 코드로 아홉 본문 각각의 첫 줄에 `'use strict';`를 넣어 컴파일해도 결과가 같습니다.
+
+예를 들어 다음 자리가 그렇습니다.
+
+- 대입·증감·디스트럭처링 대상: 명세의 AssignmentTargetType이 옵셔널 체인(OptionalExpression)을 대상이 될 수 없는 식으로 정하고, 대입·증감·디스트럭처링의 early error 규칙이 이를 SyntaxError로 알립니다. 예제 4의 첫 줄 `a?.b = 1`, `a?.b++`, `[a?.b] = [1]`이 모두 SyntaxError입니다. 디스트럭처링 할당 자체는 [스프레드와 디스트럭처링](/concepts/spread-destructuring)에서 다룹니다.
+- `new`와 인수 목록 사이: `new` 뒤에 오는 생성자 식의 문법이 OptionalExpression을 받지 않으므로 `new a?.b()`는 문법에 맞지 않습니다. 예제 4의 둘째 줄 첫 값입니다. `?.`가 `new` 바로 뒤가 아니어도 마찬가지라서, 확인용 코드로 컴파일하면 `new a.b?.c()`와 `new a?.()`도 SyntaxError입니다. 인수 목록을 생략한 `new a?.b`도 마찬가지입니다. 인수 목록까지 끝난 `new a()` 뒤에 잇는 `new a()?.b`는 문법에 맞아 오류 없이 함수가 만들어집니다.
+- 태그드 템플릿의 태그: ``a?.b`x` ``처럼 옵셔널 체인 뒤에 템플릿이 오는 것은 early error입니다. 예제 4의 둘째 줄 둘째 값입니다. `delete a?.b`는 문법에 맞아 셋째 값이 `ok`입니다.
+
+옵셔널 체인 뒤의 템플릿을 문법에서 빼는 대신 생성 규칙을 두고 early error로 막은 이유는 명세의 Note가 적습니다. 명세는 옵셔널 체인 뒤에 템플릿이 오는 생성 규칙을 일부러 두고, 그 규칙에 맞는 소스를 early error로 정합니다. Note에 따르면 이 생성 규칙이 있어서 `a?.b` 다음 줄에 `` `c` `` 템플릿이 와도 세미콜론이 자동으로 삽입되어 두 문장으로 읽히지 않고, `?.`가 없는 `a.b` 다음 줄의 템플릿과 일관되게 읽힙니다. 다음 줄을 이어 읽어도 문법에 맞으면 세미콜론이 들어가지 않는다는 것은 [세미콜론 자동 삽입](/concepts/automatic-semicolon-insertion)에서 보았습니다. `a.b` 다음 줄의 템플릿이 그 경우라서 그대로 태그드 템플릿이 됩니다. 확인용 코드로 ``new Function('a', 'a?.b\n`c`')``는 SyntaxError를 던지고, ``new Function('a', 'a.b\n`c`')``는 오류 없이 함수를 만듭니다. 태그드 템플릿이 태그를 받는 규칙은 [태그드 템플릿](/concepts/tagged-templates)에서 다룹니다.
+
+괄호로 감싸면 달라집니다. 괄호 식은 한 식이므로 `new (a?.b)()`와 태그로 쓴 `(a?.b)`는 문법에 맞아 예제 4의 셋째 줄 앞의 두 값이 `ok`입니다. 하지만 대입은 여전히 안 됩니다. 괄호 식이 대입 대상이 될 수 있는지는 안쪽 식을 따르므로 `(a?.b) = 1`은 괄호로 감싸도 SyntaxError입니다(셋째 줄의 셋째 값).
+
+괄호로 감싼 `new`와 태그가 `ok`인 것은 문법 검사를 통과한다는 뜻일 뿐입니다. 확인용 코드로 `a`가 `null`일 때 `new (a?.b)()`와 ``(a?.b)`x` ``를 실행하면 괄호 안이 `undefined`라서 둘 다 TypeError입니다. `undefined`는 생성자도 함수도 아니기 때문입니다.
+
+### 건너뛴 delete는 true이고, 선언되지 않은 이름은 막지 못한다
+
+`delete`는 피연산자의 평가 결과가 참조(Reference)가 아니면 `true`를 돌려줍니다. `delete obj[키]`는 [프로퍼티 키](/concepts/property-keys)에서 보았습니다. 건너뛴 `a?.b`는 참조가 아니라 `undefined` 값이므로 `delete a?.b`는 `true`입니다(예제 5 첫 줄의 첫 값). 건너뛰지 않으면 일반 프로퍼티 참조이므로 `delete p?.k`는 `delete p.k`처럼 프로퍼티를 지웁니다. 첫 줄의 둘째 값이 `true`이고 그 뒤 `'k' in p`가 `false`인 것이 그 결과입니다. 확인용 코드로, 예제 앞에 `'use strict';`를 붙이고 `Object.freeze({ k: 1 })`로 만든 `fr`에 `delete fr?.k`를 쓰면 TypeError입니다. [strict mode](/concepts/strict-mode)에서 본 것처럼 strict mode에서 지울 수 없는 프로퍼티를 `delete`하면 TypeError이므로, 건너뛰지 않은 `delete fr?.k`가 일반 `delete`로 평가된다는 증거입니다.
+
+선언되지 않은 이름은 `?.`가 막지 못합니다. `notDeclared?.x`에서 왼쪽 `notDeclared`의 값을 먼저 꺼내야(GetValue) 하는데, 선언되지 않은 이름은 해석할 수 없는 참조라서 값을 꺼내는 순간 ReferenceError입니다. `?.`는 꺼낸 값이 `null`·`undefined`인지를 보고 건너뛰므로, 값을 꺼내는 중에 던져진 오류는 건너뛸 수 없습니다. 예제 5의 둘째 줄 첫 값입니다.
+
+`typeof`를 앞에 붙인 `typeof notDeclared?.x`도 ReferenceError입니다(둘째 값). [typeof 연산자](/concepts/typeof-operator)에서 본 `typeof notDeclared`가 `'undefined'`를 돌려주는 것(셋째 값)은 피연산자가 선언되지 않은 이름 자체, 즉 해석할 수 없는 참조일 때의 특례입니다. `notDeclared?.x`의 피연산자는 이름이 아니라 OptionalExpression이고, 그 평가 안에서 왼쪽의 값을 꺼내다가 먼저 던지므로 이 특례가 적용되지 않습니다. 피연산자의 값이 `undefined`이면 `typeof`가 `'undefined'`를 돌려주는 일반 동작과도 다른 이야기입니다.
+
+### 정리표
+
+조건은 `a`가 `null`, `q`가 메서드 `fn`을 가진 객체, `notDeclared`가 선언되지 않은 이름일 때입니다. 칸의 내용은 예제와, 예제에 없어서 따로 실행한 확인용 코드로 확인했습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="옵셔널 체이닝 결과 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'식'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'이유'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'a?.b.c(k())'}</td>
+        <td className="border-border border px-3 py-2">{'undefined(k 호출 없음)'}</td>
+        <td className="border-border border px-3 py-2">{'체인 전체를 건너뜀'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'a?.b + k()'}</td>
+        <td className="border-border border px-3 py-2">{"'undefinedx'처럼 k가 호출됨"}</td>
+        <td className="border-border border px-3 py-2">{'+는 체인 바깥'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'(a?.b).c'}</td>
+        <td className="border-border border px-3 py-2">{'TypeError'}</td>
+        <td className="border-border border px-3 py-2">{'괄호가 체인을 끊음'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'q.fn?.()'}</td>
+        <td className="border-border border px-3 py-2">{'this가 q'}</td>
+        <td className="border-border border px-3 py-2">{'프로퍼티 참조로 호출'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'(a?.b) = 1'}</td>
+        <td className="border-border border px-3 py-2">{'SyntaxError'}</td>
+        <td className="border-border border px-3 py-2">{'괄호로 감싸도 대입 대상이 될 수 없음'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'delete a?.b'}</td>
+        <td className="border-border border px-3 py-2">{'true'}</td>
+        <td className="border-border border px-3 py-2">{'참조가 아닌 값의 delete'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'notDeclared?.x'}</td>
+        <td className="border-border border px-3 py-2">{'ReferenceError'}</td>
+        <td className="border-border border px-3 py-2">
+          {'찾지 못한 왼쪽 이름의 값을 꺼내다 던짐'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 이 페이지가 다루지 않는 것
+
+`??`와 `?.`를 함께 쓰는 경우는 [단축 평가](/concepts/short-circuit-evaluation)에서 보았습니다. 클래스의 private 이름(`a?.#x`)과 꼬리 호출 위치는 다루지 않습니다. 태그드 템플릿 자체는 [태그드 템플릿](/concepts/tagged-templates)에서, `try`와 `catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+## 예제
+
+예제는 Node의 `vm` 모듈에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. 예제 4의 결과는 strict mode와 무관해서, 본문 첫 줄에 `'use strict';`를 넣어 컴파일해도 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 예제의 `show`와 `tryCompile`은 `try`와 `catch`로 값을 문자열로, 오류를 그 이름으로 바꿔 출력하는데, 이 문법은 [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 예제 1: ?. 뒤의 키 식과 인수
+
+```js file=./examples/skip-chain.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined TypeError TypeError 1 / undefinedx 1 / 1 1',
+    'undefined undefined undefined 0 / undefinedx 1 / 1 1',
+    'undefined undefined undefined 3 / undefinedx 1 / 1 1',
+    'undefined undefined undefined 0 / undefined 0 / 1 1',
+  ]}
+  answer={1}
+  explanation="a가 null이면 ?. 뒤에 이어지는 .·[]·() 체인 전체가 건너뛰어져 키 식과 인수의 key()는 불리지 않으므로 첫 줄은 undefined 셋과 호출 횟수 0입니다. a?.b + key()에서 +의 오른쪽은 체인 바깥이라 평가되므로 둘째 줄은 undefinedx와 1입니다. o가 객체이면 건너뛰지 않아 셋째 줄은 1 1입니다. 바로 다음 한 단계만 건너뛴다고 보면 첫 줄에 TypeError가 나고, 키 식과 인수를 먼저 평가한다고 보면 첫 줄 끝이 3이 되며, 식 전체를 건너뛴다고 보면 둘째 줄이 undefined 0이 됩니다."
+/>
+
+### 예제 2: 괄호가 체인을 끊을 때
+
+```js file=./examples/parentheses.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'undefined undefined undefined / 1 1',
+    'null TypeError null / 1 1',
+    'undefined TypeError undefined / 1 1',
+  ]}
+  answer={2}
+  explanation="괄호가 체인을 끊어 (a?.b).c의 .c는 undefined의 프로퍼티를 읽으므로 TypeError이고, a?.b.c와 (a?.b)?.c는 건너뛰어 undefined입니다. 둘째 줄은 o가 null·undefined가 아니라서 괄호가 있어도 읽기 결과가 같은 1 1입니다. 괄호로 감싸도 같은 체인이라고 보면 TypeError가 사라지고, 건너뛴 체인의 결과가 왼쪽 값 null이라고 보면 첫 줄에 null이 나옵니다."
+/>
+
+### 예제 3: ?.()와 this
+
+```js file=./examples/call-this.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true true false / TypeError 0 undefined',
+    'false true true false / TypeError 0 undefined',
+    'true true false false / TypeError 0 undefined',
+    'true true true false / undefined 0 undefined',
+    'true true true false / TypeError undefined undefined',
+  ]}
+  answer={0}
+  explanation="q.fn?.()는 프로퍼티 참조로 부르므로 this가 q이고, q?.fn()과 괄호 식 (q?.fn)()도 참조가 유지되어 true입니다. 쉼표 연산자는 값을 꺼내므로 (0, q.fn)?.()만 false입니다. g가 5이면 null도 undefined도 아니라서 호출을 이어 가고 함수가 아니므로 TypeError, 빈 문자열은 falsy여도 null·undefined가 아니라서 length가 0, box.m은 undefined라서 건너뛰어 undefined입니다. ?.()로 부르면 this를 잃는다고 보면 첫 값이 false가 되고, 괄호로 감싸면 this를 잃는다고 보면 셋째 값이 false가 됩니다. 함수가 아니면 undefined라고 보면 둘째 줄 첫 값이 undefined가 되고, falsy면 건너뛴다고 보면 둘째 줄 둘째 값이 undefined가 됩니다."
+/>
+
+### 예제 4: 옵셔널 체인을 쓸 수 없는 자리
+
+```js file=./examples/syntax-errors.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'ok ok ok / SyntaxError SyntaxError ok / ok ok SyntaxError',
+    'SyntaxError SyntaxError SyntaxError / SyntaxError ok ok / ok ok SyntaxError',
+    'SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / SyntaxError SyntaxError SyntaxError',
+    'SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / ok ok SyntaxError',
+    'SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / ok ok ok',
+  ]}
+  answer={3}
+  explanation="옵셔널 체인을 괄호 없이 대입·증감·디스트럭처링 대상으로 쓰거나 new와 인수 목록 사이의 생성자 식이나 태그드 템플릿의 태그로 쓰면 소스를 읽는 단계에서 SyntaxError입니다. delete a?.b는 문법에 맞아 ok입니다. 괄호로 감싼 new (a?.b)()와 태그 자리의 (a?.b)는 문법에 맞아 ok이지만, (a?.b) = 1은 괄호로 감싸도 대입 대상이 될 수 없어 SyntaxError입니다. 대입 대상으로 쓸 수 있다고 보면 첫 줄이 ok가 되고, 태그드 템플릿도 체인에 이어 쓸 수 있다고 보면 둘째 줄 둘째 값이 ok가 됩니다. 괄호로 감싸도 new와 태그드 템플릿은 안 된다고 보면 셋째 줄 앞의 두 값이 SyntaxError가 되고, 괄호로 감싸면 대입도 된다고 보면 셋째 줄이 ok ok ok가 됩니다."
+/>
+
+### 예제 5: delete와 선언되지 않은 이름
+
+```js file=./examples/delete-typeof.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true false / undefined undefined undefined',
+    'true true false / ReferenceError undefined undefined',
+    'true true false / ReferenceError ReferenceError undefined',
+    'false true false / ReferenceError ReferenceError undefined',
+  ]}
+  answer={2}
+  explanation="delete a?.b는 건너뛴 값이 참조가 아니라서 true이고, delete p?.k는 건너뛰지 않아 일반 delete로 프로퍼티를 지우므로 true이며 그 뒤 'k' in p는 false입니다. notDeclared?.x는 왼쪽 이름의 값을 꺼내다 ReferenceError이고, typeof를 앞에 붙여도 피연산자가 이름이 아니라 옵셔널 식이라 마찬가지로 ReferenceError입니다. 피연산자가 해석할 수 없는 참조인 typeof notDeclared만 문자열 undefined를 돌려줍니다. ?.가 선언되지 않은 이름도 막는다고 보면 둘째 줄이 undefined 셋이 되고, typeof를 붙이면 오류가 나지 않는다고 보면 둘째 줄이 ReferenceError undefined undefined가 됩니다. 건너뛴 delete가 false라고 보면 첫 줄의 첫 값이 false가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 "첫 줄", "둘째 줄"처럼 쓴 것은 출력의 줄입니다. "모델"은 결과가 틀린 규칙을 가정하고 예제를 고쳐 실제로 실행해 본 값이며, 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 1: ?. 뒤의 키 식과 인수'}</td>
+        <td className="border-border border px-3 py-2">
+          {'undefined undefined undefined 0 / undefinedx 1 / 1 1'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 2: 괄호가 체인을 끊을 때'}</td>
+        <td className="border-border border px-3 py-2">{'undefined TypeError undefined / 1 1'}</td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 3: ?.()와 this'}</td>
+        <td className="border-border border px-3 py-2">
+          {'true true true false / TypeError 0 undefined'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">
+          {'예제 4: 옵셔널 체인을 쓸 수 없는 자리'}
+        </td>
+        <td className="border-border border px-3 py-2">
+          {'SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / ok ok SyntaxError'}
+        </td>
+      </tr>
+      <tr>
+        <td className="border-border border px-3 py-2">{'예제 5: delete와 선언되지 않은 이름'}</td>
+        <td className="border-border border px-3 py-2">
+          {'true true false / ReferenceError ReferenceError undefined'}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+첫 줄 `undefined undefined undefined 0`은 `a`가 `null`일 때 세 식이 모두 `undefined`이고 `key`가 한 번도 불리지 않았다는 것입니다. 둘째 줄 `undefinedx 1`은 체인 바깥의 `key()`가 평가되어 `undefined + 'x'`가 `undefinedx`가 되고 호출이 1번이라는 것입니다. 셋째 줄 `1 1`은 `o`가 객체일 때 건너뛰지 않아 `o?.[key()].y`가 `1`이고 호출이 1번이라는 것입니다.
+
+모델 A(바로 다음 한 단계만 건너뛴다)는 `a?.b.c(key())`와 `a?.b[key()].d`를 괄호로 한 단계만 건너뛰는 `(a?.b).c(key())`와 `(a?.b)[key()].d`로 바꿔 실행한 값 `undefined TypeError TypeError 1 / undefinedx 1 / 1 1`로 첫 줄만 다릅니다(×○○). 점 표기에서 이 모델을 배제하는 것은 [단축 평가](/concepts/short-circuit-evaluation)의 예제 5에서 보았습니다. 모델 B(키 식과 인수는 먼저 평가하고 접근·호출만 건너뛴다)는 각 식 앞에서 `key()`를 먼저 불러 저장해 실행한 값 `undefined undefined undefined 3 / undefinedx 1 / 1 1`로 첫 줄만 다릅니다(×○○). 모델 C(식 전체를 건너뛴다)는 `a?.b + key()`를 `a`가 `null`이면 `undefined`로 하고 아니면 `a.b + key()`로 바꿔 실행한 값 `undefined undefined undefined 0 / undefined 0 / 1 1`로 둘째 줄만 다릅니다(○×○). 셋째 줄은 왼쪽이 `null`·`undefined`가 아닐 때의 대조라서 어느 모델도 가르지 않습니다.
+
+### 예제 2
+
+첫 줄 `undefined TypeError undefined`는 `a?.b.c`는 건너뛰어 `undefined`, `(a?.b).c`는 괄호가 체인을 끊어 TypeError, `(a?.b)?.c`는 건너뛰어 `undefined`라는 것입니다. 둘째 줄 `1 1`은 `o`가 `null`·`undefined`가 아니라서 `o?.x.y`와 `(o?.x).y`의 읽기 결과가 같다는 것입니다.
+
+모델 A(괄호로 감싸도 같은 체인이다)는 괄호를 모두 없애 실행한 값 `undefined undefined undefined / 1 1`로 첫 줄만 다릅니다(×○). 모델 B(건너뛴 체인의 결과는 왼쪽 값 null이다)는 건너뛴 결과를 `a`로 바꿔 실행한 값 `null TypeError null / 1 1`로 첫 줄만 다릅니다(×○). 건너뛴 결과가 왼쪽 값이 아니라 `undefined`라는 것은 [단축 평가](/concepts/short-circuit-evaluation)의 흔한 오해에서 이미 바로잡았습니다. 둘째 줄은 대조용이라 두 모델을 가르지 않습니다.
+
+### 예제 3
+
+첫 줄 `true true true false`는 `q.fn?.()`, `q?.fn()`, `(q?.fn)()`의 `this`가 `q`이고 쉼표 연산자를 거친 `(0, q.fn)?.()`만 아니라는 것입니다. 둘째 줄 `TypeError 0 undefined`는 `g?.()`가 함수가 아닌 `5`를 불러 TypeError, `''?.length`가 `0`, `box.m?.()`가 `undefined`라는 것입니다.
+
+모델 A(`?.()`로 부르면 `this`를 잃는다)는 `q.fn?.()`를 `(0, q.fn)()`으로 바꿔 실행한 값 `false true true false / TypeError 0 undefined`로 첫 줄만 다릅니다(×○). 모델 B(괄호로 감싸면 `this`를 잃는다)는 `(q?.fn)()`을 `(0, q?.fn)()`으로 바꿔 실행한 값 `true true false false / TypeError 0 undefined`로 첫 줄만 다릅니다(×○). 모델 C(함수가 아니면 `?.()`는 `undefined`다)는 `g?.()`를 `g`가 함수일 때만 부르는 식으로 바꿔 실행한 값 `true true true false / undefined 0 undefined`로 둘째 줄만 다릅니다(○×). 모델 D(falsy면 건너뛴다)는 `''?.length`를 `''`가 truthy일 때만 읽는 식으로 바꿔 실행한 값 `true true true false / TypeError undefined undefined`로 둘째 줄만 다릅니다(○×). 첫 줄의 `q?.fn()`과 `(0, q.fn)?.()`는 어느 모델도 가르지 않습니다. [this](/concepts/this-binding)에서 본 규칙을 확인하는 값이기 때문입니다. 둘째 줄의 `box.m?.()`도 건너뛰는 경우의 대조라서 어느 모델도 가르지 않습니다.
+
+### 예제 4
+
+첫 줄은 대입·증감·디스트럭처링 대상이 모두 SyntaxError라는 것입니다. 둘째 줄 `SyntaxError SyntaxError ok`는 `new a?.b()`와 태그로 쓴 옵셔널 체인이 SyntaxError이고 `delete a?.b`는 `ok`라는 것입니다. 셋째 줄 `ok ok SyntaxError`는 괄호로 감싼 `new`와 태그드 템플릿은 `ok`이고 괄호로 감싼 대입은 여전히 SyntaxError라는 것입니다.
+
+모델 A(옵셔널 체인도 대입 대상으로 쓸 수 있다)는 첫 줄의 세 본문에서 `?.`를 점 표기로 바꿔 컴파일한 값 `ok ok ok / SyntaxError SyntaxError ok / ok ok SyntaxError`로 첫 줄만 다릅니다(×○○). 모델 B(태그드 템플릿도 체인에 이어 쓸 수 있다)는 둘째 줄의 태그 본문에서 `?.`를 점 표기로 바꿔 컴파일한 값 `SyntaxError SyntaxError SyntaxError / SyntaxError ok ok / ok ok SyntaxError`로 둘째 줄만 다릅니다(○×○). 모델 C(괄호로 감싸도 `new`와 태그드 템플릿은 안 된다)는 셋째 줄의 앞 두 본문에서 괄호를 없애 컴파일한 값 `SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / SyntaxError SyntaxError SyntaxError`로 셋째 줄만 다릅니다(○○×). 모델 D(괄호로 감싸면 대입도 된다)는 셋째 줄의 대입 본문에서 `?.`를 점 표기로 바꿔 컴파일한 값 `SyntaxError SyntaxError SyntaxError / SyntaxError SyntaxError ok / ok ok ok`로 셋째 줄만 다릅니다(○○×). 둘째 줄의 `new a?.b()`와 `delete a?.b`는 문법을 대조하는 값이라 어느 모델도 가르지 않습니다.
+
+### 예제 5
+
+첫 줄 `true true false`는 `delete a?.b`가 `true`, `delete p?.k`가 `true`이고 지운 뒤 `'k' in p`가 `false`라는 것입니다. 둘째 줄 `ReferenceError ReferenceError undefined`는 `notDeclared?.x`와 `typeof notDeclared?.x`가 모두 ReferenceError이고, 피연산자가 해석할 수 없는 참조인 `typeof notDeclared`만 `'undefined'`라는 것입니다.
+
+모델 A(`?.`는 선언되지 않은 이름도 막는다)는 `notDeclared?.x`를 이름이 선언되지 않았으면 `undefined`로 하는 식으로 바꿔 실행한 값 `true true false / undefined undefined undefined`로 둘째 줄만 다릅니다(○×). 모델 B(`typeof`를 앞에 붙이면 ReferenceError가 나지 않는다)는 `typeof notDeclared?.x`를 이름이 선언되지 않았으면 `'undefined'`로 하는 식으로 바꿔 실행한 값 `true true false / ReferenceError undefined undefined`로 둘째 줄만 다릅니다(○×). 모델 C(건너뛴 `delete`는 `false`다)는 `delete a?.b`를 `false`로 바꿔 실행한 값 `false true false / ReferenceError ReferenceError undefined`로 첫 줄만 다릅니다(×○).
+
+### 흔한 오해
+
+<Callout type="misconception" title="?. 뒤의 키 식과 인수는 먼저 평가되고 접근만 건너뛴다">
+
+`a`가 `null`이면 `?.` 뒤에 이어지는 `.`·`[]`·`()` 체인 전체가 평가되지 않고, 그 안의 키 식과 인수도 평가되지 않습니다. 예제 1의 첫 줄에서 `key`는 한 번도 불리지 않았습니다. 키 식과 인수를 먼저 평가한다고 보는 모델 B는 호출 횟수가 3이 되어 이 줄과 다릅니다. 평가되는 것은 체인 바깥의 `a?.b + key()`의 `key()`입니다.
+
+</Callout>
+
+<Callout type="misconception" title="괄호로 감싸도 같은 체인이다">
+
+괄호는 체인을 끊습니다. 예제 2에서 `a?.b.c`는 `undefined`이지만 `(a?.b).c`는 TypeError였습니다. 괄호를 없애도 같다고 보는 모델 A는 이 TypeError가 사라집니다. 왼쪽이 `null`·`undefined`가 아니면 읽기 결과는 같지만(`o?.x.y`와 `(o?.x).y`는 둘 다 `1`), 대입은 괄호로 감싸도 SyntaxError입니다. 예제 4의 셋째 줄 `(a?.b) = 1`이 그렇고, 괄호로 감싸면 대입도 된다고 보는 모델 D는 그 칸이 `ok`가 됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="?.를 쓰면 선언되지 않은 변수도 안전하다">
+
+`?.`는 왼쪽 값이 `null`이나 `undefined`일 때만 뒤를 건너뜁니다. 선언되지 않은 이름은 값을 꺼내는 순간 ReferenceError이므로 `notDeclared?.x`는 건너뛸지 정하기 전에 오류가 던져집니다. `typeof`를 앞에 붙인 `typeof notDeclared?.x`도 마찬가지입니다. 예제 5의 둘째 줄 앞의 두 값이 그 결과이고, 모델 A와 모델 B는 이 줄이 다릅니다. `typeof notDeclared`가 `'undefined'`를 돌려주는 것은 피연산자가 해석할 수 없는 참조(선언되지 않은 이름)일 때의 특례입니다.
+
+</Callout>

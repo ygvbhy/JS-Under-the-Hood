@@ -806,6 +806,7 @@ describe('메타와 본문 조건', () => {
       'this-binding',
       'primitives-and-objects',
       'spread-destructuring',
+      'optional-chaining',
     ])
   })
 

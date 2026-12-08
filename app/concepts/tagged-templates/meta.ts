@@ -41,6 +41,7 @@ export const concept = {
     'string-utf16',
     'this-binding',
     'automatic-semicolon-insertion',
+    'optional-chaining',
   ],
   examples: [
     {
@@ -91,7 +92,7 @@ export const concept = {
     '"위치"는 명세의 Parse Node를 풀어 쓴 말입니다. 같은 소스 텍스트라도 eval이나 Function 생성자처럼 다시 파싱하면 다른 Parse Node가 되어 다른 템플릿 객체를 받습니다.',
     '템플릿 객체 재사용은 같은 realm 안의 이야기입니다. realm마다 [[TemplateMap]]이 따로 있으며 iframe 같은 다른 realm은 다루지 않습니다.',
     'raw 문자열도 CR·CRLF 줄바꿈은 LF로 바뀝니다. 템플릿 리터럴의 줄바꿈 처리와 따옴표 문자열과의 차이는 데이터 타입 개념에서 다룹니다. ${} 값을 문자열로 바꾸는 규칙은 암묵적 타입 변환 개념과 객체를 원시 값으로 개념에서 다룹니다.',
-    '옵셔널 체이닝 뒤의 태그드 템플릿(SyntaxError)과 꼬리 호출 위치는 다루지 않습니다.',
+    '옵셔널 체이닝 뒤의 태그드 템플릿(SyntaxError)은 옵셔널 체이닝 개념에서 다루고, 꼬리 호출 위치는 다루지 않습니다.',
   ],
   references: [
     { label: 'ECMAScript 명세 — Template Literals', url: `${SPEC}sec-template-literals` },

@@ -52,6 +52,7 @@ export const concept = {
     'this-binding',
     'primitives-and-objects',
     'spread-destructuring',
+    'optional-chaining',
   ],
   examples: [
     {

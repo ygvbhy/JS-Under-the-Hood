@@ -82,6 +82,7 @@ import {
   SET_PROTOTYPE_OF_PATH,
   TYPED_ARRAY_PATH,
   PROMISE_MAP_SET_SUBCLASS_PATH,
+  OPTIONAL_CHAINING_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1122,6 +1123,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: Promise와 Map·Set의 상속', async ({ page }) => {
       await page.goto(PROMISE_MAP_SET_SUBCLASS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 옵셔널 체이닝', async ({ page }) => {
+      await page.goto(OPTIONAL_CHAINING_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

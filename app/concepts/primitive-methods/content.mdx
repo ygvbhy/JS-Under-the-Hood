@@ -36,7 +36,7 @@ import { wrapperTable } from './wrapper-table'
 
 ToObject는 `null`과 `undefined`에 TypeError를 던집니다. 이 둘은 대응하는 래퍼 객체가 없습니다. 그래서 `null.length` 같은 읽기뿐 아니라 `null.a = 1` 같은 대입도 TypeError이고, 이것은 sloppy mode에서도 같습니다(예제 6).
 
-옵셔널 체이닝 `?.`는 기준 값이 `null`이나 `undefined`이면 TypeError를 던지는 대신 `undefined`를 돌려줍니다. 예제 6의 마지막 두 줄이 그렇습니다. `?.`가 `undefined`를 돌려줘도 `null`에 프로퍼티나 래퍼가 생기는 것은 아닙니다. `?.`의 나머지 동작은 다루지 않습니다.
+옵셔널 체이닝 `?.`는 기준 값이 `null`이나 `undefined`이면 TypeError를 던지는 대신 `undefined`를 돌려줍니다. 예제 6의 마지막 두 줄이 그렇습니다. `?.`가 `undefined`를 돌려줘도 `null`에 프로퍼티나 래퍼가 생기는 것은 아닙니다. `?.`의 나머지 동작은 [옵셔널 체이닝](/concepts/optional-chaining)에서 다룹니다.
 
 ### 래퍼 객체를 직접 만들면
 
