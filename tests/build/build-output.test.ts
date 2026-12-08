@@ -2225,6 +2225,29 @@ describe('프리렌더 (optional-chaining)', () => {
   })
 })
 
+// string-escapes: 결과 표 칸의 백슬래시·따옴표가 프리렌더 HTML 텍스트에 글자 그대로 있어야 한다.
+describe('프리렌더 (string-escapes)', () => {
+  const html = read('concepts/string-escapes/index.html')
+  // 칸 사이에 공백을 두어 행을 한 줄로 읽는다.
+  const rowText = htmlToText(html.replace(/<\/t[dh]>/g, ' ')).replace(/\s+/g, ' ')
+
+  it('결과 표 region이 HTML에 있다', () => {
+    expect(html).toMatch(
+      /role="region"[^>]*aria-label="예제 결과 표\(좁은 화면에서는 가로로 스크롤할 수 있습니다\)"/,
+    )
+  })
+
+  it('표 칸의 이스케이프 글자가 그대로 렌더링된다', () => {
+    expect(rowText).toContain("'\\u{110000}' SyntaxError SyntaxError")
+    expect(rowText).toContain('`\\101` SyntaxError SyntaxError')
+    expect(rowText).toContain("'\\101' ok SyntaxError")
+  })
+
+  it('퀴즈 정답이 <details>로 5개 이상 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBeGreaterThanOrEqual(5)
+  })
+})
+
 // 추가 게시글(request-animation-frame): 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (request-animation-frame)', () => {
   const html = read('concepts/request-animation-frame/index.html')

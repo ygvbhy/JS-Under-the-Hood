@@ -83,6 +83,7 @@ import {
   TYPED_ARRAY_PATH,
   PROMISE_MAP_SET_SUBCLASS_PATH,
   OPTIONAL_CHAINING_PATH,
+  STRING_ESCAPES_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1130,6 +1131,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 옵셔널 체이닝', async ({ page }) => {
       await page.goto(OPTIONAL_CHAINING_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 문자열 이스케이프', async ({ page }) => {
+      await page.goto(STRING_ESCAPES_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
