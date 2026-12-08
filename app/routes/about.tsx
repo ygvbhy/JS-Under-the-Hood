@@ -66,6 +66,35 @@ export default function About() {
           </li>
         </ul>
       </section>
+
+      <section aria-labelledby="about-analytics" className="space-y-3">
+        <h2 id="about-analytics" className="text-2xl font-bold">
+          방문 통계
+        </h2>
+        <p>
+          어떤 페이지가 많이 읽히는지 파악해 콘텐츠를 개선하려고 Google 애널리틱스 4를 사용합니다.
+          이 과정에서 방문한 페이지의 주소, 대략적인 위치, 브라우저와 기기 정보 같은 이용 통계가
+          Google에 전송되고, 방문자를 구분하는 쿠키(<code>_ga</code>)가 브라우저에 저장됩니다.
+        </p>
+        <p>이 사이트에는 회원 가입이 없으며 이름이나 이메일 같은 정보를 받지 않습니다.</p>
+        <p>
+          수집을 원하지 않으면{' '}
+          <a
+            href="https://tools.google.com/dlpage/gaoptout?hl=ko"
+            className="text-accent underline underline-offset-4"
+          >
+            Google 애널리틱스 차단 브라우저 부가 기능
+          </a>
+          을 설치하세요. Google이 이 정보를 어떻게 사용하는지는{' '}
+          <a
+            href="https://policies.google.com/technologies/partner-sites?hl=ko"
+            className="text-accent underline underline-offset-4"
+          >
+            Google의 안내
+          </a>
+          에서 볼 수 있습니다.
+        </p>
+      </section>
     </article>
   )
 }

@@ -1,9 +1,25 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse } from 'react-router'
+import { useEffect, useRef } from 'react'
+import {
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  isRouteErrorResponse,
+  useLocation,
+} from 'react-router'
 import type { Route } from './+types/root'
 import './app.css'
 import { SiteFooter } from './components/site/SiteFooter'
 import { SiteHeader } from './components/site/SiteHeader'
 import { SkipLink } from './components/site/SkipLink'
+import { GA_ID } from './lib/site'
+
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void
+  }
+}
 
 export const links: Route.LinksFunction = () => [
   { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
@@ -15,6 +31,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {GA_ID && (
+          <>
+            <script
+              async
+              src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GA_ID)}`}
+            />
+            <script
+              dangerouslySetInnerHTML={{
+                __html:
+                  "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());",
+              }}
+            />
+          </>
+        )}
         <Meta />
         <Links />
       </head>
@@ -37,6 +67,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  const isFirstPath = useRef(true)
+  useEffect(() => {
+    // 첫 로드의 page_view는 GA4 태그가 보낸다. 이후 경로가 바뀔 때만 보낸다(?q=·?view= 같은 쿼리 변경은 같은 페이지로 본다).
+    if (isFirstPath.current) {
+      isFirstPath.current = false
+      return
+    }
+    window.gtag?.('event', 'page_view', {
+      page_location: location.href,
+      page_title: document.title,
+    })
+  }, [pathname])
   return <Outlet />
 }
 

@@ -53,4 +53,5 @@ npm run dev
 1. 이 저장소를 GitHub에 올립니다.
 2. Vercel에서 **Add New → Project**로 GitHub 저장소를 Import합니다. Framework Preset은 "Other"로 두면 됩니다(`vercel.json`이 `framework: null`로 고정합니다).
 3. Environment Variables에 `VITE_SITE_URL`을 Production 값으로 실제 서비스 도메인(예: `https://example.com`, 끝에 `/` 없이)으로 설정합니다. canonical, og:url, `sitemap.xml`, `robots.txt`의 절대 URL이 이 값으로 만들어집니다. 설정하지 않으면 커밋된 `.env`의 기본값이 쓰입니다.
+   GA4를 쓰려면 `VITE_GA_ID`(측정 ID, `G-`로 시작)를 Production 환경에만 설정합니다. 이 값이 있는 빌드에만 GA4 스니펫이 들어가고 Preview·로컬 빌드에는 들어가지 않습니다. `.env`에는 넣지 않습니다. 이동할 때의 페이지 조회는 앱이 경로가 바뀔 때만 직접 보내므로, GA 관리 화면의 향상된 측정에서 "브라우저 기록 이벤트 기반 페이지 변경"을 끕니다(켜 두면 이동마다 두 번 집계되고, 홈 검색어 입력도 조회로 집계됩니다).
 4. Deploy 후 Preview/Production URL에서 `/`, `/about`, 개념 페이지가 200, 없는 경로가 404(커스텀 404 본문)인지 확인합니다.

@@ -117,5 +117,6 @@ npx playwright test tests/e2e/navigation.spec.ts && npx playwright test -g "<slu
 
 - Vercel 정적 배포. 설정은 `vercel.json`(`framework: null`, `npm ci`, `npm run build`, 출력 `build/client`, `trailingSlash: false`, `/assets/*` immutable 캐시, 모든 경로에 `X-Content-Type-Options: nosniff`·`Referrer-Policy: strict-origin-when-cross-origin`·`X-Frame-Options: DENY`)이 정한다. main = Production, PR = Preview.
 - 사이트 URL(canonical·og:url·sitemap)은 `VITE_SITE_URL` 환경변수로 정한다. 기본값은 커밋된 `.env`에 있고, 배포 도메인은 Vercel Production 환경변수로 덮어쓴다(셸·플랫폼 환경변수가 `.env`보다 우선). 로컬에서 다른 값을 쓰려면 `VITE_SITE_URL=... npm run build`처럼 셸 변수로 지정한다(앱 코드와 `postbuild.mjs`가 같은 값을 보도록 `.env.local`이 아니라 `.env` 또는 셸 변수를 쓴다).
+- GA4: 측정 ID는 `VITE_GA_ID` 환경변수로 Vercel Production에만 둔다(`.env`에 넣지 않는다). `import.meta.env.PROD`이고 값이 있을 때만 `app/root.tsx`가 공식 스니펫(`gtm.js`)을 그린다(`GA_ID`, `app/lib/site.ts`). 첫 로드 이후의 페이지 조회는 루트 `App`이 pathname이 바뀔 때만 `page_view`로 보낸다(홈 검색의 `?q=` 같은 쿼리 변경은 제외). 그래서 GA 관리 화면의 향상된 측정 "브라우저 기록 이벤트 기반 페이지 변경"은 꺼야 한다(켜면 중복 집계).
 - Node 버전: `package.json` `engines.node >= 22.22`, `.nvmrc`는 24.
 - 404: 프리렌더된 `/404`를 `404.html`로 복사해 미지 경로에 쓰고, `noindex`를 둔다. 모든 경로가 프리렌더되므로 `__spa-fallback.html`은 빌드 후 삭제한다.

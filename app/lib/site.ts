@@ -7,3 +7,8 @@ export const SITE_DESCRIPTION =
 export const SITE_URL = (
   import.meta.env.VITE_SITE_URL ?? 'https://js-under-the-hood-kappa.vercel.app'
 ).replace(/\/$/, '')
+
+// GA4 측정 ID. Vercel Production 환경변수에만 있으므로 그 빌드에서만 GA4 스니펫이 들어간다(dev 서버에서는 항상 꺼짐).
+export const GA_ID: string | undefined = import.meta.env.PROD
+  ? import.meta.env.VITE_GA_ID
+  : undefined
