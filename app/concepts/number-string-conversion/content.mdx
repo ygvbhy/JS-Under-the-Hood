@@ -24,7 +24,7 @@ StringNumericLiteral 문법에서 `+`나 `-`를 앞에 둘 수 있는 것은 10�
 
 `Infinity`는 문자열 문법이 대소문자까지 정확히 `Infinity`라는 단어를 인식합니다. `'Infinity'`와 `'-Infinity'`는 읽히지만 `'infinity'`는 `NaN`입니다(예제 3 둘째 줄). 소스 코드의 `Infinity`는 숫자 리터럴이 아니라 식별자이며, 같은 이름으로 선언한 변수가 없으면 전역 객체의 `Infinity` 프로퍼티를 가리킵니다. 그 프로퍼티는 [전역 객체](/concepts/global-object)에서 다룹니다.
 
-앞자리 0은 문자열에서는 10진으로 읽어 `Number('010')`이 `10`입니다. 그러나 sloppy mode 소스 코드의 리터럴 `010`은 레거시 8진수로 읽어 `8`입니다. 이 형태는 명세 본문의 숫자 리터럴 문법에 Legacy로 표시된 형태이고, strict mode에서는 SyntaxError입니다([strict mode](/concepts/strict-mode)). 예제 4는 이 차이를 보이기 위해 sloppy mode 스크립트를 전제합니다. `0o10`은 리터럴과 문자열 모두 `8`입니다.
+앞자리 0은 문자열에서는 10진으로 읽어 `Number('010')`이 `10`입니다. 그러나 sloppy mode 소스 코드의 리터럴 `010`은 레거시 8진수로 읽어 `8`입니다. 명세는 숫자 리터럴의 early error 절 노트에서 이 형태를 sloppy mode 코드의 Legacy 문법이라고 밝히고, strict mode에서는 SyntaxError입니다([strict mode](/concepts/strict-mode)). 예제 4는 이 차이를 보이기 위해 sloppy mode 스크립트를 전제합니다. `0o10`은 리터럴과 문자열 모두 `8`입니다.
 
 ### 숫자는 자릿수가 가장 적은 숫자열로 쓴다
 

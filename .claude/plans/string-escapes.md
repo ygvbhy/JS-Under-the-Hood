@@ -439,8 +439,8 @@ check('`\\q`');
 - 사용자 결정으로 남긴 항목: Medium "코드 포인트" 미정의, Low 3건(퀴즈 1 해설 모델 A 둘째 값, concept.test 줄 증거 검사·정리표 빌드 단언, tables.ts 손 복사·본문 반복).
 
 ### 후속 작업
-- [ ] `content.mdx`의 "코드 포인트"를 첫 등장 위치에서 한 줄로 정의(order 178 이전 페이지에 정의 없음)
-- [ ] number-string-conversion `meta.ts:103`·`content.mdx:27`의 "숫자 리터럴 문법에 Legacy로 표시"를 "early error 절 노트에서 Legacy 문법이라고 밝힘"으로 고치기(같은 위치 표현 문제)
+- [x] `content.mdx`의 "코드 포인트"를 첫 등장 위치에서 한 줄로 정의(order 178 이전 페이지에 정의 없음) — 2026-12-08 후속 정리, 코드 유닛과 함께 정의
+- [x] number-string-conversion `meta.ts:103`·`content.mdx:27`의 "숫자 리터럴 문법에 Legacy로 표시"를 "early error 절 노트에서 Legacy 문법이라고 밝힘"으로 고치기(같은 위치 표현 문제)
 - [ ] 남은 Low 3건(구현 진행의 리뷰 기록)
 
 ### 이해 확인
