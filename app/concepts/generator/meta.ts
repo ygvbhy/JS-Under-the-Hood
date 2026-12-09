@@ -41,6 +41,7 @@ export const concept = {
     'spread-destructuring',
     'new-operator',
     'async-generator',
+    'yield-star',
   ],
   examples: [
     {
@@ -132,7 +133,7 @@ export const concept = {
     'GeneratorFunction 생성자와 Iterator helpers는 다루지 않습니다.',
     '시작 전에 부른 throw()와, 본문이 잡지 못한 예외가 throw()를 부른 쪽으로 나가며 제너레이터가 completed가 되는 경우, throw()로 재개된 예외가 finally 블록을 지나가는 경우, 실행 중인 제너레이터에 부른 return()·throw()의 TypeError는 명세 서술로만 설명하고 예제로 실행해 보이지 않습니다.',
     'finally 블록 안에서 다시 yield하거나 return하는 경우는 다루지 않습니다. 이때는 return()의 결과가 인수와 true가 아닐 수 있고 제너레이터가 completed가 되지 않을 수도 있습니다.',
-    'yield*는 바깥 next의 인수를 안쪽 next에 넘기고, return()·throw()는 안쪽 이터레이터에 그 메서드가 있으면 전달합니다(없을 때의 동작도 다루지 않습니다). 이 페이지는 yield*가 안쪽 값을 내보내고 안쪽의 return 값을 식의 값으로 쓰는 동작만 예제로 다룹니다.',
+    'yield*가 바깥 next의 인수를 안쪽 next에 넘기고 return()·throw()를 안쪽 이터레이터에 전달하는 동작과, 안쪽에 그 메서드가 없을 때의 동작은 yield* 개념에서 다룹니다. 이 페이지는 yield*가 안쪽 값을 내보내고 안쪽의 return 값을 식의 값으로 쓰는 동작만 예제로 다룹니다.',
     '제너레이터 함수를 부르는 동안 그 함수의 실행 컨텍스트가 스택에 올랐다가 빠지는 과정은 시뮬레이터에서 한 단계로 합쳐 그립니다. 빠진 컨텍스트는 제너레이터가 기억해 두고 next가 다시 스택에 올립니다.',
     'completed가 된 뒤에도 시뮬레이터는 제너레이터가 기억하던 변수의 마지막 값을 그대로 보입니다. 명세상 completed가 된 제너레이터의 실행 상태는 버려도 됩니다.',
     '명세 링크는 현재 초안을 가리키고, 인용은 ES2026판과 현재 초안에 똑같이 있는 문장만 씁니다. 두 판은 GeneratorResume 등의 서술 방식과 매개변수 이름이 다르지만 이 페이지가 다루는 결과는 같습니다.',

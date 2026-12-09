@@ -85,7 +85,7 @@ GeneratorResume은 먼저 GeneratorValidate로 `this`가 제너레이터인지, 
 
 > Else, set received to Completion(GeneratorYield(innerResult)).
 
-안쪽 이터레이터가 `done: true`를 돌려주면 위임이 끝나고, 그 결과는 바깥으로 나가지 않고 `value`가 `yield*` 식 전체의 값이 됩니다. 명세상 안쪽은 제너레이터에 한정되지 않고 이터러블이면 됩니다. 또 `yield*`는 값을 내보내기만 하지 않고, 위임하는 동안 바깥 `next`의 인수를 안쪽 `next`에 넘기며, 바깥에 부른 `return()`과 `throw()`는 안쪽 이터레이터에 그 메서드가 있으면 전달합니다. 예를 들어 위임 중에 바깥에 `return()`을 부르면 안쪽 제너레이터의 `finally` 블록이 실행됩니다. 이 페이지는 이 전달 동작을 예제로 다루지 않습니다.
+안쪽 이터레이터가 `done: true`를 돌려주면 위임이 끝나고, 그 결과는 바깥으로 나가지 않고 `value`가 `yield*` 식 전체의 값이 됩니다. 명세상 안쪽은 제너레이터에 한정되지 않고 이터러블이면 됩니다. 또 `yield*`는 값을 내보내기만 하지 않고, 위임하는 동안 바깥 `next`의 인수를 안쪽 `next`에 넘기며, 바깥에 부른 `return()`과 `throw()`는 안쪽 이터레이터에 그 메서드가 있으면 전달합니다. 예를 들어 위임 중에 바깥에 `return()`을 부르면 안쪽 제너레이터의 `finally` 블록이 실행됩니다. 이 전달 동작과 안쪽에 그 메서드가 없을 때의 동작은 [`yield*`](/concepts/yield-star)에서 다룹니다.
 
 예제 8에서 `outer`는 `o1`을 내보낸 뒤 `inner`에 위임합니다. `inner`가 내보낸 `i1`, `i2`는 `outer`를 도는 `for...of`에 그대로 전달됩니다. `inner`의 `return 'inner의 반환값'`은 위임을 끝내는 `done: true` 결과의 `value`이므로 `for...of`에는 전달되지 않고 `yield*` 식의 값이 되어 `r`에 들어갑니다. 그래서 `outer` 안에서 `yield* 식의 값: inner의 반환값`이 찍히고, 바깥에서 모은 `values`에는 `o1`, `i1`, `i2`, `o2`만 들어 있습니다. `values`에 `inner의 반환값`이 없는 것은 `for...of`가 버려서가 아니라, 안쪽의 `done: true` 결과를 `yield*`가 받아 식의 값으로 썼기 때문에 처음부터 바깥 `next`의 결과로 나오지 않았기 때문입니다.
 

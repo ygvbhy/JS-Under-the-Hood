@@ -86,6 +86,7 @@ import {
   STRING_ESCAPES_PATH,
   CLASS_FIELD_ARROW_FUNCTIONS_PATH,
   DESTRUCTURING_ASSIGNMENT_PATH,
+  YIELD_STAR_PATH,
   UNCAUGHT_EXCEPTIONS_PATH,
   ARROW_FUNCTIONS_PATH,
   ARRAY_INDEX_LENGTH_PATH,
@@ -1154,6 +1155,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 할당 디스트럭처링', async ({ page }) => {
       await page.goto(DESTRUCTURING_ASSIGNMENT_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: yield*', async ({ page }) => {
+      await page.goto(YIELD_STAR_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
