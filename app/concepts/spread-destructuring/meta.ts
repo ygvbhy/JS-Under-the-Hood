@@ -45,6 +45,7 @@ export const concept = {
     'error-handling',
     'json',
     'structured-clone',
+    'destructuring-assignment',
   ],
   examples: [
     {
@@ -113,7 +114,7 @@ export const concept = {
     '이터레이터 호출 횟수와 IteratorClose는 이터러블과 for...of 페이지에서 다루며 여기서는 링크로만 다룹니다.',
     '매개변수 기본값은 값이 undefined일 때 쓰인다는 것까지만 다룹니다. 호출마다 평가되는 시점, length에서 빠지는 것, 매개변수 스코프는 매개변수 기본값 개념에서 다룹니다.',
     '깊은 복사는 JSON 개념(JSON.parse(JSON.stringify(x)))과 structuredClone 개념에서 다룹니다.',
-    'for...of 머리와 catch 매개변수의 디스트럭처링, 계산된 키 패턴, 프로퍼티를 대상으로 하는 할당 디스트럭처링은 다루지 않습니다.',
+    'for...of 머리와 catch 매개변수의 디스트럭처링, 바인딩 패턴의 계산된 키는 다루지 않습니다. 프로퍼티를 대상으로 하는 할당 디스트럭처링과 할당 패턴의 키·대상·값이 평가되는 순서는 할당 디스트럭처링 개념에서 다룹니다.',
     'TypeError와 SyntaxError는 try...catch를 쓰지 않고 본문 문장과 테스트로 확인합니다.',
     'JSON.stringify는 JSON 개념에서 다루는 주제이며 이 페이지에서는 결과를 출력하는 도구로만 씁니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',

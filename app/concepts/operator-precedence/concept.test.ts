@@ -807,6 +807,7 @@ describe('메타와 본문 조건', () => {
       'primitives-and-objects',
       'spread-destructuring',
       'optional-chaining',
+      'destructuring-assignment',
     ])
   })
 
