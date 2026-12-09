@@ -377,7 +377,7 @@ describe('메타', () => {
     for (const g of concept.goals) expect(g).not.toContain('`')
   })
 
-  it('related에 연관 개념 10개가 있다', () => {
+  it('related에 연관 개념 11개가 있다', () => {
     for (const slug of [
       'class-basics',
       'class-inheritance',
@@ -389,6 +389,7 @@ describe('메타', () => {
       'symbol',
       'error-handling',
       'default-parameters',
+      'class-field-arrow-functions',
     ]) {
       expect(concept.related).toContain(slug)
     }

@@ -37,6 +37,7 @@ export const PROTOTYPE_CHAIN_SIMULATOR_NAME = '프로토타입 체인 시뮬레�
 export const PRIMITIVE_METHODS_PATH = '/concepts/primitive-methods'
 export const OPTIONAL_CHAINING_PATH = '/concepts/optional-chaining'
 export const STRING_ESCAPES_PATH = '/concepts/string-escapes'
+export const CLASS_FIELD_ARROW_FUNCTIONS_PATH = '/concepts/class-field-arrow-functions'
 export const THIS_BINDING_PATH = '/concepts/this-binding'
 export const THIS_BINDING_SIMULATOR_NAME = 'this 결정 시뮬레이터'
 export const EXECUTION_CONTEXT_PATH = '/concepts/execution-context'

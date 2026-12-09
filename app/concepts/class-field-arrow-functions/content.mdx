@@ -1,0 +1,244 @@
+import { resultRows, summaryRows } from './tables'
+
+클래스의 인스턴스 필드(static이 아닌 필드)에 둔 화살표 함수는 인스턴스에서 떼어 내 불러도 `this`가 그 인스턴스이지만, 같은 클래스의 메서드는 떼어 내 객체 없이(`f()` 꼴로) 부르면 `this`가 `undefined`입니다.
+
+이 페이지는 그 차이가 어디서 오는지를 명세의 필드 정의 동작과 실행 결과로 확인합니다. 인스턴스 필드의 초기화 식은 새 인스턴스를 `this`로 해서 실행되고, 화살표 함수는 자기 `this`가 없어 그 `this`를 찾아 씁니다. 또 초기화 식은 인스턴스를 만들 때마다 실행되므로, 화살표 함수는 인스턴스마다 새로 만들어져 prototype이 아니라 인스턴스의 자기 프로퍼티로 정의됩니다. 클래스 본문이 항상 strict이고 필드와 메서드가 어디에 생기는지는 [클래스는 함수다](/concepts/class-basics)에서, 화살표 함수가 `this`를 바깥에서 찾는 것은 [화살표 함수와 메서드 축약](/concepts/arrow-functions)에서, 떼어 낸 메서드의 `this`는 [this](/concepts/this-binding)에서 보았습니다. 필드 초기화가 정의라는 것은 [클래스의 getter와 setter](/concepts/class-accessors)에서, 같은 키의 필드와 메서드는 [클래스의 계산된 키](/concepts/class-computed-keys)에서, `super`와 파생 클래스의 필드 초기화 순서는 [클래스 상속과 super](/concepts/class-inheritance)에서 보았습니다. 예제는 모두 Node 24의 `vm`에서 실행한 결과입니다.
+
+## 동작 원리
+
+### 인스턴스 필드의 초기화 식은 인스턴스를 this로 실행된다
+
+명세는 클래스를 정의할 때 필드의 초기화 식마다 그 식을 본문으로 하는 함수를 하나 만들어 필드 정의와 함께 저장해 둡니다(ClassFieldDefinitionEvaluation). 이 함수는 코드에서 직접 꺼낼 수 없습니다. 명세는 이 함수를 필드 정의를 담은 레코드(ClassFieldDefinition Record)의 `[[Initializer]]`에 저장합니다. 이 페이지는 이 함수를 초기화 함수라고 부르겠습니다.
+
+인스턴스를 만들 때 InitializeInstanceElements가 저장된 필드마다 DefineField를 수행합니다. DefineField는 초기화 함수를 그 인스턴스를 `this`로 해서 호출하고, 반환값을 CreateDataPropertyOrThrow로 인스턴스의 자기 프로퍼티로 정의합니다([클래스의 getter와 setter](/concepts/class-accessors)에서 본 필드 초기화는 정의라는 것입니다). 그래서 인스턴스 필드의 초기화 식 안의 `this`는 만들고 있는 인스턴스입니다. 예제 1의 `self = this;`가 그것을 보입니다. 2번 줄의 첫 값 `c.self === c`가 `true`입니다. static 필드는 클래스를 정의할 때 클래스 자신에 정의되며 이 페이지에서 다루지 않습니다.
+
+### 화살표 함수는 그 this를 찾아 쓴다
+
+화살표 함수 식은 자기 `this`가 없어서, 안에서 `this`를 평가하면 바깥 환경으로 올라가며 `this`를 가진 환경을 찾습니다([화살표 함수와 메서드 축약](/concepts/arrow-functions)에서 보았습니다). 필드의 화살표 함수가 만들어지는 곳은 초기화 함수 안이므로 찾아지는 `this`는 초기화 함수의 `this`, 곧 인스턴스입니다. 예제 1에서 `inc`를 `c`에서 떼어 `inc()`로 불러도 `this.count`는 `c`의 `count`라서 1번 줄이 `1 2 2`입니다.
+
+같은 클래스의 메서드 `peek`는 다릅니다. 메서드는 호출한 방식이 `this`를 정하고, 클래스 본문은 항상 strict라서 떼어 낸 `peek()`는 `this`가 `undefined`입니다([클래스는 함수다](/concepts/class-basics)와 [this](/concepts/this-binding)에서 보았습니다). 2번 줄의 둘째 값 `c.peek() === c`와 셋째 값 `peek() === undefined`가 둘 다 `true`입니다. `this`가 `undefined`인 메서드가 `this.count`를 읽으면 TypeError로 멈추는데, 그 모습은 결과와 이유의 모델 1A에서 봅니다. 메서드를 콜백으로 넘기면 `this`는 그 콜백을 부르는 쪽이 어떻게 부르느냐로 정해지므로 늘 `undefined`인 것은 아닙니다. 필드의 화살표 함수는 어떤 객체에 담아 부르든, `call`로 다른 `this`를 넘기든 `this`가 그 인스턴스입니다.
+
+예제 1의 출력만으로는 화살표 함수가 바깥의 `this`를 찾아 쓴다는 설명과 인스턴스에 고정된 함수라는 설명을 구별할 수 없습니다. 이 페이지가 화살표 함수의 `this`를 찾아 쓰는 것으로 설명하는 근거는 명세와 [화살표 함수와 메서드 축약](/concepts/arrow-functions)의 예제입니다.
+
+[this](/concepts/this-binding)에서 본 객체 리터럴의 `{ m: () => this }`와 같은 모양인데 결과가 다른 것처럼 보일 수 있습니다. 객체 리터럴의 프로퍼티 값은 객체 리터럴을 평가하는 코드에서 평가되므로 화살표 함수의 `this`는 그 자리의 바깥 `this`입니다. 스크립트 최상위에서 쓴 `const o = { m: () => this }`라면 `o.m()`은 전역 객체입니다. 이 결과는 이 페이지의 예제처럼 스크립트로 실행할 때이고, Node의 CommonJS 파일에서는 `module.exports`, [ES 모듈](/concepts/es-modules)에서는 `undefined`입니다. 필드 초기화 식은 인스턴스를 `this`로 호출되는 함수 안에서 평가되므로 같은 `() => this`라도 둘러싼 곳의 `this`가 인스턴스입니다. 그래서 `class K { m = () => this }`의 `new K().m()`은 그 인스턴스입니다. 둘 다 둘러싼 곳의 `this`를 찾는다는 같은 규칙의 결과입니다.
+
+### 인스턴스마다 새 함수이고 자기 프로퍼티다
+
+필드 초기화 식은 인스턴스를 만들 때마다 평가되고, 화살표 함수 식은 평가될 때마다 새 함수 객체를 만듭니다. 그래서 인스턴스마다 다른 함수가 자기 프로퍼티로 정의됩니다. 메서드는 클래스를 정의할 때 prototype에 하나 정의됩니다([클래스는 함수다](/concepts/class-basics)에서 보았습니다).
+
+예제 2의 1번 줄 `true false false true`는 `a`에는 `inc`가 자기 프로퍼티로 있고 `Counter.prototype`에는 없으며, `dec`는 반대라는 것입니다. 2번 줄 `false true`는 `a.inc === b.inc`가 `false`이고 `a.dec === b.dec`가 `true`라는 것입니다. `a.inc()`를 두 번, `b.inc()`를 한 번 불렀으므로 3번 줄은 `2 1`로 시작하고, 필드는 열거 가능한 자기 프로퍼티라서 `Object.keys(a)`가 `["count","inc"]`입니다(이 예제의 키는 정의한 순서대로 나옵니다). 메서드 `dec`는 `a`의 자기 프로퍼티가 아니라 `Counter.prototype`에 있으므로 목록에 없습니다. `Object.keys`는 자기 프로퍼티만 나열합니다.
+
+### 필드에 둔 일반 함수는 다르다
+
+필드에 둔 함수 식 `function () {}`도 인스턴스마다 새로 만들어져 자기 프로퍼티가 됩니다. 하지만 일반 함수는 자기 `this`가 있고 그 값은 호출 방식이 정합니다. 예제 3에서 `p.plain()`은 `this`가 `p`이고(2번 줄 첫 값), `other.plain()`은 `this`가 `other`이며(2번 줄 둘째 값), 떼어 낸 `plain()`은 클래스 본문이 strict라서 `this`가 `undefined`입니다(3번 줄). `other`에 담아 불러도 화살표 함수 `other.arrow()`는 `this`가 여전히 `p`입니다(1번 줄 둘째 값). 그래서 필드에 둔 함수 식만 놓고 보면, 떼어 내도 `this`가 인스턴스로 유지되는 것은 화살표 함수입니다. 일반 함수 식이라도 `bind`로 만든 함수를 필드에 두면 떼어 내도 `this`가 유지되는데, 결과와 이유의 모델 3A가 그 코드입니다.
+
+### 하위 클래스의 같은 이름 메서드와 필드, super
+
+예제 4의 `Base`는 화살표 함수 필드 `greet`와 메서드 `hello`를 가집니다. 하위 클래스 `Child`는 같은 이름의 메서드 `greet`와 `hello`를 정의합니다.
+
+- `k.greet()`는 `'base field'`입니다. `Base`의 필드가 `k`의 자기 프로퍼티로 정의되고, 자기 프로퍼티는 prototype 체인보다 먼저 찾아지기 때문입니다. `Child.prototype.greet`는 그대로 있고 `Child.prototype.greet.call(k)`는 `'child method'`입니다(2번 줄). 같은 키의 필드가 메서드를 가리는 것은 [클래스의 계산된 키](/concepts/class-computed-keys)의 예제 5와 같은 원리입니다. 가려지는 이유는 자기 프로퍼티가 먼저 찾아지는 것입니다.
+- `hello`는 필드가 아니라 prototype의 메서드라서 `Child`의 것이 쓰이고, `super.hello()`는 `Base.prototype`의 `hello`를 찾아 `'child+base method'`입니다.
+- `check()`의 `super.greet`는 메서드가 정의된 곳이 정합니다. `Child.prototype`에 정의된 메서드의 `super`는 `Child.prototype`의 `[[Prototype]]`인 `Base.prototype`부터 찾습니다([클래스 상속과 super](/concepts/class-inheritance)의 "super는 정의된 곳이 정한다"에서 보았습니다). 필드는 인스턴스에 있고 `Base.prototype`에는 없어서 `typeof super.greet`가 `'undefined'`입니다. 정확히는 부모 prototype 체인에서 찾으므로 필드를 찾지 못하는 것이고, 예제의 체인에는 `greet`가 없어서 `undefined`입니다. 체인에 같은 이름의 프로퍼티가 있으면(예: `toString`) 그것을 찾습니다.
+
+같은 이름의 **필드**는 다릅니다. `Child2`가 필드 `greet = () => 'child field';`를 정의하면 부모 생성자가 끝난 뒤 `Child2`의 필드가 같은 키로 인스턴스에 다시 정의되어 `greet` 값이 바뀌므로 3번 줄이 `child field`입니다(필드 초기화 순서는 [클래스 상속과 super](/concepts/class-inheritance)에서 보았습니다).
+
+### 정리표
+
+세 종류의 함수를 같은 질문으로 비교한 표입니다. 마지막 두 열은 각 행의 형태를 부모 클래스에 두고 하위 클래스에 같은 이름 메서드를 정의했을 때이며, "찾지 못한다"는 부모 prototype 체인에 같은 이름이 없을 때입니다. 칸의 내용은 예제와, 예제에 없어서 따로 실행해 확인한 값입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="클래스 필드와 메서드 정리표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'종류'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'생기는 곳'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'인스턴스마다 새 함수'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'떼어 내 객체 없이 부를 때 this'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'하위 클래스의 같은 이름 메서드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'하위 클래스 메서드의 super.이름'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {summaryRows.map((row) => (
+        <tr key={row.kind}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.kind}
+          </th>
+          <td className="border-border border px-3 py-2">{row.where}</td>
+          <td className="border-border border px-3 py-2">{row.perInstance}</td>
+          <td className="border-border border px-3 py-2">{row.detached}</td>
+          <td className="border-border border px-3 py-2">{row.override}</td>
+          <td className="border-border border px-3 py-2">{row.superLookup}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+## 예제
+
+### 예제 1: 떼어 낸 화살표 필드와 메서드
+
+```js file=./examples/field-arrow-this.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'TypeError로 멈추고 아무것도 출력하지 않는다',
+    '1 2 2 / true true true',
+    'NaN NaN 0 / true true true',
+  ]}
+  answer={1}
+  explanation="필드 inc의 화살표 함수는 떼어 내 불러도 this가 c라서 inc()가 1과 2를 반환하고 c.count가 2입니다. self = this는 초기화 식의 this가 c라는 것을 보이고, 메서드 peek는 떼어 내 부르면 클래스 본문이 strict라서 this가 undefined입니다. 필드의 화살표 함수도 메서드처럼 this를 잃는다고 보면(모델 1A는 필드를 메서드로 바꾼 코드) 첫 inc() 호출이 TypeError로 멈춰 아무것도 출력하지 않습니다. 화살표 함수의 this가 클래스를 쓴 자리의 바깥 this라고 보면(모델 1B는 화살표 함수를 클래스 밖으로 옮긴 코드) 스크립트 최상위의 this인 전역 객체의 count를 건드려 NaN NaN 0이 됩니다."
+/>
+
+### 예제 2: 인스턴스마다 새 함수인 자기 프로퍼티
+
+```js file=./examples/own-per-instance.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'false true false true / true true / 2 1 ["count"]',
+    'true false false true / false true / 2 1 ["count"]',
+    'true false false true / false true / 2 1 ["count","inc"]',
+  ]}
+  answer={2}
+  explanation="화살표 함수 필드는 인스턴스를 만들 때마다 초기화 식이 평가되어 인스턴스마다 새 함수가 자기 프로퍼티로 정의되고, 메서드는 prototype에 하나 정의됩니다. 그래서 1번 줄은 true false false true이고, 2번 줄은 a.inc와 b.inc가 다른 함수라 false, a.dec와 b.dec가 같은 함수라 true입니다. a.inc가 두 번, b.inc가 한 번 불려 count는 2와 1이고, 필드는 열거되는 자기 프로퍼티라 Object.keys(a)에 count와 inc가 나옵니다. 화살표 필드도 메서드처럼 prototype에 하나 있다고 보면(모델 2C는 inc를 메서드로 바꾼 코드) 세 줄이 모두 달라지고, 메서드처럼 열거되지 않는다고 보면(모델 2D는 생성자에서 inc를 열거 불가로 바꾼 코드) 3번 줄의 키 목록에서 inc가 빠집니다."
+/>
+
+### 예제 3: 필드에 둔 화살표 함수와 일반 함수
+
+```js file=./examples/initializer-this.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true true / true true / true',
+    'true true / true false / false',
+    'false false / true true / true',
+  ]}
+  answer={0}
+  explanation="필드의 화살표 함수는 other에 담아 불러도 this가 p이고(1번 줄), 필드의 일반 함수는 호출 방식이 this를 정해 p.plain()은 p, other.plain()은 other이며(2번 줄) 떼어 내 부르면 클래스 본문이 strict라서 undefined입니다(3번 줄). 필드에 둔 함수는 종류와 관계없이 this가 p로 고정된다고 보면(모델 3A는 plain 함수 식 끝에 bind를 붙인 코드) 2번 줄의 둘째 값과 3번 줄이 false가 됩니다. 화살표 함수의 this가 클래스를 쓴 자리의 바깥 this라고 보면(모델 3B는 화살표 함수를 클래스 밖에서 만든 코드) 1번 줄이 false false가 됩니다."
+/>
+
+### 예제 4: 하위 클래스의 같은 이름 메서드와 필드
+
+```js file=./examples/subclass-shadow.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'child method child+base method function / false child method / child field',
+    'base field child+base method undefined / true child method / child field',
+    'base field child+base method function / true child method / child field',
+    'base field child+base method undefined / true child method / base field',
+  ]}
+  answer={1}
+  explanation="Base의 화살표 필드 greet는 k의 자기 프로퍼티로 정의되어 prototype 체인보다 먼저 찾아지므로 k.greet()는 base field이고, hello는 prototype의 메서드라서 Child 것이 쓰이고 super.hello()가 Base.prototype의 hello를 찾아 child+base method입니다. check의 super.greet는 Base.prototype부터 프로토타입 체인을 따라 찾는데 체인에 greet가 없어 undefined입니다. 2번 줄은 k가 자기 프로퍼티 greet를 가져 true이고 Child.prototype.greet를 k로 부르면 child method입니다. Child2는 같은 이름 필드를 정의해 인스턴스의 greet가 같은 키로 다시 정의되어 child field가 됩니다. 하위 클래스의 같은 이름 메서드가 부모의 화살표 필드를 오버라이드한다고 보면(모델 4D는 부모의 필드를 메서드로 바꾼 코드) 첫 줄과 2번 줄이 달라지고, 부모의 화살표 필드도 Base.prototype에 있다고 보면(모델 4E는 Base.prototype.greet를 더한 코드) super.greet가 function이 됩니다. 하위 클래스가 같은 이름으로 부모의 화살표 필드를 바꿀 수 없다고 보면(모델 4F는 Child2의 필드를 메서드로 바꾼 코드) 3번 줄이 base field가 됩니다."
+/>
+
+## 결과와 이유
+
+이 절에서 N번 줄은 출력의 N번째 줄입니다. 모델은 결과가 틀린 규칙을 가정한 값이고, 모두 예제 코드를 고쳐 실제로 실행한 값입니다. 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다. 모델 1B와 3B는 스크립트 최상위의 `this`가 전역 객체라는 전제에서 나온 출력입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+1번 줄 `1 2 2`는 떼어 낸 `inc()`를 두 번 불러 반환값이 1과 2이고 `c.count`가 2라는 것입니다. 2번 줄 `true true true`는 `c.self === c`, `c.peek() === c`, 떼어 낸 `peek() === undefined`가 모두 `true`라는 것입니다.
+
+모델 1A(필드의 화살표 함수도 메서드처럼 떼면 `this`를 잃는다)는 `inc = () => {...};`를 메서드 `inc() {...}`로 바꿔 실행한 것입니다. 첫 `inc()`가 `this.count`를 읽을 때 `this`가 `undefined`라서 TypeError로 멈춰 출력이 없습니다(××). 모델 1B(화살표 함수의 `this`는 객체 리터럴처럼 클래스를 쓴 자리의 바깥 `this`다)는 화살표 함수를 클래스 밖 `const outerInc = () => {...};`로 옮기고 `inc = outerInc;`로 바꿔 실행한 값 `NaN NaN 0 / true true true`입니다(×○). 스크립트 최상위의 `this`가 전역 객체이므로 `c`가 아니라 전역 객체의 `count`를 읽고 써서 `c.count`는 0 그대로입니다.
+
+### 예제 2
+
+1번 줄 `true false false true`는 `a`에 `inc`가 자기 프로퍼티로 있고 `Counter.prototype`에는 없으며, `dec`는 `a`에 없고 `Counter.prototype`에 있다는 것입니다. 2번 줄 `false true`는 `a.inc === b.inc`가 `false`이고 `a.dec === b.dec`가 `true`라는 것입니다. 3번 줄 `2 1 ["count","inc"]`는 `a`와 `b`의 `count`가 각각 2와 1이고, 열거 가능한 자기 프로퍼티가 `count`와 `inc`라는 것입니다.
+
+모델 2C(화살표 필드도 메서드처럼 prototype에 하나 있다)는 `inc = () => ++this.count;`를 메서드 `inc() { return ++this.count; }`로 바꿔 실행한 값 `false true false true / true true / 2 1 ["count"]`입니다(×××). 모델 2D(화살표 필드는 메서드처럼 열거되지 않는다)는 `count = 0;` 다음 줄에 생성자 `constructor() { Object.defineProperty(this, 'inc', { enumerable: false }); }`를 추가해 실행한 값 `true false false true / false true / 2 1 ["count"]`로 3번 줄만 다릅니다(○○×).
+
+### 예제 3
+
+1번 줄 `true true`는 `p.arrow() === p`와 `other.arrow() === p`가 `true`라는 것이고, 2번 줄 `true true`는 `p.plain() === p`와 `other.plain() === other`가 `true`라는 것입니다. 3번 줄 `true`는 떼어 낸 `plain() === undefined`가 `true`라는 것입니다.
+
+모델 3A(필드에 둔 함수는 종류와 관계없이 `this`가 인스턴스로 고정된다)는 `plain` 함수 식 끝에 `.bind(this)`를 붙여 실행한 값 `true true / true false / false`입니다(○××). 모델 3B(모델 1B와 같은 모델)는 클래스 밖에 `const outerArrow = () => this;`를 만들고 `arrow = outerArrow;`로 바꿔 실행한 값 `false false / true true / true`입니다(×○○).
+
+### 예제 4
+
+1번 줄 `base field child+base method undefined`는 `k.greet()`가 자기 프로퍼티인 부모의 필드 값이고, `k.hello()`는 `Child`의 `hello`가 `super.hello()`로 부모 메서드를 부른 값이며, `typeof super.greet`가 `'undefined'`라는 것입니다. 2번 줄 `true child method`는 `k`가 자기 프로퍼티 `greet`를 가지고 있고 `Child.prototype.greet`는 그대로 있다는 것입니다. 3번 줄 `child field`는 `Child2`의 같은 이름 필드가 같은 키로 다시 정의되어 값이 바뀐다는 것입니다.
+
+모델 4D(하위 클래스의 같은 이름 메서드가 부모의 화살표 필드를 오버라이드한다)는 `Base`의 `greet = () => 'base field';`를 메서드 `greet() { return 'base field'; }`로 바꿔 실행한 값 `child method child+base method function / false child method / child field`입니다(××○). 모델 4E(부모의 화살표 필드도 `Base.prototype`에 있어 `super`로 읽힌다)는 `class Child` 앞에 `Base.prototype.greet = () => 'base field';`를 추가해 실행한 값 `base field child+base method function / true child method / child field`입니다(×○○). 모델 4F(하위 클래스는 같은 이름으로 부모의 화살표 필드를 바꿀 수 없다)는 `Child2`의 필드를 메서드 `greet() { return 'child field'; }`로 바꿔 실행한 값 `base field child+base method undefined / true child method / base field`입니다(○○×).
+
+### 흔한 오해
+
+<Callout type="misconception" title="클래스 필드에 두면 어떤 함수든 this가 인스턴스로 고정된다">
+
+필드에 둔 함수 식 가운데 떼어 내도 `this`가 인스턴스로 유지되는 것은 화살표 함수입니다. 화살표 함수는 초기화 함수의 `this`를 찾아 쓰기 때문입니다. 필드에 둔 일반 함수는 호출 방식이 `this`를 정해서, 예제 3에서 `other.plain()`은 `this`가 `other`이고 떼어 낸 `plain()`은 `undefined`였습니다. 일반 함수도 고정된다고 보는 모델 3A는 2번 줄의 둘째 값과 3번 줄이 `false`가 됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="화살표 필드도 메서드처럼 prototype에 하나 있다">
+
+화살표 함수 필드는 인스턴스를 만들 때마다 새 함수가 자기 프로퍼티로 정의됩니다. 예제 2의 1번 줄에서 `Counter.prototype`에 `inc`가 없었고 2번 줄에서 `a.inc === b.inc`가 `false`였습니다. prototype에 하나 있다고 보는 모델 2C는 이 두 줄이 모두 달라집니다.
+
+</Callout>
+
+<Callout type="misconception" title="하위 클래스에서 같은 이름 메서드를 정의하면 부모의 화살표 필드를 덮어쓴다">
+
+같은 이름 **메서드**로는 가려지고(예제 4의 1번 줄에서 `k.greet()`는 부모 필드의 값), 같은 이름 **필드**로는 같은 키로 다시 정의되어 값이 바뀝니다(3번 줄 `child field`). 메서드로 덮어쓴다고 보는 모델 4D는 1번 줄과 2번 줄이 달라지고, 하위 클래스가 필드로도 바꿀 수 없다고 보는 모델 4F는 3번 줄이 `base field`가 됩니다.
+
+</Callout>
