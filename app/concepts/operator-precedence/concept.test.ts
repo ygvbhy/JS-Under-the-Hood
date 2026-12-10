@@ -808,6 +808,7 @@ describe('메타와 본문 조건', () => {
       'spread-destructuring',
       'optional-chaining',
       'destructuring-assignment',
+      'bitwise-operators',
     ])
   })
 
