@@ -1,0 +1,345 @@
+import { resultRows, serverRows, timingRows } from './tables'
+
+`fetch(url, { signal })`가 돌려준 프로미스가 이행된 뒤에 `abort()`하면 프로미스는 이행된 그대로이고, 아직 다 읽지 않은 본문을 읽는 `json()`이 중단 사유로 거부됩니다.
+
+이 페이지에서 "응답을 받은 뒤"는 fetch 프로미스가 `Response`로 이행된 뒤를 뜻합니다. 예제에서는 `then` 콜백 안이 그 시점입니다. 네트워크 응답이 도착했는지가 아니라 프로미스가 이행됐는지가 기준입니다. 이 기준으로 중단 시점을 넷으로 나눕니다. fetch를 부르기 전(이미 중단된 `signal`을 넘길 때), fetch 프로미스가 아직 pending일 때(이행도 거부도 되지 않았을 때), 이행된 뒤(본문을 다 읽기 전), 본문을 다 읽은 뒤입니다. 이미 거부된 fetch 프로미스는 다루지 않습니다(단순화 목록). 먼저 `AbortController`와 `AbortSignal`이 무엇을 하는지 보고, 시점마다 fetch 프로미스와 본문 읽기가 어떻게 되는지를 예제 다섯 개와 표로 확인합니다. 마지막으로 `addEventListener`의 `signal` 옵션도 같은 `AbortSignal`로 리스너를 제거한다는 것을 봅니다. 이 페이지는 예제로 싣지 않고 따로 실행해 확인한 코드를 확인용 실행이라고 부릅니다. `fetch`와 프로미스는 [fetch](/concepts/fetch)와 [프로미스](/concepts/promise)에서 본 것을 전제하고, 중단 사유가 되는 `DOMException`은 [DOMException](/concepts/dom-exception)에서 다룹니다.
+
+## 동작 원리
+
+### AbortController가 signal을 중단 상태로 만든다
+
+`new AbortController()`는 `signal`(`AbortSignal`)을 하나 갖고, `abort(reason)`를 부르면 그 `signal`이 중단 상태가 됩니다. 중단 상태(`signal.aborted`가 `true`)는 중단 사유(abort reason)가 `undefined`가 아닌 상태이고, 사유는 `signal.reason`으로 읽습니다. 사유를 주지 않으면 이름이 `AbortError`인 `DOMException`이 사유가 되고, 사유를 주면 그 값이 그대로 사유입니다. 예제 1의 `c1`은 사유 없이 `abort()`해 `c1.signal.reason.name`이 `AbortError`이고(출력 1번째 줄의 두 번째 값), `c2`는 문자열 `'stop'`을 사유로 주어 `c2.signal.reason`이 `stop`입니다(출력 1번째 줄의 세 번째 값). 확인용 실행: `c.abort(undefined)`를 부른 뒤 `c.signal.reason.name`도 `AbortError`입니다.
+
+이미 중단된 `signal`에 다시 `abort()`하면 아무 일도 없습니다. 표준의 signal abort 단계가 다음 문장으로 시작하기 때문입니다.
+
+> If signal is aborted, then return.
+
+그래서 사유도 이벤트도 처음 그대로입니다. `abort` 이벤트는 `abort()` 호출 안에서 한 번, 동기로 일어납니다. 예제 5에서 4행의 `abort('first')`가 끝나기 전에 리스너가 `event first`를 기록했고, 그 뒤 5행이 `after`를 기록했습니다(출력 1번째 줄 `event first, after`). 6행의 `abort('second')`는 이미 중단된 `signal`에 부른 것이라 사유(출력 2번째 줄 `first`)도 이벤트(출력 1번째 줄에 `event second`가 없음)도 바꾸지 못했습니다.
+
+### fetch는 프로미스가 pending일 때의 중단을 거부로 바꾼다
+
+`fetch(url, { signal })`는 넘긴 `signal`을 따르는 요청 자신의 `signal`에 중단 단계를 걸어 둡니다. 이 페이지는 이를 "넘긴 `signal`에 건다"로 줄여 씁니다(단순화 목록). 요청의 `signal`은 넘긴 `signal`의 사유를 그대로 받으므로, 아래에서 fetch 프로미스가 거부되는 값은 `c.signal.reason`과 같은 값입니다.
+
+이미 중단된 `signal`을 넘기면, 표준의 `fetch()` 메서드는 `Request`를 만든 뒤 `signal`이 이미 중단됐는지 먼저 보고, 중단됐으면 프로미스를 그 자리에서 사유로 거부한 뒤 돌려줍니다. 요청을 보내는 fetch 알고리즘을 부르기 전의 일입니다. 이것은 표준이 정한 단계의 순서이고, 실제 네트워크에서 무슨 일이 있었는지는 이 페이지가 다루지 않습니다. 예제 1의 출력 2번째 줄 `1 AbortError true true`는 사유가 `AbortError`인 `DOMException`일 때 거부 값 `e`의 `name`, `e instanceof DOMException`, `e === c1.signal.reason`이고, 출력 3번째 줄 `2 string true`는 사유가 문자열 `'stop'`일 때 거부 값이 그 문자열(`typeof e`가 `string`)이며 `c2.signal.reason`과 같다는 뜻입니다.
+
+fetch 프로미스가 아직 pending이면 `abort()`가 부르는 단계 안에서 프로미스를 사유로 거부합니다(예제 2). 예제 2는 응답을 500ms 늦추고(아래 가짜 서버 조건 표) 100ms 뒤에 `abort()`합니다. 거부가 `abort()` 호출 안에서 일어난다는 근거는 출력 순서입니다. 거부 콜백은 `then`의 콜백이라 마이크로태스크로 예약되는데([마이크로태스크 큐](/concepts/microtask-queue)), `abort()`가 프로미스를 바로 거부했다면 이 예약이 8행의 `queueMicrotask`보다 앞서므로 `rejected`가 `microtask`보다 먼저 출력됩니다(출력 2번째 줄과 출력 3번째 줄). `abort true`는 9행이 같은 호출 흐름에서 동기로 출력하므로 가장 먼저 나옵니다(출력 1번째 줄).
+
+여기서 경계는 네트워크 응답이 도착했는지가 아니라 프로미스가 이행됐는지입니다. 표준의 `fetch()` 메서드는 중단 단계가 돌았을 때 그 사실을 표시해 두고, 응답을 처리하는 단계가 그 표시를 보면 거기서 멈춥니다. 그래서 네트워크 응답이 도착했어도 프로미스를 이행하는 단계가 아직 돌지 않았다면 `abort()`가 프로미스를 거부합니다. 이 경우는 시간에 강하게 의존해 실행이 흔들릴 수 있어 예제로 만들지 않고 표준의 문장으로만 밝힙니다(단순화 목록).
+
+### 이행된 뒤의 중단은 본문 읽기만 거부한다
+
+중단 단계가 부르는 표준의 abort a fetch() call은 먼저 프로미스를 거부하려 합니다. 규범 단계는 다음 문장입니다.
+
+> Reject promise with error.
+
+바로 아래에는 비규범 note가 있습니다.
+
+> This is a no-op if promise has already fulfilled.
+
+note는 풀이일 뿐 규칙이 아닙니다. 이미 이행된 프로미스가 바뀌지 않는 근거는 ECMAScript 프로미스의 규칙입니다. fetch 프로미스는 이미 `Response`로 resolve됐고, 한 번 resolve된(resolved) 프로미스에는 resolve 함수나 reject 함수가 다시 불려도 효과가 없습니다([프로미스](/concepts/promise)). 그래서 fetch 프로미스가 이미 이행됐다면 `abort()`는 그 프로미스를 바꾸지 못하고, 예제 3의 출력 3번째 줄 `p fulfilled 200`이 이를 보입니다.
+
+이어지는 단계 가운데 응답 본문에 관한 단계는, 응답 본문이 있고 그 본문 stream이 읽을 수 있는 상태(readable)이면 그 사유로 stream을 오류 상태로 만드는 것입니다(그 사이에 있는 요청 본문 취소 단계는 이 페이지에서 건너뜁니다). 그래서 본문을 읽던 `json()`이 같은 사유로 거부됩니다. 예제 3은 5행에서 `r.json()`을 불러 읽기를 시작한 뒤 6행에서 `abort()`합니다. 출력 2번째 줄 `json rejected AbortError true`는 `json()`이 거부됐고 `e.name`이 `AbortError`이며 `e === c.signal.reason`이라는 뜻입니다. `json()`을 `abort()` 앞에서 불렀으므로, `json()`이 부를 때 `signal`을 본다는 설명으로는 이 거부가 나오지 않습니다.
+
+본문이 이미 도착해 있어도 아직 읽지 않았다면 마찬가지입니다. 아래는 응답을 받고 300ms가 지난 뒤에 `abort()`하고 그제야 `r.json()`을 부르는 확인용 실행입니다. 출력은 `json rejected AbortError`입니다.
+
+{/* prettier-ignore */}
+```js
+const c = new AbortController();
+fetch('/data.json', { signal: c.signal }).then((r) => {
+  setTimeout(() => {
+    c.abort();
+    r.json().then(
+      (v) => console.log('json', JSON.stringify(v)),
+      (e) => console.log('json rejected', e.name),
+    );
+  }, 300);
+});
+```
+
+가짜 서버가 본문을 한 번에 보내므로 그 300ms 사이에 본문이 도착했을 것이라고 보지만, 도착했는지를 따로 확인한 것은 아닙니다. 이 실행이 보이는 것은 지연 뒤에 읽기 전에 중단해도 같은 거부가 난다는 결과뿐입니다. 그 이유를 Streams 표준으로 풀어 쓰지 않고, 표준이 정한 조건 readable과 이 실행 결과만 근거로 삼습니다.
+
+본문을 다 읽어 `json()`의 프로미스가 이미 이행됐다면 그 프로미스는 위와 같은 프로미스 규칙으로 바뀌지 않습니다. 이 경우는 어느 모델에서나 출력이 같아 실행 증거가 되지 않으므로 예제로 보이지 않았습니다.
+
+### 중단 시점에 따라 달라지는 것
+
+중단 시점을 fetch 프로미스가 이행됐는지로 나누면 아래 표와 같습니다. 근거 칸은 예제 번호와 확인용 실행이고, 마지막 행은 실행이 아니라 표준의 readable 조건과 프로미스 규칙에서 가져왔습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="중단 시점 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'중단 시점'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'fetch 프로미스'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'본문 읽기(json)'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'근거'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {timingRows.map((row) => (
+        <tr key={row.moment}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.moment}
+          </th>
+          <td className="border-border border px-3 py-2">{row.promise}</td>
+          <td className="border-border border px-3 py-2">{row.body}</td>
+          <td className="border-border border px-3 py-2">{row.evidence}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 리스너의 signal 옵션은 중단 때 그 리스너를 제거한다
+
+`addEventListener(type, listener, { signal })`의 `signal` 옵션도 같은 `AbortSignal`을 씁니다([이벤트 전파와 위임](/concepts/event-propagation-delegation)). 표준의 add an event listener는 리스너를 추가하기 전에 이 문장으로 확인합니다.
+
+> If listener’s signal is non-null and is aborted, then return.
+
+그래서 이미 중단된 `signal`로 등록하면 리스너가 처음부터 추가되지 않습니다. 중단되지 않았다면 리스너를 추가하고, `signal`에는 중단될 때 그 리스너를 제거하는 단계를 걸어 둡니다. 예제 4는 `click()`을 세 번 부릅니다(13·15·19행). 중단 전의 클릭(13행)에서는 `count`와 `other`가 모두 `1`이 됩니다. `abort()`(14행) 뒤의 클릭(15행)에서는 `signal` 옵션을 준 리스너가 제거되어 `count`는 `1` 그대로이고, `signal` 없이 등록한 리스너는 남아 `other`가 `2`가 됩니다(출력 1번째 줄 `count 1 2`). 이미 중단된 `signal`로 18행에서 등록한 `late` 리스너는 추가되지 않아 19행의 클릭에도 `late`가 `0`입니다(출력 2번째 줄 `late 0`). 제거되는 것은 그 `signal`로 등록한 그 리스너뿐입니다. 같은 함수를 `signal`과 함께 다시 등록하는 경우는 다루지 않습니다(단순화 목록).
+
+### 이 페이지가 다루지 않는 것
+
+`AbortSignal.timeout`과 `AbortSignal.any`, `throwIfAborted`, 요청 본문(업로드) 취소, 서비스 워커, 스트림 API, `response.clone()`과 중단, 다른 API의 `signal` 지원, `once`와 `passive` 같은 다른 리스너 옵션은 다루지 않습니다. 중단이 네트워크 연결을 실제로 끊는지도 다루지 않습니다. 본문을 받는 도중의 중단은 실행으로 보이지 않습니다.
+
+## 예제
+
+예제의 출력은 Playwright Chromium에서 실행한 결과이고, 문서 주소는 `http://example.test/`입니다. `console.log`는 ECMAScript가 아니라 호스트가 제공하는 API입니다. 예제 4의 `click()`이 일으키는 이벤트는 `isTrusted`가 `false`인 합성 이벤트입니다.
+
+예제 2와 3의 `fetch`는 실제 서버가 아니라 가짜 서버에 요청합니다. 경로마다 응답 상태·지연·본문이 정해져 있는데, 이 조건은 예제 코드만 봐서는 알 수 없는 숨은 조건이라 아래 표에 보입니다. 예제 1·4·5는 가짜 서버 경로를 등록하지 않았습니다. 예제 2는 프로미스가 pending일 때 중단되도록 응답을 500ms 늦추고 100ms 뒤에 `abort()`합니다. 정확한 ms는 주장하지 않고, 지연이 중단 시점보다 길다는 순서만 조건입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="가짜 서버 조건 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'경로'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'상태'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'응답 지연'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'본문'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'쓰는 예제'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {serverRows.map((row) => (
+        <tr key={row.used}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.path}
+          </th>
+          <td className="border-border border px-3 py-2">{row.status}</td>
+          <td className="border-border border px-3 py-2">{row.delay}</td>
+          <td className="border-border border px-3 py-2">{row.body}</td>
+          <td className="border-border border px-3 py-2">{row.used}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`data.json`의 본문은 다음과 같습니다.
+
+```json file=./examples/data.json
+
+```
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 코드의 N번째 행입니다.
+
+### 예제 1: 이미 중단된 signal로 fetch
+
+```js file=./examples/pre-aborted.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'true AbortError stop / 1 AbortError true true / 2 string true',
+    'true AbortError stop',
+    'true AbortError stop / 1 AbortError true true / 2 object false',
+  ]}
+  answer={0}
+  explanation="이미 중단된 signal로 fetch하면 프로미스가 그 사유로 거부되어 두 catch가 모두 실행됩니다. 사유가 AbortError DOMException이면 e가 c1.signal.reason과 같은 값이고, 사유가 문자열 stop이면 e가 그 문자열입니다. 이미 중단된 signal이 무시된다고 보면(모델 1A) catch가 불리지 않아 첫 줄만 출력되고, 사유를 주어도 새 AbortError로 거부한다고 보면(모델 1B) 마지막 줄이 2 object false가 됩니다."
+/>
+
+### 예제 2: fetch 프로미스가 pending일 때의 중단
+
+```js file=./examples/in-flight.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다. /data.json은 500ms 늦게 응답합니다.)"
+  choices={[
+    'abort true / microtask / fulfilled 200',
+    'abort true / rejected AbortError true / microtask',
+    'abort true / rejected AbortError false / microtask',
+    'abort true / microtask / rejected AbortError true',
+  ]}
+  answer={1}
+  explanation="프로미스가 pending일 때의 abort()는 그 호출 안에서 프로미스를 사유로 거부하고, 거부 콜백은 마이크로태스크로 예약되어 abort() 뒤에 등록한 마이크로태스크보다 먼저 실행됩니다. abort true는 동기로 출력되어 가장 먼저 나옵니다. pending일 때의 abort()는 fetch에 영향이 없다고 보면(모델 2A) fulfilled 200이 마지막에 출력되고, 중단하면 사유와 상관없이 새 AbortError로 거부된다고 보면(모델 2B) e === c.signal.reason이 false이며, 거부가 abort() 호출이 끝난 뒤 나중에 일어난다고 보면(모델 2C) microtask가 rejected보다 앞섭니다."
+/>
+
+### 예제 3: 이행된 뒤의 중단
+
+```js file=./examples/after-response.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다. /data.json은 지연 없이 응답합니다.)"
+  choices={[
+    'fulfilled 200 / json {"n":1} / p fulfilled 200',
+    'fulfilled 200 / json rejected AbortError true / p rejected AbortError',
+    'fulfilled 200 / json rejected AbortError true / p fulfilled 200',
+  ]}
+  answer={2}
+  explanation="abort()는 이미 이행된 fetch 프로미스를 바꾸지 못하므로 마지막 줄이 p fulfilled 200이고, 응답 본문 stream이 아직 읽을 수 있는 상태라서 읽는 중이던 json()이 그 사유로 거부됩니다. 응답을 받은 뒤의 abort()는 아무것도 하지 않는다고 보면(모델 3A) json()이 값을 돌려주고, json()이 부를 때 signal을 본다는 설명도 json()을 abort() 앞에서 불렀으므로 같은 출력이라 배제됩니다. abort가 fetch 프로미스까지 거부한다고 보면(모델 3B) 마지막 줄이 p rejected AbortError가 됩니다."
+/>
+
+### 예제 4: 리스너의 signal 옵션
+
+```html file=./examples/listener-signal.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['count 2 2 / late 0', 'count 1 2 / late 0', 'count 1 2 / late 1', 'count 1 1 / late 0']}
+  answer={1}
+  explanation="signal 옵션을 준 리스너는 중단 때 제거되어 중단 뒤의 클릭을 세지 않고, signal 없이 등록한 리스너는 남으며, 이미 중단된 signal로 등록한 리스너는 추가되지 않습니다. signal은 등록할 때만 확인한다고 보면(모델 4A) count가 2가 되고, 이미 중단된 signal이어도 리스너가 추가된다고 보면(모델 4B) late가 1이 되며, abort하면 그 대상의 click 리스너가 모두 제거된다고 보면(모델 4C) other가 1에서 멈춥니다."
+/>
+
+### 예제 5: 한 번만 일어나는 abort
+
+```js file=./examples/abort-event.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'event first, after / first',
+    'event first, after, event second / second',
+    'after / first',
+  ]}
+  answer={0}
+  explanation="abort 이벤트는 처음 abort() 호출 안에서 동기로 한 번 일어나고, 이미 중단된 signal에 다시 abort()해도 사유와 이벤트는 바뀌지 않습니다. abort할 때마다 사유를 바꾸고 이벤트를 다시 보낸다고 보면(모델 5A) event second가 더해지고 사유가 second가 되며, 이벤트가 abort() 뒤에 나중에 발생한다고 보면(모델 5B) 기록 시점에 event first가 아직 없습니다."
+/>
+
+## 결과와 이유
+
+각 모델은 실제와 다른 규칙을 하나 가정합니다. 모델 옆의 값은 그 규칙대로 동작하도록 예제 코드를 고쳐 실행한 결과입니다. 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다. 정답보다 출력이 짧거나 줄이 없는 곳은 다른 것(×)으로 셉니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄 `true AbortError stop`은 `c1.signal.aborted`, `c1.signal.reason.name`, `c2.signal.reason`입니다. 출력 2번째 줄 `1 AbortError true true`는 첫 `fetch`가 거부한 값 `e`의 `name`, `e instanceof DOMException`, `e === c1.signal.reason`입니다. 출력 3번째 줄 `2 string true`는 둘째 `fetch`가 거부한 값 `e`의 `typeof`와 `e === c2.signal.reason`입니다.
+
+모델 1A(이미 중단된 signal은 무시되고 요청이 간다)는 두 `{ signal: … }`를 `{}`로 바꾸고 가짜 서버에 `/data.json`을 등록해 실행한 값 `true AbortError stop`입니다(○××). 모델 1B(사유를 주어도 fetch는 새 AbortError DOMException으로 거부한다)는 둘째 거부 콜백 첫머리에 `e`를 새 `AbortError`로 바꾸는 줄을 더해 실행한 값 `true AbortError stop / 1 AbortError true true / 2 object false`입니다(○○×).
+
+### 예제 2
+
+출력 1번째 줄 `abort true`는 7행의 `abort()` 뒤 9행이 동기로 출력한 `c.signal.aborted`입니다. 출력 2번째 줄 `rejected AbortError true`는 fetch 프로미스의 거부 콜백이 받은 `e`의 `name`과 `e === c.signal.reason`입니다. 출력 3번째 줄 `microtask`는 8행에서 `abort()` 직후에 등록한 마이크로태스크 콜백입니다.
+
+모델 2A(프로미스가 pending일 때의 abort는 fetch에 영향이 없다)는 `{ signal: c.signal }`를 `{}`로 바꿔 실행한 값 `abort true / microtask / fulfilled 200`입니다(○××). 모델 2B(중단하면 사유와 상관없이 새 AbortError로 거부한다)는 거부 콜백에서 `e`를 새 `AbortError`로 바꿔 실행한 값 `abort true / rejected AbortError false / microtask`입니다(○×○). 모델 2C(fetch의 거부는 abort()가 끝난 뒤 나중에 일어난다)는 거부 콜백의 출력을 `setTimeout(…, 0)`으로 미뤄 실행한 값 `abort true / microtask / rejected AbortError true`입니다(○××).
+
+### 예제 3
+
+출력 1번째 줄 `fulfilled 200`은 4행에서 `then` 콜백이 `Response`를 받아 `r.status`를 출력한 값입니다. 출력 2번째 줄 `json rejected AbortError true`는 5행에서 시작한 `json()`이 6행의 `abort()` 뒤에 거부됐고, `e.name`이 `AbortError`이며 `e === c.signal.reason`이라는 뜻입니다. 출력 3번째 줄 `p fulfilled 200`은 12행의 `.then(() => p)`가 다시 내놓은 `p`가 이행된 그대로여서 13행이 출력한 값입니다.
+
+모델 3A(응답을 받은 뒤의 abort는 아무것도 하지 않는다)는 6행의 `c.abort();`를 지워 실행한 값 `fulfilled 200 / json {"n":1} / p fulfilled 200`입니다(○×○). `json()`은 호출할 때 `signal`을 보고 이미 시작한 읽기는 끝까지 간다는 모델도 `json()`을 5행에서 `abort()`보다 먼저 부르므로 같은 출력이 되어 모델 3A와 구별되지 않고, 예제 3의 출력은 둘 다 배제합니다. 모델 3B(응답을 받은 뒤의 abort는 fetch 프로미스와 본문 읽기를 모두 거부한다)는 `.then(() => p)`를 `.then(() => (c.signal.aborted ? Promise.reject(c.signal.reason) : p))`로 바꾸고 마지막 `then`에 거부 콜백 `(e) => console.log('p rejected', e.name)`를 더해 실행한 값 `fulfilled 200 / json rejected AbortError true / p rejected AbortError`입니다(○○×).
+
+### 예제 4
+
+출력 1번째 줄 `count 1 2`는 `count`와 `other`입니다. 중단 전의 클릭에서 둘 다 1이 되고, 중단 뒤의 클릭에서는 `other`만 늘었습니다. 출력 2번째 줄 `late 0`은 이미 중단된 `signal`로 등록한 리스너가 19행의 클릭에서 한 번도 불리지 않았다는 뜻입니다.
+
+모델 4A(signal은 등록할 때만 확인한다)는 첫 리스너의 `signal` 옵션을 지워 실행한 값 `count 2 2 / late 0`입니다(×○). 모델 4B(이미 중단된 signal이어도 리스너는 추가된다)는 `late` 리스너의 `signal` 옵션을 지워 실행한 값 `count 1 2 / late 1`입니다(○×). 모델 4C(abort하면 그 대상의 click 리스너가 모두 제거된다)는 `other` 리스너에도 같은 `signal`을 주어 실행한 값 `count 1 1 / late 0`입니다(×○).
+
+### 예제 5
+
+출력 1번째 줄 `event first, after`는 4행의 `abort('first')` 안에서 이벤트 리스너가 `event first`를 기록한 뒤 5행이 `after`를 기록했고, 6행의 `abort('second')`는 아무것도 기록하지 못했다는 뜻입니다. 출력 2번째 줄 `first`는 `c.signal.reason`입니다.
+
+모델 5A(abort할 때마다 사유를 바꾸고 이벤트를 다시 보낸다)는 `abort(reason)`가 부를 때마다 사유를 덮고 `abort` 이벤트를 보내는 가짜 컨트롤러로 바꿔 실행한 값 `event first, after, event second / second`입니다(××). 모델 5B(abort 이벤트는 abort() 뒤에 나중에 발생한다)는 처음 부른 `abort`만 사유를 정하고 이벤트를 `queueMicrotask`로 보내는 가짜 컨트롤러로 바꿔 실행한 값 `after / first`입니다(×○).
+
+### 흔한 오해
+
+<Callout type="misconception" title="abort()하면 fetch 프로미스가 거부된다">
+
+프로미스가 아직 pending일 때만 그렇습니다. 예제 3에서는 `abort()`한 뒤에도 fetch 프로미스가 이행된 그대로입니다(출력 3번째 줄 `p fulfilled 200`). 경계는 네트워크 응답이 도착했는지가 아니라 프로미스가 이행됐는지입니다. 모델 3B처럼 프로미스까지 거부된다고 보면 마지막 줄이 `p rejected AbortError`가 됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="응답을 받은 뒤의 abort()는 아무 효과가 없다">
+
+fetch 프로미스는 그대로이지만 아직 읽을 수 있는 본문의 읽기는 거부됩니다. 예제 3의 출력 2번째 줄 `json rejected AbortError true`와 확인용 실행의 `json rejected AbortError`가 보입니다. 모델 3A처럼 아무것도 하지 않는다고 보면 `json()`이 값을 돌려줍니다.
+
+</Callout>
+
+<Callout type="misconception" title="signal 옵션은 등록할 때만 본다">
+
+`signal` 옵션은 등록할 때 이미 중단됐는지도 보지만, 중단될 때 그 리스너를 제거하기도 합니다. 예제 4의 출력 1번째 줄 `count 1 2`에서 `count`가 중단 뒤에 늘지 않았고, 같은 대상의 다른 리스너 `other`는 남았습니다. 이미 중단된 `signal`로 등록한 리스너는 출력 2번째 줄 `late 0`처럼 추가되지 않습니다. 모델 4A는 `count`가 2가 되고, 모델 4B는 `late`가 1이 되며, 모델 4C는 `other`가 1에서 멈춥니다.
+
+</Callout>
+
+<Callout type="misconception" title="abort()를 다시 부르면 사유가 바뀌고 이벤트가 다시 난다">
+
+이미 중단된 `signal`에 다시 `abort()`하면 표준의 signal abort 단계가 바로 끝나므로 사유도 이벤트도 처음 그대로입니다. 예제 5의 출력 2번째 줄 `first`에서 사유가 `second`로 바뀌지 않았고, 출력 1번째 줄에 `event second`가 없습니다. 모델 5A처럼 매번 바꾼다고 보면 이 두 곳이 달라집니다.
+
+</Callout>

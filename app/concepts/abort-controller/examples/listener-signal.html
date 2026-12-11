@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<button id="b">b</button>
+<script>
+const b = document.getElementById('b');
+const c = new AbortController();
+let count = 0;
+let other = 0;
+b.addEventListener('click', () => { count += 1; }, { signal: c.signal });
+b.addEventListener('click', () => { other += 1; });
+b.click();
+c.abort();
+b.click();
+console.log('count', count, other);
+let late = 0;
+b.addEventListener('click', () => { late += 1; }, { signal: c.signal });
+b.click();
+console.log('late', late);
+</script>
+</body>
+</html>

@@ -121,6 +121,7 @@ import {
   JSON_PATH,
   STRUCTURED_CLONE_PATH,
   FETCH_PATH,
+  ABORT_CONTROLLER_PATH,
   MICROTASK_QUEUE_PATH,
   PROMISE_STATIC_METHODS_PATH,
   PROMISE_STATIC_METHODS_SIMULATOR_NAME,
@@ -1419,6 +1420,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: fetch', async ({ page }) => {
       await page.goto(FETCH_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: AbortController', async ({ page }) => {
+      await page.goto(ABORT_CONTROLLER_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

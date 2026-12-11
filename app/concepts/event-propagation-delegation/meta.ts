@@ -36,6 +36,7 @@ export const concept = {
     'html-attribute-dom-property',
     'prevent-default-stop-propagation',
     'event-handler-scope',
+    'abort-controller',
   ],
   examples: [
     {
@@ -117,7 +118,7 @@ export const concept = {
     '리스너는 함수 대신 handleEvent 메서드를 가진 객체일 수도 있고, 그때 this는 currentTarget이 아니라 그 객체입니다. 이 페이지는 함수 리스너만 다룹니다.',
     '타깃에서 캡처 리스너가 먼저 불리는 규칙은 2019년 DOM 표준 변경으로 정해졌습니다. 각 브라우저가 이 변경을 따르기 시작한 시점은 이 페이지에서 확인하지 않았습니다.',
     '이벤트 핸들러 어트리뷰트의 스코프는 이벤트 핸들러 어트리뷰트의 스코프 개념에서 다룹니다. 반환값 처리는 다루지 않습니다.',
-    'once, passive, signal 같은 리스너 등록 옵션은 다루지 않습니다.',
+    'once, passive 같은 리스너 등록 옵션은 다루지 않고, signal 옵션은 AbortController 개념에서 다룹니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],
   references: [

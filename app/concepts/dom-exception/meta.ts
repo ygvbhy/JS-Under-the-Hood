@@ -52,6 +52,7 @@ export const concept = {
     'classlist-style',
     'dom-manipulation',
     'live-html-collection',
+    'abort-controller',
   ],
   examples: [
     {
@@ -116,7 +117,7 @@ export const concept = {
     'message는 구현이 정하는 문장이라 예제에서 출력하지 않습니다. 예제 4의 String(a)는 생성자에 넘긴 message가 들어간 값입니다. stack(자기 stack 프로퍼티의 유무)도 다루지 않습니다.',
     '예제 3의 대입은 sloppy mode(예제는 클래식 스크립트로 실행됩니다) 전제입니다. 같은 코드를 strict mode나 ES 모듈에서 실행하면 `e.name = ...` 줄에서 TypeError가 나고 이후 줄은 실행되지 않습니다. 이 결과는 예제 3을 strict mode로 실행해 확인했습니다. 클래스 본문은 클래식 스크립트에서도 항상 strict mode라서 예제 7의 클래스 생성자 안 대입은 TypeError입니다.',
     '`Symbol.toStringTag`를 지운 뒤의 태그는 다루지 않습니다. 확인용 실행에서 Chromium의 결과가 ECMAScript의 Object.prototype.toString 정의가 가리키는 결과와 달랐습니다.',
-    '선택자 자리에 toString이 값을 던지는 객체를 넘기면 그 값이 querySelector 밖으로 그대로 나옵니다(확인용 실행). 반면 이벤트 리스너가 던진 예외처럼 표준이 호출한 쪽으로 전파하지 않고 보고하도록 정한 경우도 있습니다. 사용자 코드가 던진 값이 DOM 메서드를 거칠 때의 이런 전파와 보고, 프로미스 거부로 받는 DOMException(AbortSignal 등), DOMException을 structuredClone으로 복제하는 것은 다루지 않습니다. 다른 realm에서 만든 DOMException도 다루지 않고, realm이 다를 때 instanceof가 false가 되는 원리는 realm 개념에서 다룹니다.',
+    '선택자 자리에 toString이 값을 던지는 객체를 넘기면 그 값이 querySelector 밖으로 그대로 나옵니다(확인용 실행). 반면 이벤트 리스너가 던진 예외처럼 표준이 호출한 쪽으로 전파하지 않고 보고하도록 정한 경우도 있습니다. 사용자 코드가 던진 값이 DOM 메서드를 거칠 때의 이런 전파와 보고, 프로미스 거부로 받는 DOMException(fetch를 중단해 받는 AbortError는 AbortController 개념에서 다룹니다), DOMException을 structuredClone으로 복제하는 것은 다루지 않습니다. 다른 realm에서 만든 DOMException도 다루지 않고, realm이 다를 때 instanceof가 false가 되는 원리는 realm 개념에서 다룹니다.',
     'Error.isError는 ES2026판에서 추가된 함수라 아직 구현하지 않은 환경이 있습니다. 이 페이지는 [[ErrorData]] 슬롯의 유무로 판정한다는 것까지만 쓰고, 프록시를 대상으로 다시 판정하지 않는다는 점과 realm과 상관없는 판정은 realm 개념에서 다룹니다.',
     'try...catch와 오류 처리 흐름은 try/catch/finally 개념에서 다룹니다. 예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],

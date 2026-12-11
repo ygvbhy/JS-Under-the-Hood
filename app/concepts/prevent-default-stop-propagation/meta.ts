@@ -36,6 +36,7 @@ export const concept = {
     'html-attribute-dom-property',
     'uncaught-exceptions',
     'event-handler-scope',
+    'abort-controller',
   ],
   examples: [
     {
@@ -144,7 +145,7 @@ export const concept = {
     '취소하지 않았을 때 링크 이동과 폼 제출이 계속되는 동작은 예제 실행기가 페이지 이동을 실패로 처리하기 때문에 예제로 보이지 않고, 표준의 근거 문장으로만 설명합니다.',
     '체크박스의 click 동작만 다루고 라디오 버튼의 legacy 동작은 다루지 않습니다.',
     'touchstart, touchmove, wheel 같은 이벤트를 window, document, html, body에 등록할 때 passive 기본값이 true가 되는 규칙은 한 줄만 언급하고 따로 확인하지 않았습니다.',
-    'signal 옵션, handleEvent 메서드를 가진 객체 리스너, returnValue와 cancelBubble의 setter는 다루지 않습니다.',
+    'handleEvent 메서드를 가진 객체 리스너, returnValue와 cancelBubble의 setter는 다루지 않습니다. signal 옵션은 AbortController 개념에서 다룹니다.',
     '전역 error 이벤트 핸들러의 반환값 예외는 잡히지 않은 예외 개념에서 다룹니다. beforeunload의 반환값 예외는 다루지 않습니다. 이벤트 핸들러 어트리뷰트의 스코프는 이벤트 핸들러 어트리뷰트의 스코프 개념에서 다룹니다.',
     'Shadow DOM과 composed는 다루지 않습니다.',
     'dispatchEvent의 반환값으로 흉내 낸 기본 동작(예: 메모 패널 닫기)은 브라우저의 기본 동작이 아니라 코드가 반환값을 보고 정한 동작입니다.',

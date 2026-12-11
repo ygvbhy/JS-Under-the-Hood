@@ -38,6 +38,7 @@ export const concept = {
     'async-await',
     'error-handling',
     'promise-static-methods',
+    'abort-controller',
   ],
   examples: [
     {
@@ -109,7 +110,7 @@ export const concept = {
     '예제의 네트워크 오류는 가짜 서버가 요청을 실패시켜 만든 것입니다. 실제 원인은 오프라인, DNS 실패, CORS 검사 실패 등 다양합니다.',
     '가짜 서버는 응답 본문을 한 번에 보내므로, 본문이 나중에 이어서 도착하는 스트리밍은 실행으로 보이지 않습니다.',
     'response.ok가 200~299일 때만 true라는 위쪽 경계(3xx)는 실행이 아니라 Fetch 표준에서 가져온 것이며, 가짜 서버는 3xx 응답을 내지 않습니다.',
-    '요청 옵션(method·headers·body·redirect 등), CORS, 요청 중단(AbortController)은 다루지 않으며, 예제는 모두 기본 옵션으로 요청합니다.',
+    '요청 옵션(method·headers·body·redirect 등), CORS는 다루지 않으며, 예제는 모두 기본 옵션으로 요청합니다. 요청 중단(AbortController)은 AbortController 개념에서 다룹니다.',
     '모든 실행 결과는 Chromium에서 얻은 것이며, 브라우저마다 다른 오류 메시지는 출력하지 않고 오류의 종류(TypeError·SyntaxError)만 보입니다.',
     'HTTP 상태 코드는 각 코드의 의미를 다루지 않고 "서버가 응답에 담는 세 자리 숫자" 정도로만 짧게 다룹니다. XMLHttpRequest는 다루지 않습니다.',
     'async/await와 try...catch·Error·throw는 각각 별도 개념 페이지(async/await, try/catch/finally)에서 다루므로 이 페이지는 then 체인과 catch 메서드로만 설명합니다.',

@@ -75,7 +75,7 @@ ES2026판에서 추가된 `Error.isError`는 인수에 `[[ErrorData]]` 내부 �
 ### 이 페이지가 다루지 않는 것
 
 - `DOMException`의 파생 인터페이스(Web IDL의 셋째 종류), `message`의 내용, 자기 `stack` 프로퍼티
-- 프로미스 거부로 받는 `DOMException`, 다른 realm의 `DOMException`, 사용자 코드가 던진 값이 API를 거쳐 전파되는 경우
+- 프로미스 거부로 받는 `DOMException`(fetch를 중단해 받는 AbortError는 [AbortController](/concepts/abort-controller)에서 다룹니다), 다른 realm의 `DOMException`, 사용자 코드가 던진 값이 API를 거쳐 전파되는 경우
 - `Error.isError`와 프록시, `Symbol.toStringTag`를 지운 뒤의 태그
 - 각 DOM 알고리즘이 어떤 조건에서 어떤 이름을 던지는지의 전체 목록과 선택자 문법 자체. `classList`의 잘못된 토큰은 [classList와 style](/concepts/classlist-style), `insertAdjacentHTML`이 던지는 예외는 [DOM 조작](/concepts/dom-manipulation), `structuredClone`이 복제하지 못하는 값의 `DataCloneError`는 [structuredClone](/concepts/structured-clone)에서 다룹니다.
 - 표준과 Chromium의 결과가 다를 수 있는 동작(`simplifications`에 적었습니다)
