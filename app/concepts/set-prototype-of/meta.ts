@@ -37,6 +37,7 @@ export const concept = {
     'proxy-reflect',
     'object-literal-proto',
     'error-handling',
+    'class-extends-null',
   ],
   examples: [
     {
@@ -76,7 +77,7 @@ export const concept = {
     '웹 브라우저의 window나 location처럼 호스트가 따로 정하는 immutable prototype 객체는 HTML 표준이 정하며 다루지 않습니다. 이 페이지에서 immutable prototype 객체로 보이는 것은 ECMAScript가 정한 Object.prototype뿐입니다.',
     '예제 5는 Proxy 때문에 만들어진 순환 체인에서 프로퍼티를 읽지 않습니다. 그런 체인에서 없는 키를 찾을 때의 RangeError는 확인용 코드로 Node에서만 확인한 엔진의 결과입니다. 명세의 알고리즘을 그대로 따르면 탐색이 끝나지 않고, 명세는 이때의 결과를 따로 정하지 않습니다.',
     '__proto__ setter의 다른 분기(대상이 객체가 아니거나 값이 객체도 null도 아닐 때 등)는 객체 리터럴의 __proto__ 키 개념에서 다룹니다.',
-    '클래스의 extends null과 모듈 네임스페이스 객체의 프로토타입은 다루지 않습니다. 프로토타입을 바꾸는 일의 성능은 명세가 정하지 않아 다루지 않습니다.',
+    '모듈 네임스페이스 객체의 프로토타입은 다루지 않고, 클래스의 extends null은 class extends null 개념에서 다룹니다. 프로토타입을 바꾸는 일의 성능은 명세가 정하지 않아 다루지 않습니다.',
     '결과 정리표의 일부 칸은 예제가 아니라 별도로 실행한 확인용 코드로 확인한 값입니다.',
     '예제는 오류를 try와 catch로 잡아 이름을 출력합니다. 이 문법은 try/catch/finally 개념에서 다룹니다.',
     "console.log는 값을 출력하는 호스트 API이고 ECMAScript 언어의 일부가 아닙니다. 예제는 Node의 vm에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 'use strict';를 붙여도 출력이 같습니다.",

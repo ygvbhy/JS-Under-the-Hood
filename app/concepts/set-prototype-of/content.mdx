@@ -144,7 +144,7 @@
 
 ### 이 페이지가 다루지 않는 것
 
-Proxy의 `setPrototypeOf` 트랩과 그 트랩이 지켜야 하는 불변 조건은 다루지 않습니다. 웹 브라우저의 `window`나 `location`처럼 호스트가 따로 정하는 immutable prototype 객체도 HTML 표준이 정하는 내용이라 다루지 않습니다. `__proto__` setter의 다른 분기는 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다룹니다. 클래스의 `extends null`과 모듈 네임스페이스 객체의 프로토타입도 다루지 않습니다.
+Proxy의 `setPrototypeOf` 트랩과 그 트랩이 지켜야 하는 불변 조건은 다루지 않습니다. 웹 브라우저의 `window`나 `location`처럼 호스트가 따로 정하는 immutable prototype 객체도 HTML 표준이 정하는 내용이라 다루지 않습니다. `__proto__` setter의 다른 분기는 [객체 리터럴의 `__proto__` 키](/concepts/object-literal-proto)에서 다룹니다. 모듈 네임스페이스 객체의 프로토타입도 다루지 않습니다. 클래스의 `extends null`은 [class extends null](/concepts/class-extends-null)에서 다룹니다.
 
 ## 예제
 
