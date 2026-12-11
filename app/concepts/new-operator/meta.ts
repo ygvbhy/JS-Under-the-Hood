@@ -46,6 +46,7 @@ export const concept = {
     'arrow-functions',
     'strict-mode',
     'document-all',
+    'reflect-construct',
   ],
   examples: [
     {
@@ -104,7 +105,7 @@ export const concept = {
     },
   ],
   simplifications: [
-    '새 객체의 프로토타입은 명세상 newTarget의 prototype 프로퍼티로 정해집니다(OrdinaryCreateFromConstructor). 이 페이지의 new F(...)에서는 newTarget이 F 자신이라 F의 prototype이 쓰이고 new.target도 F입니다. newTarget이 F와 다른 경우 중 클래스 상속은 클래스 상속과 super 개념에서 다루고 Reflect.construct는 별도 개념입니다. 프로토타입 자체는 프로토타입 체인 개념에서 다루며, 시각화에는 프로토타입을 표시하지 않습니다.',
+    '새 객체의 프로토타입은 명세상 newTarget의 prototype 프로퍼티로 정해집니다(OrdinaryCreateFromConstructor). 이 페이지의 new F(...)에서는 newTarget이 F 자신이라 F의 prototype이 쓰이고 new.target도 F입니다. newTarget이 F와 다른 경우 중 클래스 상속은 클래스 상속과 super 개념에서 다루고 Reflect.construct는 Reflect.construct와 함수 프록시 개념에서 다룹니다. 프로토타입 자체는 프로토타입 체인 개념에서 다루며, 시각화에는 프로토타입을 표시하지 않습니다.',
     'this는 함수를 호출하는 방식에 따라 정해집니다. 이 페이지는 new 호출과 일반 함수 호출(sloppy·strict)만 다루고, 메서드 호출·call·apply·bind·화살표 함수는 this 개념에서 다룹니다.',
     '[[Call]]과 [[Construct]]는 명세의 내부 메서드 이름이며 코드에서 접근할 수 없습니다. 시뮬레이터의 단계는 명세 [[Construct]]의 단계를 다섯 묶음으로 나눈 것이고, this가 실제로 저장되는 실행 컨텍스트와 환경 레코드는 실행 컨텍스트 개념에서 다루므로 "호출 영역의 this"로 그립니다.',
     '클래스 생성자는 new 없이 호출하면 TypeError입니다. 파생 클래스(extends)의 생성자는 undefined가 아닌 원시 값을 return하면 TypeError입니다. 이 페이지는 함수 선언·함수 표현식으로 만든 생성자만 다룹니다.',

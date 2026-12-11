@@ -133,7 +133,7 @@
 
 ### 이 페이지가 다루지 않는 것
 
-`Promise.all` 같은 정적 메서드가 호출한 생성자의 `resolve` 메서드를 읽는 단계(GetPromiseResolve)와 `resolve`를 바꾼 경우는 다루지 않습니다. 하위 클래스 프로미스를 `await`하는 경로는 [async/await](/concepts/async-await)에서 다룹니다. `WeakMap`·`WeakSet`, ES2025판의 `Set.prototype.union` 같은 새 메서드(결과가 species를 읽지 않는다는 것만 위에서 썼습니다), ES2024판의 `Map.groupBy`, `RegExp` 상속, `Reflect.construct`, species가 `Promise`나 하위 클래스가 아닌 생성자를 돌려주는 경우, 성능도 다루지 않습니다.
+`Promise.all` 같은 정적 메서드가 호출한 생성자의 `resolve` 메서드를 읽는 단계(GetPromiseResolve)와 `resolve`를 바꾼 경우는 다루지 않습니다. 하위 클래스 프로미스를 `await`하는 경로는 [async/await](/concepts/async-await)에서 다룹니다. `WeakMap`·`WeakSet`, ES2025판의 `Set.prototype.union` 같은 새 메서드(결과가 species를 읽지 않는다는 것만 위에서 썼습니다), ES2024판의 `Map.groupBy`, `RegExp` 상속, species가 `Promise`나 하위 클래스가 아닌 생성자를 돌려주는 경우, 성능도 다루지 않습니다. `Reflect.construct`는 [Reflect.construct와 함수 프록시](/concepts/reflect-construct)에서 다룹니다.
 
 ## 예제
 

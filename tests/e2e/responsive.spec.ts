@@ -80,6 +80,7 @@ import {
   BITWISE_OPERATORS_PATH,
   PARSEINT_RADIX_PATH,
   LAZY_QUANTIFIERS_PATH,
+  REFLECT_CONSTRUCT_PATH,
   ARRAY_LIKE_OBJECTS_PATH,
   REGEXP_CAPTURE_GROUPS_PATH,
   REALM_PATH,
@@ -2089,6 +2090,25 @@ test(`${LAZY_QUANTIFIERS_PATH}: 게으른 수량자 가로 스크롤이 없다`,
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${REFLECT_CONSTRUCT_PATH}: Reflect.construct와 함수 프록시 가로 스크롤이 없다`, async ({
+  page,
+}) => {
+  await page.goto(REFLECT_CONSTRUCT_PATH)
+  await waitForHydration(page)
+  await expect(
+    page
+      .getByRole('region', {
+        name: '예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)',
+      })
+      .first(),
+  ).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${ARRAY_LIKE_OBJECTS_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(ARRAY_LIKE_OBJECTS_PATH)
   await waitForHydration(page)
@@ -2395,7 +2415,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(111)
+  await expect(page.getByRole('article')).toHaveCount(112)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,

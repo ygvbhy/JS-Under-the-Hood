@@ -580,7 +580,7 @@ describe('메타', () => {
     }
   })
 
-  it('related에 연관 개념 9개가 있다', () => {
+  it('related에 연관 개념 10개가 있다', () => {
     expect(concept.related).toEqual([
       'class-inheritance',
       'class-basics',
@@ -591,6 +591,7 @@ describe('메타', () => {
       'promise-static-methods',
       'async-await',
       'error-handling',
+      'reflect-construct',
     ])
   })
 

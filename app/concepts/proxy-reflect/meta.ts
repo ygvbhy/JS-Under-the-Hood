@@ -56,6 +56,7 @@ export const concept = {
     'json',
     'structured-clone',
     'error-handling',
+    'reflect-construct',
   ],
   examples: [
     {
@@ -116,7 +117,7 @@ export const concept = {
   simplifications: [
     "예제는 Node vm에서 strict mode가 아닌 스크립트로 실행했고 console은 ECMAScript가 아니라 호스트가 제공하는 API입니다. 예제 6을 뺀 모든 예제는 파일 첫 줄에 'use strict';를 붙여도 출력이 같습니다. 예제 6은 sloppy mode를 전제로 하며, strict mode 코드나 ES 모듈에서는 8번 줄의 대입이 TypeError를 던집니다. 실행 환경은 Node 하나이며 다른 엔진에서는 확인하지 않았습니다.",
     '예제의 try…catch는 예외 처리 개념에서, JSON.stringify는 JSON 개념에서 다룹니다. 이 페이지는 JSON.stringify가 키 목록을 얻을 때 [[OwnPropertyKeys]](ownKeys 트랩)를 거친다는 것과 기록 프록시로 본 트랩 순서만 보이며, replacer가 없는 경우를 기준으로 합니다.',
-    '트랩은 get, set, has, ownKeys의 동작만 설명합니다. getOwnPropertyDescriptor와 defineProperty는 대응 표에서 함께 불리는 트랩으로 이름만 보이고, getPrototypeOf, setPrototypeOf, isExtensible, preventExtensions, deleteProperty, apply, construct 트랩과 Reflect.apply, Reflect.construct, 함수 프록시, Proxy를 쓴 반응형 패턴, 다른 realm은 다루지 않습니다.',
+    '트랩은 get, set, has, ownKeys의 동작만 설명합니다. getOwnPropertyDescriptor와 defineProperty는 대응 표에서 함께 불리는 트랩으로 이름만 보이고, getPrototypeOf, setPrototypeOf, isExtensible, preventExtensions, deleteProperty 트랩과 Proxy를 쓴 반응형 패턴, 다른 realm은 다루지 않습니다. apply·construct 트랩과 Reflect.apply·Reflect.construct, 함수 프록시는 Reflect.construct와 함수 프록시 개념에서 다룹니다.',
     '트랩이 받는 키는 심벌일 수 있지만 예제는 문자열 키만 씁니다(예제 8은 String(key)로 받습니다). ownKeys 결과의 순서와 대상에 없는 키를 결과에 넣는 경우는 다루지 않습니다.',
     '불변 조건은 get 트랩의 데이터 프로퍼티 조건만 예제 7로 실행해 보이고, has, ownKeys, set의 불변 조건은 명세를 요약해 이름만 듭니다. 예제 8의 대상은 확장 가능하고 프로퍼티가 모두 설정 가능해 불변 조건에 걸리지 않습니다.',
     '내부 슬롯과 private 요소는 명세의 객체 모델이며 엔진의 저장 방식이 아닙니다. 프록시가 가진 슬롯은 명세의 ProxyCreate가 정한 [[ProxyHandler]], [[ProxyTarget]]과 모든 객체에 있는 [[PrivateElements]]입니다.',

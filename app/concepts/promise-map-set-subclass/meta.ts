@@ -44,6 +44,7 @@ export const concept = {
     'promise-static-methods',
     'async-await',
     'error-handling',
+    'reflect-construct',
   ],
   examples: [
     {
@@ -82,7 +83,7 @@ export const concept = {
     '하위 클래스 프로미스를 await하는 경로는 async/await 개념에서 다룹니다.',
     '정적 메서드는 결과가 하위 클래스 프로미스라는 것만 보입니다. GetPromiseResolve가 this의 resolve를 읽는 것과 resolve를 바꾼 경우는 다루지 않습니다.',
     'WeakMap·WeakSet은 다루지 않습니다. ES2025판의 Set.prototype.union 등은 species를 읽지 않는다는 것만 쓰고, ES2024판의 Map.groupBy는 다루지 않습니다.',
-    'RegExp 상속, Reflect.construct, species가 Promise와 하위 클래스가 아닌 생성자를 돌려주는 경우는 다루지 않습니다.',
+    'RegExp 상속, species가 Promise와 하위 클래스가 아닌 생성자를 돌려주는 경우는 다루지 않습니다. Reflect.construct는 Reflect.construct와 함수 프록시 개념에서 다룹니다.',
     'Map·Set의 메서드가 species를 읽지 않는다는 판정은 ES2026판 명세의 텍스트를 기준으로 합니다.',
     'SpeciesConstructor의 TypeError 분기(constructor가 객체가 아닌 값일 때, species가 생성자가 아닌 값일 때)는 예제로 보이지 않고 확인용 코드로만 확인했습니다.',
     '정리표의 칸은 예제와, 예제에 없어서 따로 실행한 확인용 코드로 확인한 값입니다.',

@@ -64,7 +64,7 @@ private 필드도 같은 이유로 실패합니다. `this.#count` 같은 private
 
 ### 이 페이지가 다루지 않는 것
 
-`get`, `set`, `has`, `ownKeys` 밖의 트랩(`getPrototypeOf`, `setPrototypeOf`, `isExtensible`, `preventExtensions`, `deleteProperty`, `apply`, `construct`), `Reflect.apply`와 `Reflect.construct`, 함수 프록시, 다른 realm, Proxy를 쓴 반응형 패턴, `ownKeys` 결과의 순서, 심벌 키, 성능은 다루지 않습니다. `getOwnPropertyDescriptor`와 `defineProperty` 트랩은 아래 대응 표에서 함께 불리는 이름으로만 나옵니다.
+`get`, `set`, `has`, `ownKeys` 밖의 트랩(`getPrototypeOf`, `setPrototypeOf`, `isExtensible`, `preventExtensions`, `deleteProperty`), 다른 realm, Proxy를 쓴 반응형 패턴, `ownKeys` 결과의 순서, 심벌 키, 성능은 다루지 않습니다. 함수를 감싼 프록시의 `apply`·`construct` 트랩과 `Reflect.apply`·`Reflect.construct`는 [Reflect.construct와 함수 프록시](/concepts/reflect-construct)에서 다룹니다. `getOwnPropertyDescriptor`와 `defineProperty` 트랩은 아래 대응 표에서 함께 불리는 이름으로만 나옵니다.
 
 ## 예제
 
