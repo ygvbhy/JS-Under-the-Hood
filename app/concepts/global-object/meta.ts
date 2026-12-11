@@ -42,6 +42,7 @@ export const concept = {
     'strict-mode',
     'realm',
     'number-string-conversion',
+    'parseint-radix',
   ],
   examples: [
     {

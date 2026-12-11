@@ -48,6 +48,7 @@ export const concept = {
     'async-await',
     'array-subclass',
     'array-like-objects',
+    'parseint-radix',
   ],
   examples: [
     {
