@@ -2655,6 +2655,21 @@ describe('프리렌더 (parseint-radix)', () => {
   })
 })
 
+// lazy-quantifiers: 예제 결과 표·시도 순서 표·수량자 정리표 region과 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (lazy-quantifiers)', () => {
+  const html = read('concepts/lazy-quantifiers/index.html')
+
+  it('표 region 3개가 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', '시도 순서 표', '수량자 정리표']) {
+      expect(html).toContain(`aria-label="${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)"`)
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(6)
+  })
+})
+
 // 학습 순서 이전/다음: 관련 개념 링크와 섞이지 않도록 nav 영역만 잘라 검사한다.
 describe('학습 순서 pager', () => {
   const ordered = sortByOrder(concepts)

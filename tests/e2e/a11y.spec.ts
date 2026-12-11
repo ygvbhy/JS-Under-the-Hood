@@ -70,6 +70,7 @@ import {
   OPERATOR_PRECEDENCE_PATH,
   BITWISE_OPERATORS_PATH,
   PARSEINT_RADIX_PATH,
+  LAZY_QUANTIFIERS_PATH,
   ARRAY_LIKE_OBJECTS_PATH,
   REGEXP_CAPTURE_GROUPS_PATH,
   REALM_PATH,
@@ -1045,6 +1046,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: parseInt의 기수', async ({ page }) => {
       await page.goto(PARSEINT_RADIX_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 게으른 수량자', async ({ page }) => {
+      await page.goto(LAZY_QUANTIFIERS_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
