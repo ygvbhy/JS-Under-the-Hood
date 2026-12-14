@@ -1,0 +1,263 @@
+import { compareRows, resultRows } from './tables'
+
+`[null, undefined, 1].join()`은 `'null,undefined,1'`일까요, `',,1'`일까요? 답은 `',,1'`입니다. `join`은 `null`과 `undefined` 요소를 글자로 바꾸지 않고 빈 문자열로 두며, 구분자는 요소와 상관없이 그대로 붙습니다. `String(null)`이 `'null'`인 것과는 다른 규칙입니다.
+
+이 페이지는 `join`이 요소와 구분자를 어떻게 문자열로 바꾸어 잇는지, 그리고 배열의 `toString`이 `join`과 어떤 관계인지를 차례로 따라갑니다. 예제 다섯 개와 표 둘로 확인합니다. 배열이 왜 `toString`을 거쳐 문자열이 되는지는 [객체를 원시 값으로](/concepts/to-primitive)에서 다루므로, 이 페이지는 그 결과만 보입니다.
+
+## 동작 원리
+
+### join은 요소를 하나씩 읽어 구분자로 잇는다
+
+`join`은 `this`의 `length`를 읽고, 인덱스 0부터 `length - 1`까지 차례로 `Get`으로 요소를 읽어 결과 문자열에 이어 붙입니다. 둘째 자리부터는 요소를 붙이기 전에 구분자를 먼저 붙입니다. 그래서 `length`가 1 이상이면 구분자는 `length - 1`번 붙고, `length`가 0이면 결과는 빈 문자열입니다. 읽은 요소를 어떻게 하는지는 명세의 다음 문장이 정합니다. 여기서 `element`는 방금 읽은 요소입니다.
+
+> `If element is neither undefined nor null, then`
+
+이 조건이 참일 때만 요소를 문자열로 바꾸는 ToString의 결과가 이어 붙고(ToString은 명세의 추상 연산 이름이며 메서드 `toString`과는 다릅니다), 거짓이면 아무것도 이어 붙지 않습니다. 구분자는 이 조건과 상관없이 이미 붙은 뒤입니다.
+
+### null과 undefined는 빈 문자열이 된다
+
+요소가 `undefined`나 `null`이면 ToString을 부르지 않으므로 그 자리에는 아무 글자도 이어 붙지 않습니다. 구분자는 요소와 상관없이 붙으므로 `[null, undefined, 1].join()`은 쉼표 둘만 남은 `',,1'`입니다. [암묵적 타입 변환](/concepts/type-coercion)에서 본 `String(null)`은 `'null'`이고 `String(undefined)`는 `'undefined'`인데, `join` 안에서는 둘 다 빈 문자열입니다(예제 1의 출력 1번째 줄).
+
+그 밖의 값만 ToString으로 바뀝니다. 그래서 `0`과 `false`는 거짓 같은 값이어도 빈 문자열이 되지 않고 `'0'`과 `'false'`로 남습니다(예제 1의 출력 2번째 줄 `[--0-false]`). `-0`도 ToString이 `'0'`으로 바꿉니다([숫자와 문자열의 변환 규칙](/concepts/number-string-conversion), 아래 비교 표).
+
+### 구멍도 빈 문자열이 된다
+
+구멍은 그 인덱스의 자기 프로퍼티가 없는 자리입니다([배열은 객체다](/concepts/array-index-length)). `join`은 요소가 있는지 먼저 묻지 않고 `Get`으로 읽으므로, 자기 프로퍼티가 없으면 프로토타입 체인을 찾아 올라갑니다. 프로토타입 체인에 그 인덱스가 없으면 `undefined`가 읽혀 빈 문자열이 되고, 체인에 그 인덱스가 있으면 그 값이 읽혀 다른 요소와 같은 규칙으로 쓰입니다. 구분자는 요소와 상관없이 붙으므로 `[, 1].join('-')`은 `'-1'`입니다(예제 2의 출력 1번째 줄 둘째 값).
+
+`Array(3)`은 요소 프로퍼티가 하나도 없고 `length`만 3입니다. 인덱스 0, 1, 2는 모두 프로토타입 체인에 그 인덱스가 없으므로 빈 문자열이고, `length`가 3이라 구분자가 둘 붙어 `Array(3).join('a')`는 `'aa'`입니다(출력 2번째 줄 `[aa]`).
+
+### 요소가 배열이면 쉼표로 이은 문자열이 된다
+
+요소가 배열이면 ToString은 그 배열을 문자열로 바꿉니다. [암묵적 타입 변환](/concepts/type-coercion)에서 본 것처럼 객체는 문자열이 필요한 자리에서 원시 값으로 바뀌고, 배열이면 그 결과가 그 배열의 `toString` 결과, 곧 구분자 없이 부른 `join`의 결과입니다. 그래서 바깥 구분자가 `'-'`여도 안쪽 배열은 쉼표로 이어집니다. `[1, [2, [3]]].join('-')`은 `'1-2,3'`입니다(예제 3의 출력 1번째 줄 둘째 값). 안쪽의 `[2, [3]]`이 `'2,3'`이 되는 것도 같은 규칙이 한 번 더 적용된 결과입니다. 빈 배열은 빈 문자열이고, `{}`는 `'[object Object]'`입니다(출력 2번째 줄).
+
+요소 변환이 `join`을 직접 부르는 것이 아니라 `toString`을 거친다는 것은 예제 5의 둘째 줄이 보입니다. 왜 이 자리에서 `toString`이 쓰이는지는 [객체를 원시 값으로](/concepts/to-primitive)(이 페이지보다 뒤 순서 개념)에서 다룹니다.
+
+### 기본값 쉼표는 구분자가 undefined일 때만 쓰인다
+
+구분자 인수를 생략하면 구분자는 `undefined`이고, 그때 기본값 쉼표가 쓰입니다. `join(undefined)`도 같습니다. `undefined`가 아닌 값은 ToString으로 바뀐 문자열이 구분자가 됩니다. `null`은 `'null'`이라는 글자가 되어 `[1, 2].join(null)`은 `'1null2'`이고, 빈 문자열이면 `'12'`입니다(예제 4). 요소의 `null`이 빈 문자열이 되는 것과 다릅니다. 구분자에는 요소와 같은 `null` 검사가 없습니다.
+
+아래 표는 값이 `String(값)`, `join`의 요소, 구분자일 때 각각 어떻게 되는지 비교합니다. 칸은 실행 결과를 적은 것이고(빈 문자열과 쉼표는 말로 적었습니다), '값 없음'과 '해당 없음'은 대응하는 식이 없는 칸입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'값'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'String(값)'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'join의 요소일 때'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'구분자일 때'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {compareRows.map((row) => (
+        <tr key={row.value}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.value}
+          </th>
+          <td className="border-border border px-3 py-2">{row.asString}</td>
+          <td className="border-border border px-3 py-2">{row.asElement}</td>
+          <td className="border-border border px-3 py-2">{row.asSeparator}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+구멍 행은 프로토타입 체인에 그 인덱스가 없을 때를 기준으로 한 값입니다. `0`과 `false`처럼 거짓 같은 값은 빈 문자열이 되지 않고, `-0` 행처럼 ToString의 결과가 그대로 남습니다.
+
+### 배열의 toString은 join을 부른다
+
+배열의 `toString`은 배열의 `join` 프로퍼티를 읽어 그것을 부릅니다. 명세의 다음 문장이 그 읽는 단계입니다.
+
+> `Let func be ? Get(array, "join").`
+
+그래서 배열에 `join`을 다시 정의하면 `toString`과 `String(배열)`, 템플릿 문자열이 모두 그 함수를 부릅니다(예제 5의 출력 1번째 줄). 반대로 `toString`을 다시 정의하면 `String(배열)`, 템플릿 문자열, 그 배열이 다른 배열의 요소가 될 때 그 `toString`이 쓰이고, `join`을 직접 부른 결과는 그대로입니다(출력 2번째 줄). 이 자리들이 왜 `toString`을 거치는지는 결과로만 보이고, 과정은 [객체를 원시 값으로](/concepts/to-primitive)에서 다룹니다. 배열에 문자열을 `+`로 더하는 경우는 `toString`보다 `valueOf`를 먼저 찾는 다른 경로여서 이 페이지에서는 다루지 않습니다.
+
+## 예제
+
+예제의 출력은 Node 24의 `vm`에서 스크립트로 실행한 결과입니다. 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다. 결과가 빈 문자열인 곳은 출력이 빈 칸으로 보이지 않게 대괄호로 감싸 출력했습니다(예: `[]`, `[aa]`).
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 코드의 N번째 행입니다.
+
+### 예제 1: null과 undefined 요소는 빈 문자열이 된다
+
+```js file=./examples/null-undefined.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    'null,undefined,1 null undefined / [null] [undefined-null-0-false]',
+    '1 null undefined / [] [0-false]',
+    ',,1 null undefined / [] [---]',
+    ',,1 null undefined / [] [--0-false]',
+  ]}
+  answer={3}
+  explanation="join은 null과 undefined 요소를 빈 문자열로 두고 구분자는 그대로 붙이며, 0과 false는 ToString으로 '0'과 'false'가 됩니다. 요소마다 String()을 부른다고 보면(모델 1A) null과 undefined가 글자로 남고, 구분자째 빠진다고 보면(모델 1B) 쉼표도 함께 사라지며, 거짓 같은 값이 모두 빈 문자열이 된다고 보면(모델 1C) 둘째 대괄호가 [---]가 됩니다."
+/>
+
+### 예제 2: 구멍도 빈 문자열이 되고 구분자는 그대로 붙는다
+
+```js file=./examples/holes.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '2 -1 1,,3 / [aa]',
+    '2 1 1,3 / []',
+    '2 undefined-1 1,undefined,3 / [undefinedaundefinedaundefined]',
+  ]}
+  answer={0}
+  explanation="join은 구멍도 Get으로 읽고, 프로토타입 체인에 그 인덱스가 없으면 undefined라 빈 문자열이 됩니다. 구분자는 요소와 상관없이 length − 1개 붙으므로 구멍이 있어도 줄지 않습니다. 구멍을 건너뛴다고 보면(모델 2A) 구분자도 함께 사라지고, 구멍이 글자 'undefined'가 된다고 보면(모델 2B) 빈 자리마다 undefined라는 글자가 나옵니다."
+/>
+
+### 예제 3: 요소가 배열이면 바깥 구분자와 상관없이 쉼표로 이은 문자열이 된다
+
+```js file=./examples/nested.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={[
+    '1,2,3 1-2-3 / [] [object Object]',
+    '1,2,3 1-2,3 / [] [object Object]',
+    '1,[2,[3]] 1-[2,[3]] / [[]] [object Object]',
+  ]}
+  answer={1}
+  explanation="요소가 배열이면 그 배열의 toString 결과, 곧 구분자 없이 부른 join의 결과가 되므로 안쪽은 바깥 구분자와 상관없이 쉼표로 이어집니다. 바깥 구분자가 끝까지 적용된다고 보면(모델 3A) 둘째 값이 1-2-3이 되고, 배열이 대괄호째 쓰인다고 보면(모델 3B) 대괄호가 결과에 남습니다."
+/>
+
+### 예제 4: 기본값 쉼표는 구분자가 undefined일 때만 쓰인다
+
+```js file=./examples/separator.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['1,2 12 / 12 12', '1,2 1undefined2 / 1null2 12', '1,2 1,2 / 1null2 12']}
+  answer={2}
+  explanation="구분자가 undefined이면 기본값 쉼표이고, 그 밖의 값은 ToString으로 바뀐 문자열이 구분자가 됩니다. null은 'null'이라는 글자가 구분자가 되고 빈 문자열은 그대로 빈 구분자입니다. 구분자도 요소처럼 null과 undefined면 빈 문자열이 된다고 보면(모델 4A) 둘째 줄이 12 12가 되고, 구분자가 String(구분자)라 undefined가 글자 undefined가 된다고 보면(모델 4B) 첫째 줄의 둘째 값이 1undefined2가 됩니다."
+/>
+
+### 예제 5: 배열의 toString은 join을 부르고, 요소가 배열이면 그 배열의 toString을 거친다
+
+```js file=./examples/to-string.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 전체 출력은 무엇일까요? (여러 줄은 ' / '로 이어 적었습니다.)"
+  choices={['J J J / T T T 1,2', '1,2 1,2 1,2 / T T T 1,2', 'J J J / 1,2 1,2 1,2 1,2']}
+  answer={0}
+  explanation="배열의 toString은 배열의 join을 읽어 부르므로 join을 바꾸면 toString, String(배열), 템플릿 문자열이 모두 그 결과를 냅니다. 반대로 toString을 바꾸면 String(배열), 템플릿 문자열, 다른 배열의 요소가 될 때는 그 toString이 쓰이고 join을 직접 부른 결과는 그대로입니다. toString이 join을 찾지 않는다고 보면(모델 5A) 첫째 줄이 1,2 1,2 1,2가 되고, 이 자리들이 toString 없이 join을 직접 부른다고 보면(모델 5B) 둘째 줄이 모두 1,2가 됩니다."
+/>
+
+## 결과와 이유
+
+각 모델은 실제와 다른 규칙을 하나 가정합니다. 모델 옆의 값은 그 규칙대로 동작하도록 예제 코드를 고쳐 실행한 결과입니다. 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다. ○×는 같은 순서의 줄끼리 비교한 것이고, 정답보다 줄이 적은 모델은 빠진 줄을 ×로 셉니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄 `,,1 null undefined`은 2행의 세 값입니다. `[null, undefined, 1].join()`은 `',,1'`이고 `String(null)`과 `String(undefined)`는 글자 그대로입니다. 출력 2번째 줄 `[] [--0-false]`는 3행의 두 값으로, 앞의 `[]`는 `[null].toString()`의 결과인 빈 문자열을 대괄호로 감싼 것입니다. 뒤의 대괄호는 `undefined`, `null`, `0`, `false`를 `'-'`로 이은 결과입니다.
+
+모델 1A(`join`은 요소마다 `String()`을 부른다)는 2행과 3행에서 배열을 문자열로 바꾸는 세 곳을, 요소를 먼저 모두 `String`으로 바꾼 배열에 부르는 코드로 바꿔 실행한 값 `null,undefined,1 null undefined / [null] [undefined-null-0-false]`입니다(××). 모델 1B(`null`·`undefined` 요소는 구분자째 빠진다)는 같은 세 곳을 `null`과 `undefined`를 먼저 걸러 낸 배열에 부르는 코드로 바꿔 실행한 값 `1 null undefined / [] [0-false]`입니다(××). 모델 1C(거짓 같은 값은 모두 빈 문자열이 된다)는 같은 세 곳을 거짓 같은 값을 모두 빈 문자열로 바꾼 배열에 부르는 코드로 바꿔 실행한 값 `,,1 null undefined / [] [---]`입니다(○×). 첫 줄은 정답과 같아서 둘째 대괄호의 `0`과 `false`가 모델 1C를 배제합니다.
+
+### 예제 2
+
+출력 1번째 줄 `2 -1 1,,3`은 2행의 `gap.length`, `gap.join('-')`, `[1, , 3].join()`입니다. 출력 2번째 줄 `[aa]`는 3행의 `Array(3).join('a')`를 대괄호로 감싼 것입니다.
+
+모델 2A(구멍은 건너뛴다)는 2행과 3행의 세 `join`을, 구멍이 없는 요소만 모은 배열에 부르는 코드로 바꿔 실행한 값 `2 1 1,3 / []`입니다(××). 모델 2B(구멍은 `undefined`라서 글자 `'undefined'`로 쓴다)는 같은 세 곳을 구멍을 `String`으로 바꾼 배열에 부르는 코드로 바꿔 실행한 값 `2 undefined-1 1,undefined,3 / [undefinedaundefinedaundefined]`입니다(××).
+
+### 예제 3
+
+출력 1번째 줄 `1,2,3 1-2,3`은 2행의 `nested.join()`과 `nested.join('-')`입니다. 출력 2번째 줄 `[] [object Object]`는 3행의 `[[]].toString()`(빈 문자열을 대괄호로 감싼 것)과 `[{}].join()`입니다.
+
+모델 3A(중첩 배열은 바깥 구분자로 끝까지 펼쳐진다)는 2행의 `nested.join('-')`을, 안쪽 배열을 끝까지 풀어낸 배열에 부르는 코드로 바꿔 실행한 값 `1,2,3 1-2-3 / [] [object Object]`입니다(×○). 모델 3B(요소인 배열은 대괄호째 쓴다)는 2행의 두 `join`과 3행의 `[[]].toString()`에서 요소인 배열을 대괄호가 있는 표기로 바꿔 실행한 값 `1,[2,[3]] 1-[2,[3]] / [[]] [object Object]`입니다(××).
+
+### 예제 4
+
+출력 1번째 줄 `1,2 1,2`는 2행의 `pair.join()`과 `pair.join(undefined)`입니다. 출력 2번째 줄 `1null2 12`는 3행의 `pair.join(null)`과 `pair.join('')`입니다.
+
+모델 4A(구분자도 `null`·`undefined`면 빈 문자열이 된다)는 2행의 `pair.join(undefined)`와 3행의 `pair.join(null)`을 빈 문자열 구분자로 바꿔 실행한 값 `1,2 12 / 12 12`입니다(××). 모델 4B(구분자는 `String(구분자)`라서 `undefined`는 글자 `'undefined'`가 된다)는 2행의 `pair.join(undefined)`를 `String(undefined)`를 넘기는 코드로 바꿔 실행한 값 `1,2 1undefined2 / 1null2 12`입니다(×○).
+
+### 예제 5
+
+출력 1번째 줄 `J J J`는 5행의 `list.toString()`, `String(list)`, 템플릿 문자열이 모두 다시 정의한 `join`의 결과 `'J'`를 낸 것입니다. 출력 2번째 줄 `T T T 1,2`는 10행의 `String(other)`, 템플릿 문자열, `[other].join('-')`가 다시 정의한 `toString`의 결과 `'T'`를 내고 `other.join()`만 `'1,2'`인 것입니다.
+
+모델 5A(`toString`은 `join`을 찾지 않고 따로 요소를 잇는다)는 2행의 `list.join = function () {`를 다른 이름의 프로퍼티에 대입하는 코드로 바꿔 실행한 값 `1,2 1,2 1,2 / T T T 1,2`입니다(×○). 모델 5B(`String()`·템플릿·다른 배열의 요소가 될 때는 `toString` 없이 `join`을 직접 부른다)는 10행의 세 곳을 `join`을 직접 부르는 코드로 바꿔 실행한 값 `J J J / 1,2 1,2 1,2 1,2`입니다(○×).
+
+### 흔한 오해
+
+<Callout type="misconception" title="join은 요소마다 String()을 부른다">
+
+`String(null)`은 `'null'`이지만 `join` 안의 `null`은 빈 문자열입니다(예제 1). 요소마다 `String()`을 부른다고 보면 모델 1A처럼 `null,undefined,1`이 됩니다. `join`은 `undefined`와 `null`이 아닌 요소에만 ToString을 부릅니다.
+
+</Callout>
+
+<Callout type="misconception" title="구멍은 건너뛴다">
+
+구멍도 `Get`으로 읽혀 빈 문자열이 되고 구분자는 그대로 붙습니다(예제 2). 건너뛴다고 보면 모델 2A처럼 `[1, , 3].join()`이 `1,3`이 됩니다. 이 설명은 프로토타입 체인에 그 인덱스가 없을 때의 구멍에 대한 것입니다.
+
+</Callout>
+
+<Callout type="misconception" title="중첩 배열은 바깥 구분자로 끝까지 펼쳐진다">
+
+안쪽 배열은 그 배열의 `toString` 결과인 쉼표로 이은 문자열이 됩니다(예제 3의 `1-2,3`). 바깥 구분자가 끝까지 적용된다고 보면 모델 3A처럼 `1-2-3`이 됩니다.
+
+</Callout>
+
+<Callout type="misconception" title="구분자도 요소처럼 null·undefined면 빈 문자열이 된다">
+
+기본값 쉼표는 구분자가 `undefined`일 때만 쓰이고, `null`은 `'null'`이라는 글자가 구분자가 됩니다(예제 4의 `1null2`). 요소처럼 빈 문자열이 된다고 보면 모델 4A처럼 `12`가 됩니다.
+
+</Callout>

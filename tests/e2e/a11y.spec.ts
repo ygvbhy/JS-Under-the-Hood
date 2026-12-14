@@ -124,6 +124,7 @@ import {
   ABORT_CONTROLLER_PATH,
   CLASS_EXTENDS_NULL_PATH,
   SUPER_PROPERTY_ASSIGNMENT_PATH,
+  ARRAY_JOIN_PATH,
   MICROTASK_QUEUE_PATH,
   PROMISE_STATIC_METHODS_PATH,
   PROMISE_STATIC_METHODS_SIMULATOR_NAME,
@@ -1443,6 +1444,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: super 프로퍼티 대입', async ({ page }) => {
       await page.goto(SUPER_PROPERTY_ASSIGNMENT_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 배열의 문자열 변환', async ({ page }) => {
+      await page.goto(ARRAY_JOIN_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
