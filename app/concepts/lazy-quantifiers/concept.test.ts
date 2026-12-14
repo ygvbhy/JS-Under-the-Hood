@@ -755,12 +755,15 @@ describe('메타', () => {
       'regexp-lastindex',
       'string-replace-split',
       'match-all',
+      'regexp-lookaround',
     ])
   })
 
   it('단순화 목록이 정한 6개 주제를 다룬다', () => {
     expect(concept.simplifications).toHaveLength(6)
-    expect(concept.simplifications[0]).toContain('전방·후방 탐색, 패턴 수정자, u·v 플래그')
+    expect(concept.simplifications[0]).toContain(
+      '패턴 수정자, u·v 플래그는 다루지 않고, 전방·후방 탐색은 정규식 전방·후방 탐색 개념에서 다룹니다',
+    )
     expect(concept.simplifications[1]).toContain(
       '엔진이 내부에서 이 순서대로 일한다는 뜻은 아닙니다',
     )

@@ -125,6 +125,7 @@ import {
   CLASS_EXTENDS_NULL_PATH,
   SUPER_PROPERTY_ASSIGNMENT_PATH,
   ARRAY_JOIN_PATH,
+  REGEXP_LOOKAROUND_PATH,
   MICROTASK_QUEUE_PATH,
   PROMISE_STATIC_METHODS_PATH,
   PROMISE_STATIC_METHODS_SIMULATOR_NAME,
@@ -1451,6 +1452,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 배열의 문자열 변환', async ({ page }) => {
       await page.goto(ARRAY_JOIN_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 정규식 전방·후방 탐색', async ({ page }) => {
+      await page.goto(REGEXP_LOOKAROUND_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
