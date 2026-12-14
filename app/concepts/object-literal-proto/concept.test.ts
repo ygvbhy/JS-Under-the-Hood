@@ -794,6 +794,7 @@ describe('메타와 본문 조건', () => {
       'error-handling',
       'new-operator',
       'set-prototype-of',
+      'super-property-assignment',
     ])
   })
 

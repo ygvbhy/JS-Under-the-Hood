@@ -184,7 +184,7 @@ setter는 값이 객체도 `null`도 아니면 아무것도 하지 않고 끝납
 
 ### 이 페이지가 다루지 않는 것
 
-객체 리터럴 메서드의 `super`, `__defineGetter__` 같은 다른 레거시 메서드, 디스트럭처링 패턴의 `__proto__`, 클래스 필드 이름 `__proto__`, 프로토타입 오염 같은 보안 주제, `JSON.rawJSON` 같은 새 판 기능은 다루지 않습니다. `Object.setPrototypeOf`와 `Reflect.setPrototypeOf`는 [프로토타입 바꾸기](/concepts/set-prototype-of)에서 다룹니다. 체인에 Proxy가 있거나 `__proto__` setter를 직접 정의한 경우는 대입 설명이 달라질 수 있어 다루지 않습니다. 리터럴의 `__proto__: 값`이 익명 함수일 때 `name`을 받지 않는 것은 [함수의 name](/concepts/function-name)에서 다룹니다.
+객체 리터럴 메서드의 `super`, `__defineGetter__` 같은 다른 레거시 메서드, 디스트럭처링 패턴의 `__proto__`, 클래스 필드 이름 `__proto__`, 프로토타입 오염 같은 보안 주제, `JSON.rawJSON` 같은 새 판 기능은 다루지 않습니다. 다만 객체 리터럴 메서드의 `super`로 하는 대입은 [super 프로퍼티 대입](/concepts/super-property-assignment)에서 다룹니다. `Object.setPrototypeOf`와 `Reflect.setPrototypeOf`는 [프로토타입 바꾸기](/concepts/set-prototype-of)에서 다룹니다. 체인에 Proxy가 있거나 `__proto__` setter를 직접 정의한 경우는 대입 설명이 달라질 수 있어 다루지 않습니다. 리터럴의 `__proto__: 값`이 익명 함수일 때 `name`을 받지 않는 것은 [함수의 name](/concepts/function-name)에서 다룹니다.
 
 ## 예제
 

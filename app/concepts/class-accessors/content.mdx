@@ -20,7 +20,7 @@
 
 ### super로 부모의 접근자 부르기
 
-`super.v`는 지금 실행 중인 메서드의 `[[HomeObject]]`의 `[[Prototype]]`에서 `v`를 찾습니다(명세의 MakeSuperPropertyReference와 GetSuperBase). 예제 3의 `C`는 접근자를 `C.prototype`에 정의했으므로 `A.prototype`부터 찾습니다. 14번 줄의 `super.v`는 `A.prototype`의 getter를 지금의 `this`, 곧 `c`를 this로 해서 부릅니다. 17번 줄의 `super.v = x + 1`도 `A.prototype`의 setter를 `c`를 this로 해서 부르므로, 그 안의 `this._v = x`가 `c`의 `_v`를 바꿉니다. 그래서 21번 줄의 `c.v = 4` 뒤에 `c._v`는 `5`이고, `c.v`는 getter가 `super.v * 10`을 돌려주어 `50`입니다. 부모 프로토타입에 값이 저장되는 것이 아니고 `c`에 자기 `v`가 생기지도 않습니다(`false`). 이 페이지는 `super.v = x`에서 부모 쪽에서 setter가 있는 접근자를 찾는 경우만 다룹니다.
+`super.v`는 지금 실행 중인 메서드의 `[[HomeObject]]`의 `[[Prototype]]`에서 `v`를 찾습니다(명세의 MakeSuperPropertyReference와 GetSuperBase). 예제 3의 `C`는 접근자를 `C.prototype`에 정의했으므로 `A.prototype`부터 찾습니다. 14번 줄의 `super.v`는 `A.prototype`의 getter를 지금의 `this`, 곧 `c`를 this로 해서 부릅니다. 17번 줄의 `super.v = x + 1`도 `A.prototype`의 setter를 `c`를 this로 해서 부르므로, 그 안의 `this._v = x`가 `c`의 `_v`를 바꿉니다. 그래서 21번 줄의 `c.v = 4` 뒤에 `c._v`는 `5`이고, `c.v`는 getter가 `super.v * 10`을 돌려주어 `50`입니다. 부모 프로토타입에 값이 저장되는 것이 아니고 `c`에 자기 `v`가 생기지도 않습니다(`false`). 이 페이지는 `super.v = x`에서 부모 쪽에서 setter가 있는 접근자를 찾는 경우만 다루고, 그런 접근자를 찾지 못할 때는 [super 프로퍼티 대입](/concepts/super-property-assignment)에서 다룹니다.
 
 ### 필드는 대입이 아니라 정의다
 

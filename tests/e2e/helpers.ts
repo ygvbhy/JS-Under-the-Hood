@@ -135,6 +135,7 @@ export const REQUEST_ANIMATION_FRAME_SIMULATOR_NAME = 'requestAnimationFrame 시
 export const FETCH_PATH = '/concepts/fetch'
 export const ABORT_CONTROLLER_PATH = '/concepts/abort-controller'
 export const CLASS_EXTENDS_NULL_PATH = '/concepts/class-extends-null'
+export const SUPER_PROPERTY_ASSIGNMENT_PATH = '/concepts/super-property-assignment'
 export const GENERATOR_PATH = '/concepts/generator'
 export const GENERATOR_SIMULATOR_NAME = '제너레이터 시뮬레이터'
 export const ASYNC_AWAIT_PATH = '/concepts/async-await'
