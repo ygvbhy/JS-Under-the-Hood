@@ -54,6 +54,7 @@ import {
   BIGINT_PATH,
   FUNCTION_DEFINITIONS_PATH,
   FUNCTION_NAME_PATH,
+  FUNCTION_TOSTRING_PATH,
   TAGGED_TEMPLATES_PATH,
   AUTOMATIC_SEMICOLON_INSERTION_PATH,
   MUTATION_OBSERVER_PATH,
@@ -927,6 +928,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 함수를 정의하는 방법', async ({ page }) => {
       await page.goto(FUNCTION_DEFINITIONS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 함수의 toString', async ({ page }) => {
+      await page.goto(FUNCTION_TOSTRING_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

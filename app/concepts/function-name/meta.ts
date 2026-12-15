@@ -46,6 +46,7 @@ export const concept = {
     'generator',
     'async-await',
     'error-handling',
+    'function-tostring',
   ],
   examples: [
     {
@@ -91,7 +92,7 @@ export const concept = {
     '함수 length의 기본 규칙은 매개변수 기본값 개념에서, bound function의 length·prototype·this는 this 개념에서 다룹니다.',
     '심벌을 키로 쓴 메서드의 name은 [설명] 꼴(설명이 없으면 빈 문자열)이 되지만 예제로 다루지 않습니다. 심벌은 심벌 개념에서 다룹니다.',
     '디스트럭처링 기본값(const { a = () => {} } = {})도 바인딩 이름을 넘기지만 다루지 않습니다. 디스트럭처링은 스프레드와 디스트럭처링 개념에서 다룹니다. 모듈의 export default에 쓴 익명 함수의 name도 다루지 않습니다.',
-    "이름 없는 제너레이터 함수 식·async 함수 식·async 화살표 함수와 클래스 식도 익명 함수 정의라 같은 규칙으로 name이 정해지지만(const B = class {}의 B.name은 'B') 예제로 보이지 않습니다. 클래스 필드의 초기화식도 필드 이름을 넘깁니다(h = () => {}의 name은 'h'). 클래스는 클래스는 함수다 개념, 제너레이터 함수는 제너레이터 개념, async 함수는 async/await 개념에서 다룹니다. static name 메서드와 겹치는 경우, 다른 클래스를 상속한 클래스에서 name을 지운 경우(프로토타입 체인에서 부모 클래스의 name을 읽습니다), private 메서드, Function.prototype.toString이 쓰는 [[InitialName]]은 다루지 않습니다.",
+    "이름 없는 제너레이터 함수 식·async 함수 식·async 화살표 함수와 클래스 식도 익명 함수 정의라 같은 규칙으로 name이 정해지지만(const B = class {}의 B.name은 'B') 예제로 보이지 않습니다. 클래스 필드의 초기화식도 필드 이름을 넘깁니다(h = () => {}의 name은 'h'). 클래스는 클래스는 함수다 개념, 제너레이터 함수는 제너레이터 개념, async 함수는 async/await 개념에서 다룹니다. static name 메서드와 겹치는 경우, 다른 클래스를 상속한 클래스에서 name을 지운 경우(프로토타입 체인에서 부모 클래스의 name을 읽습니다), private 메서드는 다루지 않습니다. Function.prototype.toString이 쓰는 [[InitialName]]은 함수의 toString 개념에서 다룹니다.",
     '리터럴의 __proto__: function () {}는 프로퍼티를 만들지 않고 프로토타입을 정하는 형태라 이름을 넘기지 않습니다(빈 문자열). 왼쪽을 괄호로 감싼 (x) = function () {}도 왼쪽이 식별자로 취급되지 않아 빈 문자열입니다.',
     '오류 스택이나 디버거에 보이는 함수 표시 이름은 엔진(V8 등)이 따로 정하는 비표준 표시이며 name 프로퍼티와 별개입니다(Node에서 o.p에 담은 화살표 함수가 던진 오류의 스택은 at o.p로 표시됩니다).',
     "예제 5는 sloppy mode에 기댑니다. 파일 첫 줄에 'use strict';를 붙이면 5번 줄의 대입이 TypeError가 되어 실행이 멈춥니다. 나머지 예제는 지시어를 붙여도 출력이 같습니다.",

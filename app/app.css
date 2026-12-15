@@ -116,4 +116,6 @@ pre.shiki code {
   font-family: var(--font-mono);
   font-size: 0.9em;
   overflow-wrap: anywhere;
+  /* 출력 값의 연속 공백을 보이되, 표의 whitespace-nowrap(줄바꿈 금지)은 유지하려고 longhand만 쓴다 */
+  white-space-collapse: preserve;
 }

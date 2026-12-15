@@ -451,7 +451,7 @@ describe('본문의 확인용 코드', () => {
     expect(probeBoth('var a = null;', 'new (a?.b)()')).toBe('TypeError')
     expect(probeBoth('var a = null;', '(a?.b)`x`')).toBe('TypeError')
     expect(mdx).toContain(
-      '괄호로 감싼 `new`와 태그가 `ok`인 것은 문법 검사를 통과한다는 뜻일 뿐입니다. 확인용 코드로 `a`가 `null`일 때 `new (a?.b)()`와 ``(a?.b)`x` ``를 실행하면 괄호 안이 `undefined`라서 둘 다 TypeError입니다.',
+      '괄호로 감싼 `new`와 태그가 `ok`인 것은 문법 검사를 통과한다는 뜻일 뿐입니다. 확인용 코드로 `a`가 `null`일 때 `new (a?.b)()`와 `` (a?.b)`x` ``를 실행하면 괄호 안이 `undefined`라서 둘 다 TypeError입니다.',
     )
   })
 
