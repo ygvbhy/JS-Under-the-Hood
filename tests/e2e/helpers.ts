@@ -139,6 +139,7 @@ export const SUPER_PROPERTY_ASSIGNMENT_PATH = '/concepts/super-property-assignme
 export const ARRAY_JOIN_PATH = '/concepts/array-join'
 export const REGEXP_LOOKAROUND_PATH = '/concepts/regexp-lookaround'
 export const GENERATOR_PATH = '/concepts/generator'
+export const GENERATOR_FINALLY_PATH = '/concepts/generator-finally'
 export const GENERATOR_SIMULATOR_NAME = '제너레이터 시뮬레이터'
 export const ASYNC_AWAIT_PATH = '/concepts/async-await'
 export const ASYNC_AWAIT_SIMULATOR_NAME = 'async/await 시뮬레이터'
