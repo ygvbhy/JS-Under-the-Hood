@@ -1,0 +1,360 @@
+import { methodRows, resultRows } from './tables'
+
+`it.map(f)`를 부르면 `f`는 왜 바로 불리지 않을까요? 이터레이터의 `map`은 부르는 순간 원본 이터레이터에서 값을 꺼내지 않고 콜백도 부르지 않으며, 돌려받은 결과의 `next`를 부를 때마다 원본에서 값 하나를 꺼내 콜백에 넘깁니다. `filter`와 `take`도 부르는 순간에는 값을 꺼내지 않고, 결과의 `next`가 불릴 때 필요한 만큼만 원본에서 읽습니다. `toArray`와 `find`는 부르는 동안 바로 값을 꺼냅니다.
+
+이 페이지는 [이터러블과 for...of](/concepts/iterable-for-of)와 [배열 고차 함수](/concepts/array-higher-order-functions)를 이미 본 내용을 전제로, 이터레이터 헬퍼가 값을 꺼내고 원본을 닫는 순서를 여섯 갈래로 따라갑니다. 예제 일곱 개와 표 둘로 확인하고, 예제는 Node 24의 `vm`에서 스크립트로 실행한 결과입니다(`console`은 ECMAScript가 아니라 호스트가 제공하는 API입니다).
+
+## 동작 원리
+
+### map·filter·take는 부를 때 원본에서 값을 꺼내지 않는다
+
+이터레이터 헬퍼는 `Iterator.prototype`에 있는 메서드(`map`, `filter`, `take`, `drop`, `flatMap`, `toArray`, `find` 등)입니다. 그 가운데 `map`·`filter`·`take`·`drop`·`flatMap`은 새 이터레이터를 돌려주고(이 페이지에서는 "헬퍼 결과"라고 부릅니다), `toArray`·`find` 같은 메서드는 값을 돌려줍니다. `map`을 부르면 명세의 `Iterator.prototype.map`은 `this`가 객체인지와 콜백이 함수인지를 확인하고, 원본 이터레이터의 `next` 메서드를 꺼내 둡니다(GetIteratorDirect). 이때 `next`를 부르지는 않습니다. 그다음 "원본에서 값 하나를 읽고, 콜백을 부르고, 그 결과를 내준다"를 되풀이하는 단계를 정해 둔 헬퍼 결과를 돌려주며, 이 단계는 이 시점에 실행되지 않습니다.
+
+단계는 헬퍼 결과의 `next`가 불릴 때 실행됩니다. 값 하나를 내주면 멈췄다가, 다음 `next`가 불릴 때 멈춘 자리에서 이어 갑니다. 값을 읽는 단계는 명세에서 이런 문장입니다.
+
+> `Let value be ? IteratorStepValue(iterated).`
+
+명세는 헬퍼 결과의 `next`를 제너레이터 객체의 `next`와 같은 연산(GeneratorResume)으로 정의합니다. 이 페이지는 그 연산이 하는 일을 "`next`가 불릴 때마다 멈춘 자리에서 한 단계씩 이어 간다"로만 설명하고, 연산 자체는 [제너레이터](/concepts/generator)에서 다룹니다.
+
+예제 1의 11행에서 `counter(3).map(...)`을 부른 뒤 출력 1번째 줄이 `map을 부른 뒤`이고, 그 앞에는 `next`도 `map`도 출력되지 않았습니다. 부르는 동안 원본의 `next`도 콜백도 불리지 않았다는 뜻입니다. 16행의 첫 `tens.next()`가 불려야 2~4번째 줄이 나옵니다. 원본의 `next`가 `next 1`을 출력하고(6행), 그 값 1이 콜백에 넘어가 `map 1`을 출력한(12행) 뒤, 결과 객체 `{"value":10,"done":false}`가 돌아옵니다. 17행의 두 번째 `next`는 5~7번째 줄에서 값 2로 같은 순서를 되풀이합니다.
+
+`counter` 안의 객체 리터럴은 자기 프로퍼티로 `next`만 가진 일반 객체이고, 3~9행의 `Object.setPrototypeOf(..., Iterator.prototype)`가 그 프로토타입을 `Iterator.prototype`으로 바꿔 돌려줍니다([프로토타입 바꾸기](/concepts/set-prototype-of)). 왜 이렇게 해야 하는지는 아래 "헬퍼는 Iterator.prototype에 있다" 절에서 봅니다.
+
+### 값은 하나씩 체인을 지나간다
+
+`filter`의 결과에 `map`을 부르면 그 `map`의 원본은 `filter`의 결과입니다. 예제 2의 12행에서 `toArray`가 `map` 결과의 `next`를 부르면 `map`이 `filter` 결과의 `next`를 부르고, `filter`가 배열 이터레이터의 `next`를 부릅니다. `filter`는 조건이 참인 값이 나올 때까지 원본에서 값을 계속 읽습니다.
+
+그래서 12행의 이터레이터 체인은 출력 9~15번째 줄에서 값이 하나씩 `filter`와 `map`을 차례로 지나갑니다. 값 1은 `filter 1`에서 걸러져 `map`까지 가지 않고, 값 2는 `filter 2`를 통과해 곧바로 `map 2`까지 갑니다. 그다음에야 `filter 3`, `filter 4`를 지나 `map 4`가 나옵니다. 10행의 배열 체인은 1~7번째 줄에서 다르게 움직입니다. 배열의 `filter`가 네 값을 모두 처리해(`filter 1`~`filter 4`) 새 배열을 만든 뒤에야 `map`이 시작하고(`map 2`, `map 4`), 한 메서드가 배열 전체를 끝낸 뒤 다음 메서드가 시작합니다([배열 고차 함수](/concepts/array-higher-order-functions)).
+
+### take는 한도를 채운 뒤 다음 next에서 원본을 닫는다
+
+이 페이지에서 "닫는다"는 IteratorClose를 한다는 뜻입니다. IteratorClose는 원본에 `return` 메서드가 있으면 부르고, 없으면 아무것도 하지 않습니다([이터러블과 for...of](/concepts/iterable-for-of)에서 본 규칙입니다). 부른 `return`이 객체가 아닌 값을 돌려주면 TypeError가 납니다(이 규칙도 같은 페이지에서 보았습니다). 그래서 이 페이지 예제의 `return`은 `{ done: true }`를 돌려줍니다. 다만 닫는 이유가 예외일 때는 그 예외가 그대로 나갑니다(`return`을 부르기는 하지만 그 결과는 보지 않습니다).
+
+`take(2)`의 단계는 원본에서 값을 읽기 전에 남은 개수가 0인지 먼저 봅니다. 0이면 이 문장대로 원본을 닫고 끝납니다.
+
+> `Return ? IteratorClose(iterated, ReturnCompletion(undefined)).`
+
+그래서 두 값을 내줄 때는 닫지 않고, 세 번째 `next`에서 원본을 읽지 않은 채 닫습니다. 예제 3에서 15행의 `naturals().take(2)`를 부르는 동안에는 출력이 없고, 16·17행의 두 `next`가 1~4번째 줄에서 값 1, 2를 내줍니다. 5번째 줄 `두 값을 받은 뒤`까지도 `return`은 찍히지 않았습니다. 19행의 세 번째 `next`에서야 6번째 줄에 `return`이 찍히고, 그때 `next 3`은 없으므로 원본에서 값을 읽지 않았습니다. 20행의 네 번째 `next`는 8번째 줄 `{"done":true}`만 돌려주고 `return`을 다시 부르지 않습니다. `naturals`는 `done: true`를 내지 않는 이터레이터인데도 `take(2)`로 두 값에서 끝납니다. 21행의 `take(2).toArray()`는 9~12번째 줄에서 `next 1`, `next 2`를 거쳐 값 두 개를 받은 `toArray`가 한 번 더 `next`를 부르면 `return`이 찍히고 `[1,2]`가 나옵니다.
+
+반대로 한도를 채우기 전에 원본이 먼저 `done`을 내면 `take`는 그대로 끝나고 닫지 않습니다. 이 동작은 예제로 보이지 않으므로 확인용 코드로 봅니다. 원본은 값 1, 2, 3을 낸 뒤 끝나고, `next`와 `return`이 불린 기록을 `log`에 남기는 이터레이터입니다.
+
+`var log = []; function src() { var n = 0; return Object.setPrototypeOf({ next() { n++; log.push('next ' + n); return n <= 3 ? { value: n, done: false } : { value: undefined, done: true }; }, return() { log.push('return'); return { done: true }; } }, Iterator.prototype); }`
+
+이 원본에 `src().take(5).toArray()`를 부르면 `log`는 `next 1 / next 2 / next 3 / next 4`이고 `return`은 없으며 결과는 `[1,2,3]`입니다. 값이 세 개뿐이라 네 번째 `next`가 `done`을 받아 끝났기 때문입니다. 이 원본은 아래 `find` 확인용 코드와 비교 표에서도 다시 씁니다.
+
+### return이 없는 원본은 닫아도 그대로다
+
+예제 4의 1번째 출력 `undefined`는 2행의 `typeof it.return`입니다. 배열 이터레이터에는 `return` 메서드가 없습니다. 3행의 `take(2).toArray()`는 세 번째 `next`에서 원본을 닫지만(IteratorClose), 닫기는 원본의 `return`을 찾아 부르는 일이고, 부를 `return`이 없어 아무 일도 일어나지 않고 오류도 나지 않으며, 출력 2번째 줄은 `[1,2]`입니다. 4행의 `it.toArray()`는 같은 이터레이터에서 이어 읽어 3번째 줄에 `[3,4,5]`를 돌려줍니다. 남은 값이 그대로 나온 것은 닫기가 원본에 아무것도 하지 않았고 `take`가 세 번째 값을 읽지 않았기 때문입니다. 미리 읽었다면 3이 없어졌을 것입니다.
+
+[matchAll](/concepts/match-all)이 돌려주는 이터레이터에도 `return`이 없어 `break`로 끝낸 뒤 이어 꺼낼 수 있습니다. 같은 원리입니다.
+
+### 헬퍼 결과를 닫으면 원본도 닫힌다
+
+`for...of`를 `break`로 끝내면 IteratorClose가 `for...of`가 받은 이터레이터, 곧 헬퍼 결과의 `return`을 부릅니다. 헬퍼 결과의 `return`은 멈춰 있던 단계를 `return`으로 끝내고, 그 자리에서 원본을 닫습니다. 예제 5의 15행 `for...of`는 `x`가 20일 때 17행에서 `break`하고, 5번째 줄에 `return`이 찍힙니다. 원본에 `return`이 있어서 불린 것입니다. 이어서 `next 3`은 나오지 않습니다.
+
+아직 `next`를 한 번도 부르지 않은 헬퍼 결과의 `return()`은 단계를 시작하지 않고 바로 원본을 닫습니다. 20행의 `unused`는 `next` 없이 21행에서 `return()`을 부르는데, 7번째 줄에 `return`이 찍히고 `next`는 찍히지 않습니다. 8번째 줄은 `return()`이 돌려준 `{"done":true}`이고, 22행의 `unused.next()`는 이미 끝난 헬퍼 결과라 9번째 줄 `{"done":true}`만 돌려줍니다.
+
+`find`는 predicate가 참인 값을 찾으면 자기가 읽던 이터레이터를 닫습니다.
+
+> `If ToBoolean(result) is true, return ? IteratorClose(iterated, NormalCompletion(value)).`
+
+`toArray`나 `find`처럼 헬퍼 결과를 돌려주지 않는 메서드는 부르는 동안 자기(`this`) 이터레이터의 `next`를 결과가 정해지거나 `done`이 나올 때까지 부릅니다. 예제 6의 17행에서 `find`가 직접 부르는 것은 `lazy`, 곧 `filter` 결과의 `next`이고, `filter`가 다시 원본의 `next`를 부릅니다. 그래서 `filter를 부른 뒤`(1번째 줄)가 `next 1`보다 앞입니다. `filter`는 3을 내주고(`next 3`까지), `find`의 조건 `x > 4`가 거짓이라 다시 `next`를 부르면 `next 4`~`next 6`을 거쳐 6이 나옵니다. 6이 조건을 만족하자 `find`가 `lazy`를 닫고, `filter`의 단계가 원본을 닫아 8번째 줄에 `return`이 찍힌 뒤 9번째 줄에 `6`이 나옵니다. `find`가 닫은 것은 읽던 `lazy`이고, 원본까지는 `filter`의 닫기로 이어진 것입니다.
+
+끝까지 찾지 못하면 닫지 않습니다. 이 동작도 확인용 코드로 봅니다. 위 `take` 확인용 코드의 원본에 `src().find((x) => x > 5)`를 부르면 `log`는 `next 1 / next 2 / next 3 / next 4`이고 `return`은 없으며 결과는 `undefined`입니다. 값 1, 2, 3이 모두 조건에 맞지 않아 네 번째 `next`가 `done`을 받아 끝났기 때문입니다.
+
+아래 표는 같은 원본에 메서드를 바로 불렀을 때 부르는 동안 원본에 남는 기록과 결과를 비교합니다. 원본은 위 확인용 코드의 `src()`입니다(값 1, 2, 3을 내고 `next`와 `return`을 기록하는 이터레이터). 결과 칸은 헬퍼 결과이면 `Object.prototype.toString`의 결과이고, 그 밖에는 `JSON.stringify`한 값입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'호출'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'돌려주는 것'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'부르는 동안 원본 기록'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {methodRows.map((row) => (
+        <tr key={row.call}>
+          <th scope="row" className="border-border border px-3 py-2">
+            <code>{row.call}</code>
+          </th>
+          <td className="border-border border px-3 py-2">{row.returns}</td>
+          <td className="border-border border px-3 py-2">{row.log}</td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.result}</code>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+헬퍼 결과를 돌려주는 다섯 메서드(`map`·`filter`·`take`·`drop`·`flatMap`)는 부르는 동안 원본에 기록이 없습니다. 헬퍼 결과의 프로토타입(%IteratorHelperPrototype%)의 `Symbol.toStringTag`가 `"Iterator Helper"`라서 `[object Iterator Helper]`가 나옵니다([타입 확인 방법](/concepts/type-checking)). 나머지 여섯 메서드는 부르는 동안 이 원본의 `next`를 부르고, `some`·`every`·`find`는 원본이 끝나기 전에 결과가 정해지면(`some`은 참, `every`는 거짓, `find`는 찾은 값) `return`을 부르고, 원본을 끝까지 읽은 경우에는 부르지 않습니다. 이 원본에 `src().some((x) => x === 9)`를 부르면 `next 1`~`next 4`만 남고 `return`은 없습니다.
+
+### 헬퍼는 Iterator.prototype에 있다
+
+헬퍼는 `Iterator.prototype`의 메서드이고, 전역 `Iterator`의 `prototype` 프로퍼티가 [이터러블과 for...of](/concepts/iterable-for-of)에서 본 %Iterator.prototype%입니다. 예제 7의 8행에서 `arrayIt instanceof Iterator`가 `true`(출력 5번째 줄의 첫 값)인 것은 배열 이터레이터의 프로토타입 체인에 이 객체가 있기 때문입니다([프로토타입 체인](/concepts/prototype-chain)). 배열 이터레이터에서 `typeof arrayIt.map`이 `function`인 것(4번째 줄)도 그 때문입니다. 헬퍼 결과도 체인에 `Iterator.prototype`이 있어서 예제 2처럼 헬퍼 결과에 이어 헬퍼를 부를 수 있고, [matchAll](/concepts/match-all)의 이터레이터도 같습니다.
+
+반면 `next`만 가진 일반 객체 `plain`은 체인에 `Iterator.prototype`이 없어서 2행의 `typeof plain.map`이 `undefined`(1번째 줄)이고, 8행의 `plain instanceof Iterator`는 `false`(5번째 줄의 둘째 값)입니다. 예제 1의 `counter`가 `Object.setPrototypeOf`를 쓴 이유가 이것입니다.
+
+`Iterator.from`은 먼저 이터레이터를 얻습니다. 넘긴 객체에 `Symbol.iterator`가 있으면 그 메서드를 불러 얻고, 없으면 그 객체 자체를 씁니다. 그다음 얻은 이터레이터의 프로토타입 체인에 `Iterator.prototype`이 있으면 그대로 돌려주고, 없으면 감싼 이터레이터를 돌려줍니다. 배열 이터레이터는 `Symbol.iterator`가 자기 자신을 돌려주고, 체인에 `Iterator.prototype`도 있어 그대로 돌아오므로 7행의 `Iterator.from(arrayIt) === arrayIt`가 `true`(4번째 줄의 둘째 값)입니다. `plain`은 `Symbol.iterator`가 없어 그 자체가 이터레이터로 쓰이고 체인에 `Iterator.prototype`이 없어 감싸집니다. 그래서 3행의 `wrapped`는 `plain`과 다른 객체(`wrapped === plain`이 `false`, 2번째 줄)이면서 `typeof wrapped.map`이 `function`입니다. 감싼 이터레이터의 `next`는 원본의 `next`를 부르므로 5행의 `wrapped.take(2).toArray()`는 `plain`이 매번 내는 값 1을 두 번 받아 3번째 줄에 `[1,1]`이 됩니다.
+
+### 이 페이지가 다루지 않는 것
+
+- 이터레이터 헬퍼는 ES2025에 추가된 기능이라 책 범위 밖입니다. `Iterator.concat` 같은 이후 판의 기능도 다루지 않습니다.
+- `drop`·`flatMap`·`forEach`·`reduce`·`some`·`every`의 자세한 단계. 비교 표에서 부르는 순간의 동작만 보입니다.
+- 콜백이 받는 두 번째 인수(몇 번째 값인지), 콜백이 예외를 던질 때 원본을 닫는 것. 인수 검사(`take`의 `RangeError`, 콜백이 함수가 아닐 때의 `TypeError`)의 자세한 단계는 다루지 않습니다. 다만 검사에 실패하면 예외를 던지기 전에 원본을 닫습니다. 위 원본에 `src().take(-1)`을 부르면 `RangeError` 전에 `return`이 불립니다(값을 꺼내지는 않으므로 `next` 기록은 없습니다). 이 결과는 엔진 버전에 따라 다를 수 있습니다. 같은 코드를 Node 22.23에서 실행하면 `return` 없이 `RangeError`만 납니다.
+- 헬퍼 결과를 만들 때 꺼내 둔 원본의 `next`를 쓴다는 것(GetIteratorDirect)은 한 문장으로만 설명했고 예제로 보이지 않습니다.
+- `Iterator`를 상속하는 클래스와 `new Iterator()`, `Iterator.prototype`의 `constructor`와 `Symbol.toStringTag` 접근자, 배열·문자열 같은 이터러블을 넘긴 `Iterator.from`과 감싼 이터레이터의 `return` 동작, 비동기 이터레이터.
+- 헬퍼 결과가 멈췄다 이어 가는 장치 자체. [제너레이터](/concepts/generator)에서 다룹니다.
+- 예제의 `JSON.stringify`는 결과 객체와 배열을 한 줄로 보이려는 용도입니다([JSON](/concepts/json)에서 다룹니다).
+
+명세 링크는 현재 초안을 가리킵니다. ES2025판과 초안은 헬퍼 결과가 원본을 가리키는 내부 칸의 이름과 변수 이름, 시작 전 헬퍼 결과의 `return`이 쓰는 닫기 연산(초안은 IteratorCloseAll), `take`가 남은 개수를 세는 방식과 인수 검사 한 단계 등이 다르지만 이 페이지가 보이는 동작은 같고, 인용은 두 판에 글자가 같은 문장뿐입니다.
+
+## 예제
+
+예제의 출력은 Node 24의 `vm`에서 스크립트로 실행한 결과입니다. 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 코드의 N번째 행입니다. 결과 객체와 배열은 `JSON.stringify`로 찍습니다. 끝난 결과 객체는 `value`가 `undefined`라서 `{"done":true}`로 보입니다.
+
+### 예제 1: map은 next가 불릴 때 값을 하나씩 꺼낸다
+
+```js file=./examples/lazy-map.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'map을 부른 뒤 / next 1 / map 1 / {"value":10,"done":false} / next 2 / map 2 / {"value":20,"done":false}',
+    'next 1 / map 1 / next 2 / map 2 / next 3 / map 3 / next 4 / map을 부른 뒤 / {"value":10,"done":false} / {"value":20,"done":false}',
+    'map을 부른 뒤 / next 1 / next 2 / next 3 / next 4 / map 1 / map 2 / map 3 / {"value":10,"done":false} / {"value":20,"done":false}',
+  ]}
+  answer={0}
+  explanation="map은 부를 때 값을 꺼내지 않고 콜백도 부르지 않으며 결과의 next가 불릴 때마다 원본에서 값 하나를 꺼내 콜백에 넘깁니다. 부르는 순간 원본을 끝까지 읽는다고 보면(모델 1A) 첫 줄이 next 1이 되고, 첫 next에서 원본을 모두 읽는다고 보면(모델 1B) 셋째 줄이 next 2가 됩니다."
+/>
+
+### 예제 2: filter와 map 체인: 배열과 이터레이터
+
+```js file=./examples/pull-order.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'filter 1 / filter 2 / filter 3 / filter 4 / map 2 / map 4 / [4,16] / --- / filter 1 / filter 2 / filter 3 / filter 4 / map 2 / map 4 / [4,16]',
+    'filter 1 / filter 2 / filter 3 / filter 4 / map 2 / map 4 / [4,16] / --- / filter 1 / filter 2 / map 2 / filter 3 / filter 4 / map 4 / [4,16]',
+  ]}
+  answer={1}
+  explanation="이터레이터 체인에서는 값이 하나씩 filter와 map을 차례로 지나가고 조건을 통과한 값은 map까지 간 뒤에 다음 값을 읽습니다. 배열처럼 filter를 모두 끝낸 뒤 map을 한다고 보면(모델 2A) 둘째 묶음에서 filter 3과 filter 4가 map 2보다 먼저 나옵니다."
+/>
+
+### 예제 3: take는 다음 next에서 원본을 닫는다
+
+```js file=./examples/take-close.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'next 1 / {"value":1,"done":false} / next 2 / return / {"value":2,"done":false} / 두 값을 받은 뒤 / {"done":true} / {"done":true} / next 1 / next 2 / return / [1,2]',
+    'next 1 / {"value":1,"done":false} / next 2 / {"value":2,"done":false} / 두 값을 받은 뒤 / return / {"done":true} / {"done":true} / next 1 / next 2 / return / [1,2]',
+    'next 1 / {"value":1,"done":false} / next 2 / {"value":2,"done":false} / 두 값을 받은 뒤 / {"done":true} / {"done":true} / next 1 / next 2 / [1,2]',
+  ]}
+  answer={1}
+  explanation="take(2)는 두 값을 내줄 때가 아니라 그다음 next에서 원본을 닫고, 그때 원본에서 값을 읽지 않습니다. 두 번째 값을 내줄 때 닫는다고 보면(모델 3A) 넷째 줄 자리에 return이 먼저 나오고, 닫지 않는다고 보면(모델 3B) return이 한 번도 나오지 않습니다."
+/>
+
+### 예제 4: return이 없는 원본은 닫아도 그대로다
+
+```js file=./examples/no-return.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={['undefined / [1,2] / []', 'undefined / [1,2] / [4,5]', 'undefined / [1,2] / [3,4,5]']}
+  answer={2}
+  explanation="배열 이터레이터에는 return이 없어서 take의 닫기가 원본에 아무 일도 하지 못하고, take도 세 번째 값을 읽지 않으므로 남은 값 3, 4, 5가 그대로 남습니다. take가 원본을 끝까지 읽는다고 보면(모델 4A) 남은 값이 없고, 한 칸 더 읽는다고 보면(모델 4B) 3이 사라집니다."
+/>
+
+### 예제 5: break와 return()은 원본까지 닫는다
+
+```js file=./examples/break-close.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'next 1 / 10 / next 2 / 20 / return / --- / return / {"done":true} / {"done":true}',
+    'next 1 / 10 / next 2 / 20 / --- / return / {"done":true} / {"done":true}',
+    'next 1 / 10 / next 2 / 20 / return / --- / {"done":true} / {"done":true}',
+  ]}
+  answer={0}
+  explanation="for 문의 break는 헬퍼 결과의 return을 부르고 그것이 원본의 return까지 이어지며, 아직 시작하지 않은 헬퍼 결과의 return()도 원본을 닫습니다. break가 원본까지 닿지 않는다고 보면(모델 5A) 구분선 앞의 return이 빠지며, 시작 전의 return()이 원본을 닫지 않는다고 보면(모델 5B) 구분선 뒤의 return이 빠집니다."
+/>
+
+### 예제 6: find는 부르는 동안 값을 꺼내고 찾으면 닫는다
+
+```js file=./examples/find-close.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'filter를 부른 뒤 / next 1 / next 2 / next 3 / next 4 / next 5 / next 6 / 6',
+    'filter를 부른 뒤 / next 1 / next 2 / next 3 / next 4 / next 5 / next 6 / return / 6',
+  ]}
+  answer={1}
+  explanation="find는 부르는 동안 filter 결과의 next를 부르며 값을 꺼내고, 조건에 맞는 값을 찾으면 읽던 이터레이터를 닫아 그 닫기가 원본까지 이어집니다. find가 닫지 않고 값 하나만 꺼낸다고 보면(모델 6A) 마지막 return이 빠집니다."
+/>
+
+### 예제 7: 헬퍼가 있는 이터레이터와 Iterator.from
+
+```js file=./examples/which-iterators.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'function / true function / [1,1] / function true / true true',
+    'undefined / false function / [1,1] / function false / true false',
+    'undefined / false function / [1,1] / function true / true false',
+  ]}
+  answer={2}
+  explanation="헬퍼는 Iterator.prototype을 체인에 가진 이터레이터에만 있고, Iterator.from은 얻은 이터레이터의 체인에 Iterator.prototype이 있으면 그대로 돌려주고 없으면 감쌉니다. 모든 이터레이터에 헬퍼가 있다고 보면(모델 7A) 첫 줄이 function이 되고 둘째 줄의 첫 값과 마지막 줄의 둘째 값이 true가 되며, 늘 새로 감싼다고 보면(모델 7B) 넷째 줄 둘째 값이 false가 됩니다."
+/>
+
+## 결과와 이유
+
+각 모델은 실제와 다른 규칙을 하나 가정합니다. 모델 옆의 값은 그 규칙대로 동작하도록 예제 코드를 고쳐 실행한 결과입니다. 그 모델의 출력이 줄마다 정답과 같은지(○) 다른지(×)도 함께 적었습니다. ○×는 같은 순서의 줄끼리 비교한 것입니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 15행의 `map을 부른 뒤`이고, 11~14행에서 `map`을 부르는 동안에는 출력이 없습니다. 2~4번째 줄은 16행의 첫 `tens.next()`가 낸 것으로, 원본 `next`(6행)가 `next 1`을, 콜백(12행)이 `map 1`을 출력하고 결과 `{"value":10,"done":false}`가 4번째 줄에 찍힙니다. 5~7번째 줄은 17행의 두 번째 `next`가 같은 순서로 값 2를 처리한 것입니다.
+
+모델 1A(즉시 모델)는 map이 부르는 순간 원본을 끝까지 읽고 콜백도 모두 부른다고 보는 모델입니다. 11행의 `counter(3).map(`을 그렇게 동작하는 `eagerMap(counter(3), `로 바꿔 실행한 값 `next 1 / map 1 / next 2 / map 2 / next 3 / map 3 / next 4 / map을 부른 뒤 / {"value":10,"done":false} / {"value":20,"done":false}`입니다(×××××××). 1번째 줄이 `next 1`인데 실제 출력의 1번째 줄은 `map을 부른 뒤`이고 `map` 호출 동안 `next`와 `map`이 출력되지 않으므로 배제됩니다.
+
+모델 1B(첫 next 모델)는 map을 부를 때는 값을 꺼내지 않다가 첫 `next`에서 원본을 끝까지 읽어 콜백을 모두 부른다고 보는 모델입니다. 11행의 `counter(3).map(`을 그렇게 동작하는 `batchMap(counter(3), `로 바꿔 실행한 값 `map을 부른 뒤 / next 1 / next 2 / next 3 / next 4 / map 1 / map 2 / map 3 / {"value":10,"done":false} / {"value":20,"done":false}`입니다(○○×××××). 3번째 줄이 `next 2`인데 실제 출력의 3번째 줄은 `map 1`이므로, 값 하나가 `next`와 콜백을 지난 뒤에 다음 값을 읽는다는 점에서 배제됩니다.
+
+### 예제 2
+
+출력 1~4번째 줄은 10행의 `nums.filter(isEven)`이 네 값을 모두 처리한 `filter 1`~`filter 4`이고, 5·6번째 줄은 그 결과 배열 `[2, 4]`에 `map`이 낸 `map 2`, `map 4`입니다. 7번째 줄이 `[4,16]`, 8번째 줄이 11행의 `---`입니다. 9~15번째 줄은 12행의 이터레이터 체인입니다. 값 1은 `filter 1`에서 걸러지고, 값 2는 `filter 2`를 통과해 곧바로 `map 2`가 찍히며, 그다음 `filter 3`, `filter 4`, `map 4`와 결과 `[4,16]`이 이어집니다.
+
+모델 2A(단계별 모델)는 이터레이터 체인도 `filter`를 모두 끝낸 뒤 `map`을 한다고 보는 모델입니다. 12행의 `nums.values().filter(isEven).map(square).toArray()`를 `nums.values().toArray().filter(isEven).map(square)`로 바꿔 실행한 값 `filter 1 / filter 2 / filter 3 / filter 4 / map 2 / map 4 / [4,16] / --- / filter 1 / filter 2 / filter 3 / filter 4 / map 2 / map 4 / [4,16]`입니다(○○○○○○○○○○×××○○). 11번째 줄이 `filter 3`인데 실제 출력의 11번째 줄은 `map 2`이므로 값 하나가 체인을 끝까지 지난다는 점에서 배제됩니다.
+
+### 예제 3
+
+출력 1~4번째 줄은 16·17행의 두 `next`가 낸 `next 1`, 값 1, `next 2`, 값 2입니다. 5번째 줄은 18행의 `두 값을 받은 뒤`이고 여기까지 `return`은 없습니다. 6·7번째 줄은 19행의 세 번째 `next`로, `take`가 원본을 읽지 않고 닫아 `return`이 찍히고 `{"done":true}`가 돌아옵니다. 8번째 줄은 20행의 네 번째 `next`가 낸 `{"done":true}`입니다. 9~12번째 줄은 21행으로, `toArray`가 값 두 개를 받은 뒤 한 번 더 `next`를 불러 `return`이 찍히고 `[1,2]`가 나옵니다.
+
+모델 3A(바로 닫기 모델)는 `take`가 두 번째 값을 내줄 때 원본을 닫는다고 보는 모델입니다. 15행과 21행의 `take(2)`를 그렇게 동작하는 `eagerCloseTake(naturals(), 2)`로 바꿔 실행한 값 `next 1 / {"value":1,"done":false} / next 2 / return / {"value":2,"done":false} / 두 값을 받은 뒤 / {"done":true} / {"done":true} / next 1 / next 2 / return / [1,2]`입니다(○○○×××○○○○○○). 4번째 줄이 `return`인데 실제 출력의 4번째 줄은 값 2의 결과 객체이고 `return`은 6번째 줄에 나오므로 배제됩니다.
+
+모델 3B(닫지 않음 모델)는 `take`가 한도를 채우면 `done`만 돌려주고 원본은 닫지 않는다고 보는 모델입니다. 같은 두 자리를 `return`을 부르지 않는 `noCloseTake(naturals(), 2)`로 바꿔 실행한 값 `next 1 / {"value":1,"done":false} / next 2 / {"value":2,"done":false} / 두 값을 받은 뒤 / {"done":true} / {"done":true} / next 1 / next 2 / [1,2]`입니다(○○○○○×○×××××). 6번째 줄에 실제 출력은 `return`이 있는데 이 모델에는 `return`이 한 번도 없으므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄 `undefined`는 2행의 `typeof it.return`이고, 2번째 줄 `[1,2]`는 3행의 `take(2).toArray()`입니다. 3번째 줄 `[3,4,5]`는 4행의 `it.toArray()`로, `take`가 세 번째 `next`에서 원본을 닫을 때 부를 `return`이 없어 원본에 아무 일도 일어나지 않았고 `take`가 세 번째 값을 읽지도 않았으므로 남은 값이 모두 나옵니다.
+
+모델 4A(끝까지 읽기 모델)는 `take`가 원본을 끝까지 읽고 앞 두 개만 남긴다고 보는 모델입니다. 3행의 `it.take(2).toArray()`를 `it.toArray().slice(0, 2)`로 바꿔 실행한 값 `undefined / [1,2] / []`입니다(○○×). 3번째 줄이 `[]`인데 실제 출력의 3번째 줄은 `[3,4,5]`이므로 `take`가 남은 값을 읽어 버리지 않는다는 점에서 배제됩니다.
+
+모델 4B(한 칸 더 읽기 모델)는 `take`가 한도를 채운 뒤 다 찼는지 보려고 세 번째 값까지 읽어 버린다고 보는 모델입니다. 3행의 `it.take(2).toArray()`를 `it.take(3).toArray().slice(0, 2)`로 바꿔 실행한 값 `undefined / [1,2] / [4,5]`입니다(○○×). 3번째 줄이 `[4,5]`인데 실제 출력의 3번째 줄은 `[3,4,5]`이므로 세 번째 값이 읽히지 않았다는 점에서 배제됩니다.
+
+### 예제 5
+
+출력 1~4번째 줄은 15~17행의 `for...of`가 값 10과 20을 받은 것(`next 1`, 10, `next 2`, 20)이고, 17행의 `break`로 5번째 줄에 `return`이 찍힙니다. 6번째 줄은 19행의 `---`입니다. 7번째 줄 `return`은 20행의 `unused`에 21행의 `return()`을 부른 결과로 원본이 닫힌 것이고, 8번째 줄은 그 `return()`이 돌려준 `{"done":true}`, 9번째 줄은 22행의 `unused.next()`가 돌려준 `{"done":true}`입니다.
+
+모델 5A(헬퍼 결과만 닫힘 모델)는 `break`가 헬퍼 결과를 닫아도 원본의 `return`은 불리지 않는다고 보는 모델입니다. 15행의 `naturals().map((v) => v * 10)`을 `return`이 없는 이터레이터로 한 번 더 감싼 `noReturn(...)`으로 바꿔 실행한 값 `next 1 / 10 / next 2 / 20 / --- / return / {"done":true} / {"done":true}`입니다(○○○○×××○×). 5번째 줄이 `---`인데 실제 출력의 5번째 줄은 `return`이므로 `break`가 원본의 `return`까지 부른다는 점에서 배제됩니다.
+
+모델 5B(시작 전 return 모델)는 시작하지 않은 헬퍼 결과의 `return()`은 원본을 건드리지 않는다고 보는 모델입니다. 21행 앞에 원본과 이어지지 않은 `unused = [].values().map((v) => v);`를 끼워 그 `unused`에 `return()`을 부르도록 바꿔 실행한 값 `next 1 / 10 / next 2 / 20 / return / --- / {"done":true} / {"done":true}`입니다(○○○○○○×○×). 7번째 줄이 `{"done":true}`인데 실제 출력의 7번째 줄은 `return`이므로 시작 전의 `return()`이 원본을 닫는다는 점에서 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 16행의 `filter를 부른 뒤`이고 `filter`를 부르는 동안 원본은 읽히지 않았습니다. 2~7번째 줄 `next 1`~`next 6`은 17행의 `find`가 `lazy`의 `next`를 부르며 `filter`가 원본을 읽은 것입니다. `filter`는 값 3을 내주고 `find`의 조건 `x > 4`가 거짓이라 다시 읽어 값 6을 내주며, 6이 조건을 만족하자 `find`가 `lazy`를 닫고 `filter`의 닫기가 원본에 이어져 8번째 줄에 `return`이 찍힌 뒤 9번째 줄에 `6`이 나옵니다.
+
+모델 6A(find 읽기만 모델)는 `find`가 원본을 닫지 않고 조건을 만족하는 값 하나만 꺼내 돌려준다고 보는 모델입니다. 17행의 `lazy.find((x) => x > 4)`를 `lazy.filter((x) => x > 4).next().value`로 바꿔 실행한 값 `filter를 부른 뒤 / next 1 / next 2 / next 3 / next 4 / next 5 / next 6 / 6`입니다(○○○○○○○××). 8번째 줄이 `6`인데 실제 출력의 8번째 줄은 `return`이므로 `find`가 값을 찾은 뒤 읽던 이터레이터를 닫는다는 점에서 배제됩니다.
+
+### 예제 7
+
+출력 1번째 줄 `undefined`는 2행의 `typeof plain.map`입니다. 2번째 줄은 4행으로 `wrapped === plain`이 `false`이고 `typeof wrapped.map`이 `function`입니다. 3번째 줄 `[1,1]`은 5행의 `wrapped.take(2).toArray()`입니다. 4번째 줄은 7행으로 배열 이터레이터의 `map`이 `function`이고 `Iterator.from(arrayIt) === arrayIt`가 `true`입니다. 5번째 줄은 8행의 `arrayIt instanceof Iterator`와 `plain instanceof Iterator`로 `true false`입니다.
+
+모델 7A(모든 이터레이터 모델)는 `next`만 가진 일반 객체에도 헬퍼가 있다고 보는 모델입니다. 1행의 객체 리터럴을 `Object.setPrototypeOf({ ... }, Iterator.prototype)`로 바꿔 실행한 값 `function / true function / [1,1] / function true / true true`입니다(××○○×). 1번째 줄이 `function`인데 실제 출력의 1번째 줄은 `undefined`이므로 `Iterator.prototype`이 체인에 없는 객체에는 헬퍼가 없다는 점에서 배제됩니다.
+
+모델 7B(늘 새로 감쌈 모델)는 `Iterator.from`이 이터레이터를 늘 새로 감싼다고 보는 모델입니다. 7행의 `Iterator.from(arrayIt) === arrayIt`를 `Iterator.from({ next() { return arrayIt.next(); } }) === arrayIt`로 바꿔 실행한 값 `undefined / false function / [1,1] / function false / true false`입니다(○○○×○). 4번째 줄의 둘째 값이 `false`인데 실제 출력은 `true`이므로 이미 체인에 `Iterator.prototype`이 있는 이터레이터는 그대로 돌려준다는 점에서 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="이터레이터의 map도 배열 map처럼 부르는 순간 전부 처리한다">
+
+이터레이터의 `map`은 부르는 순간 원본에서 값을 꺼내지 않고 콜백도 부르지 않으며, 결과의 `next`가 불릴 때마다 원본에서 값 하나를 꺼내 처리합니다(예제 1). 부르는 순간 전부 처리한다고 보면 모델 1A처럼 `map을 부른 뒤`보다 앞에 `next`와 `map`이 찍히고, 첫 `next`에서 처리한다고 보면 모델 1B처럼 값 하나가 끝나기 전에 다음 값을 읽습니다.
+
+</Callout>
+
+<Callout type="misconception" title="filter().map() 체인은 이터레이터에서도 filter를 다 끝낸 뒤 map을 한다">
+
+배열의 체인은 `filter`가 배열 전체를 처리한 뒤 `map`이 시작하지만, 이터레이터의 체인은 값이 하나씩 지나가며 조건을 통과한 값이 `map`까지 간 뒤에 다음 값을 읽습니다(예제 2). 이터레이터도 단계별로 한다고 보면 모델 2A처럼 `filter 3`이 `map 2`보다 먼저 나옵니다.
+
+</Callout>
+
+<Callout type="misconception" title="take(n)은 n번째 값을 내줄 때 원본을 끝낸다">
+
+`take(2)`는 두 번째 값을 내줄 때가 아니라 그다음 `next`가 불릴 때 원본을 닫습니다(예제 3, 모델 3A). 닫는다는 것은 원본에 `return`이 있으면 부른다는 뜻이라 `return`이 없는 배열 이터레이터는 닫아도 원본에 일어나는 일이 없어 남은 값이 그대로 남습니다(예제 4, 모델 4A·4B). 한도를 채우기 전에 원본이 먼저 끝나면 닫지도 않습니다(`take` 확인용 코드). 아예 닫지 않는다고 보면 모델 3B처럼 `return`이 한 번도 찍히지 않습니다.
+
+</Callout>
+
+<Callout type="misconception" title="헬퍼는 모든 이터레이터에 있다">
+
+헬퍼는 `Iterator.prototype`을 프로토타입 체인에 가진 이터레이터에만 있습니다. 배열 이터레이터와 헬퍼 결과에는 있지만 `next`만 가진 일반 객체에는 없고(예제 7, 모델 7A), `Iterator.from`으로 감싸면 쓸 수 있습니다. `Iterator.from`이 늘 새로 감싼다고 보면 모델 7B처럼 이미 체인에 있는 이터레이터도 같은 객체가 아니게 됩니다.
+
+</Callout>
