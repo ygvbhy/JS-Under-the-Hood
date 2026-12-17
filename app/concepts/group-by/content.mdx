@@ -1,0 +1,345 @@
+import { compareRows, resultRows } from './tables'
+
+`Object.groupBy(...)`의 결과에서 `'hasOwnProperty' in r`은 왜 `false`일까요? `Object.groupBy`는 `OrdinaryObjectCreate(null)`로 프로토타입이 `null`인 객체를 만들고 그 객체에 그룹을 담아 돌려주기 때문에, 결과는 `Object.prototype`의 `hasOwnProperty`·`toString`·`constructor` 같은 이름을 물려받지 않습니다. `Map.groupBy`는 Map을 돌려주므로 이 이름들이 읽히고, 두 함수는 콜백이 돌려준 키를 다루는 방식이 다르고, `Object.groupBy` 결과의 키 목록은 배열 인덱스 모양의 키를 앞에 둡니다.
+
+이 페이지는 [Set과 Map](/concepts/set-map), [프로토타입 체인](/concepts/prototype-chain), [이터러블과 for...of](/concepts/iterable-for-of)를 이미 본 내용을 전제로, `Object.groupBy`와 `Map.groupBy`가 그룹을 만드는 과정을 여섯 갈래로 따라갑니다. 예제 여섯 개와 표 둘로 확인하고, 예제는 Node 24의 `vm`에서 스크립트로 실행한 결과입니다(`console`은 ECMAScript가 아니라 호스트가 제공하는 API입니다).
+
+## 동작 원리
+
+### Object.groupBy는 프로토타입이 null인 객체에 그룹을 담는다
+
+`Object.groupBy(items, callback)`과 `Map.groupBy(items, callback)`은 같은 연산(명세의 GroupBy)으로 그룹 목록을 만듭니다. `items`의 값을 하나씩 꺼내 `callback`에 넘기고, 돌려받은 값을 키로 바꿉니다(바꾸는 규칙은 두 메서드가 다르며 아래에서 봅니다). 그 키의 그룹이 있으면 그 그룹의 값 목록 끝에 값을 붙이고, 처음 보는 키면 새 그룹을 만듭니다. 순회가 끝나면 `Object.groupBy`는 아래 문장으로 결과 객체를 만들고, 그룹마다 값 목록으로 배열을 만들어(CreateArrayFromList) 키를 프로퍼티 이름으로, 그 배열을 값으로 하는 자기 프로퍼티를 만듭니다.
+
+> `Let obj be OrdinaryObjectCreate(null).`
+
+예제 1의 1행 결과 `r`은 이렇게 만들어진 객체입니다. 출력 1번째 줄은 2행의 `{"odd":[1,3,5],"even":[2,4]}`이고, 2번째 줄 `true`는 3행에서 `Object.getPrototypeOf(r) === null`이 참이라는 뜻입니다. 3번째 줄의 `false undefined`는 4행으로, 프로토타입 체인에 `Object.prototype`이 없어서 `'hasOwnProperty' in r`이 `false`이고 `typeof r.toString`이 `undefined`입니다([프로토타입 체인](/concepts/prototype-chain)에서 본 `Object.create(null)`의 객체와 같은 성질입니다). 4번째 줄 `true`는 5행의 `Object.hasOwn(r, 'odd')`로, 그룹 `odd`는 `r`의 자기 프로퍼티입니다. 5번째 줄 `TypeError`는 7행의 `String(r)`이 문자열로 바꿀 방법(`toString`·`valueOf`)을 찾지 못해 낸 오류입니다([객체를 원시 값으로](/concepts/to-primitive)). `r`도 명세의 일반 객체(ordinary object)이고, `{}`로 만든 객체와는 `[[Prototype]]`이 `null`이라는 점이 다릅니다([프로토타입 체인](/concepts/prototype-chain)의 정의).
+
+같은 그룹을 새 객체에 넣으면 어떻게 달라질까요? 예제 2의 2행 `Object.assign({}, r)`는 `r`의 열거 가능한 자기 프로퍼티를 새 객체 `plain`(`{}`로 만든 객체라 프로토타입이 `Object.prototype`)에 대입해 만듭니다. `r`은 그대로 남습니다. 출력 1번째 줄 `true`는 3행에서 두 객체의 `JSON.stringify` 결과가 같다는 뜻이고, 그룹은 같습니다. 이 예제에서 둘의 다른 점은 프로토타입뿐이고, 2번째 줄의 `false true`는 4행에서 `'constructor' in r`이 `false`, `'constructor' in plain`이 `true`라는 것입니다. 3번째 줄은 5행의 `typeof r.constructor`와 `typeof plain.constructor`로 `undefined function`이고, 4번째 줄은 6행의 `Object.hasOwn`이 둘 다 `false`라는 것입니다. `constructor`는 `plain`의 자기 프로퍼티가 아니라 `Object.prototype`에서 읽힌 것입니다.
+
+결과가 이름을 물려받지 않는다는 것이 "어떤 이름도 읽히지 않는다"는 뜻은 아닙니다. 그룹의 키가 `toString`이면 그 이름은 결과의 자기 프로퍼티라서 읽힙니다. 이 설명은 `Object.groupBy`가 어떤 프로퍼티를 물려받지 않는지에 관한 것이고, 그룹을 만드는 과정은 프로토타입과 관계없이 자기 프로퍼티를 만드는 단계입니다. 이 예제의 `Object.assign`은 `[[Set]]`로 대입하므로 키가 `__proto__`이면 같은 결과가 나오지 않는다는 점도 있어, 위 설명은 이 예제에 한정됩니다.
+
+배열에 담기는 값은 콜백에 넘어간 값 그대로입니다. `var u = [{ t: 'w' }]; Object.groupBy(u, (x) => x.t).w[0] === u[0]`은 `true`입니다.
+
+### Object.groupBy는 키를 프로퍼티 키로 바꾼다
+
+콜백은 값마다 순서대로 불리고, 돌려준 값은 그 자리에서 곧바로 프로퍼티 키(문자열 또는 심벌)로 바뀝니다(ToPropertyKey, [프로퍼티 키](/concepts/property-keys)). 원소마다 콜백을 부른 직후에 바꾸고 다음 원소로 넘어갑니다. 확인용 코드로 보면 `var log = []; function keyOf(n) { return { toString() { log.push('toString ' + n); return n; } }; } Object.groupBy(['a', 'b'], (x) => { log.push('callback ' + x); return keyOf(x); }); log.join(' / ')`의 결과는 `callback a / toString a / callback b / toString b`입니다. 바뀐 키가 같은 값끼리(SameValue) 한 그룹이 됩니다.
+
+예제 3의 1~4행이 이 규칙을 보입니다. 입력 `[-0, 0, 1, '1', NaN, NaN]`에서 `-0`과 `0`은 모두 `'0'`, `1`과 `'1'`은 모두 `'1'`, `NaN`은 `'NaN'`이 됩니다. 그래서 출력 1번째 줄은 키 목록 `["0","1","NaN"]`이고, 2번째 줄은 4행으로 세 그룹의 길이가 `2 2 2`입니다. `toString`을 따로 두지 않은 객체(예: `{}`)를 콜백이 돌려주면 `'[object Object]'`로 바뀌어 서로 다른 객체도 한 그룹이 되고, 배열은 요소를 쉼표로 이은 문자열이 되어(`['a']`는 `'a'`) 이은 문자열이 같은 배열끼리 한 그룹이 됩니다(아래 비교 표). 일반 객체의 키가 문자열로 바뀌는 규칙은 [Set과 Map](/concepts/set-map)의 "일반 객체의 키는 문자열로 바뀐다" 절에서 본 것과 같습니다.
+
+### Map.groupBy는 키를 프로퍼티 키로 바꾸지 않고 -0만 +0으로 바꾼다
+
+`Map.groupBy`는 콜백이 돌려준 값을 문자열로 바꾸지 않습니다. 바꾸는 것은 `-0`을 `+0`으로 하나뿐이고(CanonicalizeKeyedCollectionKey), 그 키를 SameValue로 비교해 그룹을 정합니다. `Map.groupBy`의 결과는 아래 문장으로 만든 Map입니다.
+
+> `Let map be ! Construct(%Map%).`
+
+예제 3의 5~7행이 이 동작을 보입니다. 출력 3번째 줄 `4 ["number","number","string","number"]`는 6행으로, 그룹이 4개이고 키 타입이 숫자·숫자·문자열·숫자입니다. `1`과 `'1'`은 다른 그룹이고, `NaN`은 SameValue로 같은 값이라 한 그룹이며, `-0`과 `0`은 키가 `+0`인 한 그룹입니다. 4번째 줄 `false true`는 7행으로, 첫 키는 `+0`이라 `Object.is(…, -0)`이 `false`이지만, 그 그룹에 묶인 첫 값은 `-0` 그대로라 `Object.is(m.get(0)[0], -0)`이 `true`입니다. 바뀌는 것은 키뿐이고 값은 그대로입니다. 결과 그룹은 [Set과 Map](/concepts/set-map)의 SameValueZero 규칙(-0을 +0으로 저장)으로 묶은 것과 같습니다.
+
+### 그룹은 키가 처음 나온 순서로 생긴다
+
+GroupBy는 키가 같은 그룹이 없으면 그룹 목록 끝에 새 그룹을 붙이고, 있으면 그 그룹의 값 목록 끝에 값을 붙입니다(AddValueToKeyedGroup). 그래서 그룹은 (바뀐) 키가 처음 나온 순서로 생깁니다. 이 순서는 명세의 단계가 정하고, 예제에서는 `Map.groupBy` 쪽 출력이 보입니다. 예제 4의 `['b', 10, 'a', 2, 10]`에서 `Map.groupBy`의 키 목록은 2번째 줄 `["b",10,"a",2]`입니다. `10`이 두 번 나와도 처음 나온 자리에 한 그룹만 있고, 3번째 줄의 `m.get(10)`은 `[10,10]`입니다.
+
+`Object.groupBy`의 결과는 같은 순서로 프로퍼티가 만들어지지만 키 목록이 다르게 보입니다. 1번째 줄은 `["2","10","b","a"]`입니다. 일반 객체의 키 나열 규칙(OrdinaryOwnPropertyKeys)이 배열 인덱스 모양의 문자열 키를 앞에 오름차순으로 두고 그 뒤에 나머지 문자열 키를 만든 순서대로 두기 때문입니다([프로퍼티 순서](/concepts/property-order), [Set과 Map](/concepts/set-map)의 "삽입 순서" 절). 따라서 `Object.groupBy` 쪽 출력은 "처음 나온 순서"의 근거가 아닙니다. 3번째 줄 `[10,10] [10,10]`은 둘 다 `[10,10]`으로 찍힌다는 것이고, 두 번 나온 `10`이 한 그룹이라는 뜻입니다.
+
+### groupBy는 이터러블을 이터레이터로 돈다
+
+두 함수는 `items`에서 이터레이터를 얻어(GetIterator) 값을 하나씩 꺼내고, 콜백을 아래 문장으로 부릅니다.
+
+> `Let key be Completion(Call(callback, undefined, « value, 𝔽(k) »)).`
+
+콜백에는 값과 순번 `k` 두 개만 넘어갑니다. 인덱스로 돌며 세 인수를 넘기는 `forEach` 같은 배열 메서드와 읽는 방식이 다릅니다([배열 고차 함수](/concepts/array-higher-order-functions)). 예제 5의 1행에서 `'a😀a'`는 문자열 이터레이터가 코드 포인트 단위로 값을 내므로, 길이 1인 값 두 개와 길이 2인 값 한 개가 되어 출력 1번째 줄이 `["1:2","2:1"]`입니다. `length`와 인덱스로 읽으면 😀이 UTF-16 코드 유닛 둘로 쪼개져 `["1:4"]`가 됩니다(모델 5A). 4~7행의 `[1, , 3]`은 배열 이터레이터가 인덱스 1을 읽어 이 예제에서는 `undefined`가 나오므로(프로토타입에 그 인덱스가 있으면 그 값이 나옵니다) 콜백이 세 번 불리고, 2번째 줄이 `0:1:undefined 1:undefined:undefined 2:3:undefined`입니다. 세 번째 칸 `undefined`는 `typeof arr`로, 콜백이 세 번째 인수를 받지 못했다는 뜻입니다. 3번째 줄 `["number","undefined"]`는 9행의 키 목록입니다.
+
+`Symbol.iterator`가 없는 유사 배열 `{ length: 1, 0: 'a' }`는 이터러블이 아니라서 11행에서 `TypeError`가 납니다. 4번째 줄이 `TypeError`입니다. `Array.from`은 `Symbol.iterator` 메서드가 없으면 `length`와 인덱스로 읽고, `call`로 빌려 부른 `forEach`는 언제나 그렇게 읽으므로 이런 객체도 받습니다([유사 배열 객체](/concepts/array-like-objects), [이터러블과 for...of](/concepts/iterable-for-of)).
+
+배열 이터레이터는 `next`마다 `length`를 다시 읽으므로([이터러블과 for...of](/concepts/iterable-for-of)의 예제 7), 콜백에서 배열을 늘리면 늘어난 값도 돕니다. `var a = [1, 2]; Object.groupBy(a, (x) => { if (x === 1) a.push(3); return 'k'; }).k`는 `[1,2,3]`입니다.
+
+### Map.groupBy는 하위 클래스에서 불러도 Map을 돌려준다
+
+`Map.groupBy`는 위에서 본 `Construct(%Map%)`로 결과를 만들고 `this`를 읽지 않습니다. 예제 6의 1행 `class TagMap extends Map {}`는 `Map`을 상속하므로 `TagMap.groupBy`는 `Map`의 정적 메서드를 물려받은 것입니다([static과 private의 상속](/concepts/static-private-inheritance)). 출력 1번째 줄 `true`는 3행의 `TagMap.groupBy === Map.groupBy`입니다. 그래도 결과 `m`은 `TagMap`이 아닙니다. 2번째 줄 `false true`는 4행으로 `m instanceof TagMap`이 `false`, `m instanceof Map`이 `true`이고, 3번째 줄 `true`는 5행의 `Object.getPrototypeOf(m) === Map.prototype`입니다. 4번째 줄은 6행의 `[...m]`으로 `[["odd",[1,3]],["even",[2]]]`입니다. `Map` 생성자가 하위 클래스의 `set`을 부르는 것과 `Map`의 메서드가 species를 읽지 않는 것은 [Promise와 Map·Set의 상속](/concepts/promise-map-set-subclass)에서 다룹니다.
+
+### Object.groupBy와 Map.groupBy 비교
+
+같은 입력과 같은 콜백을 두 함수에 넣었을 때 결과의 키입니다. 문자열 키는 따옴표로, 심벌은 `toString` 결과로, `-0`은 `-0`으로 쓰고, 객체나 배열이 키인 칸은 "객체"·"배열"로 씁니다. `Object.groupBy` 쪽은 `Reflect.ownKeys`의 순서입니다([Proxy와 Reflect](/concepts/proxy-reflect)에서 본 메서드입니다).
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'상황'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'입력'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'콜백'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Object.groupBy 키'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'Map.groupBy 키'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {compareRows.map((row) => (
+        <tr key={row.situation}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.situation}
+          </th>
+          <td className="border-border border px-3 py-2">
+            <code>{row.items}</code>
+          </td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.callback}</code>
+          </td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.objectKeys}</code>
+          </td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.mapKeys}</code>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+표의 칸은 계산한 값이 아니라 두 함수를 실제로 실행해 나온 키를 그대로 적은 것입니다. `Object.groupBy` 쪽은 어느 행에서든 문자열이나 심벌이고, `Map.groupBy` 쪽은 `-0`이 `0`으로 바뀐 것 말고는 콜백이 돌려준 값 자체입니다. 객체나 배열을 키로 돌려주는 행에서는 `Map.groupBy`가 서로 다른 객체·배열을 다른 키로 보아 그룹을 따로 만들고, `Object.groupBy`는 문자열로 바뀐 키가 같은 것끼리 한 그룹으로 묶습니다(서로 다른 객체 행은 `'[object Object]'` 하나, 새 배열 행은 `'a'`·`'b'` 둘).
+
+### 이 페이지가 다루지 않는 것
+
+- `Object.groupBy`와 `Map.groupBy`는 ES2024에 추가된 기능이라 책 범위 밖입니다.
+- 콜백이나 키 변환이 예외를 던질 때 읽던 이터레이터를 닫는 것, 순번이 2^53 − 1에 이르면 `TypeError`를 던지는 것. `items`가 `null`·`undefined`이거나 콜백이 함수가 아니면 `TypeError`라는 것까지만 씁니다.
+- `Map.groupBy`가 결과 Map의 `set` 메서드를 부르지 않고 엔트리를 직접 넣는 것, 결과 프로퍼티의 어트리뷰트(쓰기·열거·삭제 가능).
+- `Map` 생성자가 하위 클래스의 `set`을 부르는 것과 `Map`의 메서드가 species를 읽지 않는 것. [Promise와 Map·Set의 상속](/concepts/promise-map-set-subclass)에서 다룹니다.
+- 예제의 `try…catch`는 오류 이름을 출력하려는 용도입니다([try/catch/finally](/concepts/error-handling)에서 다룹니다). `JSON.stringify`는 객체와 배열을 한 줄로 보이려는 용도입니다([JSON](/concepts/json)에서 다룹니다).
+
+명세 링크는 현재 초안을 가리킵니다. ES2024판은 `Map.groupBy`의 `-0` 처리를 GroupBy 안의 한 단계로 쓰고, ES2025판과 초안은 CanonicalizeKeyedCollectionKey를 부르지만 결과는 같습니다. 인용은 ES2025판과 초안에 글자가 같은 문장뿐입니다.
+
+## 예제
+
+예제의 출력은 Node 24의 `vm`에서 스크립트로 실행한 결과입니다. 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 코드의 N번째 행입니다. 결과 객체와 배열은 `JSON.stringify`로 찍습니다.
+
+### 예제 1: Object.groupBy의 결과는 프로토타입이 null이다
+
+```js file=./examples/null-prototype.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '{"odd":[1,3,5],"even":[2,4]} / false / true function / true / [object Object]',
+    '{"odd":[1,3,5],"even":[2,4]} / true / false undefined / true / TypeError',
+    '{} / false / true function / false / [object Map]',
+  ]}
+  answer={1}
+  explanation="Object.groupBy는 OrdinaryObjectCreate(null)로 만든 객체에 그룹을 자기 프로퍼티로 만들어 돌려줍니다. 결과가 Object.prototype을 물려받는다고 보면(모델 1A) 프로토타입 비교가 false, in과 toString이 true와 function, String(r)이 [object Object]가 되고, Map을 돌려준다고 보면(모델 1B) JSON.stringify가 {}를 내고 Object.hasOwn이 false이며 String(r)이 [object Map]이 됩니다."
+/>
+
+### 예제 2: Object.assign으로 새 객체에 넣으면 constructor가 읽힌다
+
+```js file=./examples/group-lookup.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'true / true true / function function / false false',
+    'true / false false / undefined function / false false',
+    'true / false true / undefined function / false false',
+  ]}
+  answer={2}
+  explanation="r은 프로토타입이 null이라 constructor를 물려받지 않고, Object.assign으로 만든 plain은 Object.prototype을 물려받아 constructor가 읽힙니다. r도 Object.prototype을 물려받는다고 보면(모델 2A) 둘 다 constructor가 읽히고, in 연산자가 자기 프로퍼티만 본다고 보면(모델 2B) plain에서도 false가 됩니다."
+/>
+
+### 예제 3: Object.groupBy와 Map.groupBy의 키
+
+```js file=./examples/keys.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '["0","1","NaN"] / 2 2 2 / 5 ["number","number","string","number","number"] / true true',
+    '["0","1","NaN"] / 2 2 2 / 5 ["number","number","number","string","number"] / true false',
+    '["0","1","NaN"] / 2 2 2 / 4 ["number","number","string","number"] / false true',
+    '["0","1","NaN"] / 2 2 2 / 4 ["number","number","string","number"] / true true',
+  ]}
+  answer={2}
+  explanation="Map.groupBy는 키를 프로퍼티 키로 바꾸지 않고 -0만 +0으로 바꾼 뒤 SameValue로 묶으므로, 그룹이 4개이고 첫 키는 +0이지만 묶인 첫 값은 -0 그대로입니다. === 비교라고 보면(모델 3B) NaN이 따로 놓여 그룹이 5개가 되고, SameValueZero로 묶고 처음 나온 키 -0을 둔다고 보면(모델 3C) 마지막 줄 첫 값이 true가 됩니다. -0을 바꾸지 않고 SameValue로 비교한다고 보면(모델 3D) -0과 0이 따로 놓여 그룹이 5개가 됩니다. Map.groupBy도 키를 문자열로 바꾼다고 보면(모델 3A) m.get(0)이 undefined라 7행에서 TypeError로 멈춥니다."
+/>
+
+### 예제 4: 그룹이 생기는 순서와 키 목록
+
+```js file=./examples/key-order.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '["2","10","b","a"] / ["b",10,"a",2] / [10,10] [10,10]',
+    '["b","10","a","2"] / ["b",10,"a",2] / [10,10] [10,10]',
+    '["2","10","b","a"] / ["b","a",2,10] / [10,10] [10,10]',
+  ]}
+  answer={0}
+  explanation="Map.groupBy의 키는 처음 나온 순서이고, Object.groupBy의 키 목록은 일반 객체의 키 나열 규칙에 따라 배열 인덱스 모양의 키가 앞에 오름차순으로 옵니다. Object 쪽도 처음 나온 순서라고 보면(모델 4A) 첫 줄이 b로 시작하고, 값이 나올 때마다 그룹을 맨 뒤로 보낸다고 보면(모델 4B) Map 쪽 키가 b, a, 2, 10 순서가 됩니다."
+/>
+
+### 예제 5: groupBy는 이터러블을 이터레이터로 돈다
+
+```js file=./examples/iterable.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '["1:4"] / 0:1:object 2:3:object / ["number"] / 그룹을 만듦',
+    '["1:2","2:1"] / 0:1:undefined 1:undefined:undefined 2:3:undefined / ["number","undefined"] / TypeError',
+    '["1:2","2:1"] / 0:1:object 1:undefined:object 2:3:object / ["number","undefined"] / TypeError',
+  ]}
+  answer={1}
+  explanation="groupBy는 이터러블에서 이터레이터를 얻어 값을 꺼내고 콜백에는 값과 순번만 넘깁니다. forEach 같은 배열 메서드처럼 length와 인덱스로 읽는다고 보면(모델 5A) 문자열이 코드 유닛 단위가 되고 구멍은 건너뛰며 유사 배열도 받습니다. 이터레이터로 돌지만 콜백에 배열도 넘긴다고 보면(모델 5B) 콜백의 세 번째 인수가 object가 됩니다."
+/>
+
+### 예제 6: 하위 클래스에서 불러도 Map이다
+
+```js file=./examples/map-subclass.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'true / true true / false / [["odd",[1,3]],["even",[2]]]',
+    'true / false true / true / [["odd",[1,3]],["even",[2]]]',
+  ]}
+  answer={1}
+  explanation="Map.groupBy는 this를 읽지 않고 Construct(%Map%)로 결과를 만들므로 TagMap.groupBy를 불러도 결과는 TagMap이 아니라 Map입니다. this로 결과를 만든다고 보면(모델 6A) m instanceof TagMap이 true이고 프로토타입 비교가 false가 됩니다."
+/>
+
+## 결과와 이유
+
+각 모델은 실제와 다른 규칙을 가정합니다. 모델 옆의 값은 그 규칙대로 동작하도록 예제 코드를 고쳐 실행한 결과입니다. 모델의 출력을 실제와 같은 순서의 줄끼리 비교해 어느 줄에서 달라지는지로 배제합니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `/`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 2행의 `JSON.stringify(r)`로 그룹 `odd`와 `even`이 자기 프로퍼티로 보입니다. 2번째 줄 `true`는 3행의 프로토타입 비교이고, 3번째 줄 `false undefined`는 4행으로 `Object.prototype`의 `hasOwnProperty`와 `toString`이 체인에 없다는 것입니다. 4번째 줄은 5행의 `Object.hasOwn(r, 'odd')`가 `true`이고, 5번째 줄 `TypeError`는 7행의 `String(r)`이 낸 오류를 9행이 이름으로 찍은 것입니다.
+
+모델 1A(Object.prototype 상속 모델)는 결과가 `Object.prototype`을 물려받는다고 보는 모델입니다. 1행의 `Object.groupBy(`를 `plainGroupBy(`로 바꾸고 그 함수가 `Object.assign({}, Object.groupBy(items, f))`를 돌려주게 해서 실행한 값 `{"odd":[1,3,5],"even":[2,4]} / false / true function / true / [object Object]`입니다. 2번째 줄이 `false`인데 실제 출력의 2번째 줄은 `true`이고, 3번째 줄도 `true function`으로 다르므로 배제됩니다.
+
+모델 1B(Map 모델)는 `Object.groupBy`가 Map을 돌려준다고 보는 모델입니다. 1행의 `Object.groupBy(`를 `Map.groupBy(`로 바꿔 실행한 값 `{} / false / true function / false / [object Map]`입니다. 1번째 줄이 `{}`인데 실제 출력의 1번째 줄은 그룹이 담긴 객체이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄 `true`는 3행에서 `r`과 `plain`의 `JSON.stringify` 결과가 같다는 것입니다. 2번째 줄 `false true`는 4행의 `in`, 3번째 줄 `undefined function`은 5행의 `typeof`, 4번째 줄 `false false`는 6행의 `Object.hasOwn`입니다. 이 예제에서 `r`과 `plain`의 다른 점은 프로토타입뿐이라, `constructor`가 `plain`에서만 읽히는 것은 `Object.prototype`에서 물려받았기 때문입니다.
+
+모델 2A(r도 Object.prototype을 물려받는다는 모델)는 `r`도 `Object.prototype`을 물려받는다고 보는 모델입니다. 1행을 `var r = Object.assign({}, Object.groupBy(['x', 'y', 'x'], (w) => w));`로 바꿔 실행한 값 `true / true true / function function / false false`입니다. 2번째 줄이 `true true`인데 실제 출력의 2번째 줄은 `false true`이므로 배제됩니다.
+
+모델 2B(in도 자기 프로퍼티만 본다는 모델)는 `in`이 자기 프로퍼티만 본다고 보는 모델입니다. 4행의 `'constructor' in r, 'constructor' in plain`을 `Object.hasOwn(r, 'constructor'), Object.hasOwn(plain, 'constructor')`로 바꿔 실행한 값 `true / false false / undefined function / false false`입니다. 2번째 줄이 `false false`인데 실제 출력의 2번째 줄은 `false true`입니다. `in`은 프로토타입 체인까지 보므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 3행의 `Object.keys(o)`로 `["0","1","NaN"]`이고, 2번째 줄 `2 2 2`는 4행으로 세 그룹이 각각 둘씩입니다. 3번째 줄 `4 ["number","number","string","number"]`는 6행의 `Map.groupBy` 결과입니다. 4번째 줄 `false true`는 7행으로, 첫 키는 `+0`이고 묶인 첫 값은 `-0`입니다.
+
+모델 3A(Map도 문자열 키 모델)는 `Map.groupBy`도 키를 문자열로 바꾼다고 보는 모델입니다. 5행의 `Map.groupBy(items, (x) => x)`를 `Map.groupBy(items, (x) => String(x))`로 바꾸면 `m.get(0)`이 `undefined`라 7행에서 `TypeError`로 멈춥니다. 3번째 줄까지는 `3 ["string","string","string"]`이 나와 실제 출력의 3번째 줄 `4 [...]`와 다르므로 배제됩니다.
+
+Map에 `-0`을 키로 넣으면 `+0`으로 바뀌어 저장되므로, 모델 3B~3D는 5행의 `Map.groupBy(items, (x) => x)`를 Map 대신 키 목록과 그룹 목록을 따로 두는 대역 객체로 바꿔 실행했습니다. 이 객체는 모델마다 정한 비교로 같은 키를 찾아 묶고, `get`도 같은 비교로 키를 찾습니다.
+
+모델 3B(=== 비교 모델)는 `Map.groupBy`가 `-0`을 바꾸지 않고 `===`로 키를 비교한다고 보는 모델입니다. 대역 객체로 실행한 값 `["0","1","NaN"] / 2 2 2 / 5 ["number","number","string","number","number"] / true true`입니다. `NaN`이 서로 같지 않아 그룹이 5개가 되므로 3번째 줄이 다르고, 배제됩니다.
+
+모델 3C(SameValueZero 모델)는 SameValueZero로 묶고 처음 나온 키 `-0`을 그대로 둔다고 보는 모델입니다. 대역 객체로 실행한 값 `["0","1","NaN"] / 2 2 2 / 4 ["number","number","string","number"] / true true`입니다. 3번째 줄까지는 실제와 같지만 4번째 줄이 `true true`인데 실제 출력의 4번째 줄은 `false true`입니다. 실제 첫 키는 `+0`이므로 배제됩니다.
+
+모델 3D(SameValue 모델)는 `-0`을 바꾸지 않고 SameValue로 비교한다고 보는 모델입니다. 대역 객체로 실행한 값 `["0","1","NaN"] / 2 2 2 / 5 ["number","number","number","string","number"] / true false`입니다. `-0`과 `0`이 따로 놓여 그룹이 5개가 되어 3번째 줄이 다르고, 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄 `["2","10","b","a"]`는 3행의 `Object.keys(o)`이고, 2번째 줄 `["b",10,"a",2]`는 5행의 `Map.groupBy` 키 목록이며, 3번째 줄 `[10,10] [10,10]`은 6행입니다. 앞 절에서 본 대로 Map 쪽이 키가 처음 나온 순서이고, Object 쪽 순서는 키 나열 규칙 때문에 다릅니다.
+
+모델 4A(Object도 처음 나온 순서 모델)는 `Object.groupBy` 결과의 키 목록도 처음 나온 순서라고 보는 모델입니다. 3행의 `Object.keys(o)`를 `[...Map.groupBy(items, (x) => String(x)).keys()]`로 바꿔 실행한 값 `["b","10","a","2"] / ["b",10,"a",2] / [10,10] [10,10]`입니다. 1번째 줄이 `["b",...`인데 실제 출력의 1번째 줄은 `["2",...`이므로 배제됩니다.
+
+모델 4B(그룹을 맨 뒤로 보내는 모델)는 값이 나올 때마다 그 그룹을 맨 뒤로 보낸다고 보는 모델입니다. 4행의 `Map.groupBy(items, (x) => x)`를 값마다 그 키를 Map에서 지웠다가(`delete`) 값을 붙인 그룹으로 다시 넣는(`set`) 함수로 바꿔 실행한 값 `["2","10","b","a"] / ["b","a",2,10] / [10,10] [10,10]`입니다. 2번째 줄이 `["b","a",2,10]`인데 실제 출력의 2번째 줄은 `["b",10,"a",2]`이므로, `10`이 두 번째로 나와도 처음 자리에 있다는 점에서 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄은 2행의 `["1:2","2:1"]`로, 길이 1인 값이 둘, 길이 2인 값이 하나입니다. 2번째 줄은 8행의 `seen`으로 콜백이 세 번 불렸고 인덱스 1의 값이 `undefined`이며 세 번째 칸이 `undefined`입니다. 3번째 줄은 9행의 키 목록 `["number","undefined"]`이고, 4번째 줄은 11행의 `TypeError`를 14행이 찍은 것입니다.
+
+모델 5A(배열 메서드 모델)는 `forEach` 같은 배열 메서드가 하듯 `length`와 인덱스로 읽는다고 보는 모델입니다. 1·4·11행의 `Object.groupBy(`를 `length`와 인덱스로 읽으며 구멍을 건너뛰고 배열도 넘기는 `arrayLikeGroup(`으로 바꿔 실행한 값 `["1:4"] / 0:1:object 2:3:object / ["number"] / 그룹을 만듦`입니다. 1번째 줄이 `["1:4"]`인데 실제 출력의 1번째 줄은 `["1:2","2:1"]`이므로 배제됩니다.
+
+모델 5B(배열도 넘기는 모델)는 이터레이터로 돌지만 콜백에 배열도 넘긴다고 보는 모델입니다. 같은 세 곳을 콜백에 `items`를 세 번째 인수로 넘기는 `passItemsGroup(`으로 바꿔 실행한 값 `["1:2","2:1"] / 0:1:object 1:undefined:object 2:3:object / ["number","undefined"] / TypeError`입니다. 2번째 줄의 세 번째 칸이 `object`인데 실제 출력은 `undefined`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄 `true`는 3행의 정적 메서드 비교입니다. 2번째 줄 `false true`는 4행으로 결과가 `TagMap`의 인스턴스가 아니라 `Map`의 인스턴스라는 것이고, 3번째 줄 `true`는 5행에서 프로토타입이 `Map.prototype`이라는 것이며, 4번째 줄은 6행의 `[["odd",[1,3]],["even",[2]]]`입니다.
+
+모델 6A(this로 만드는 모델)는 `this`로 결과를 만든다고 보는 모델입니다. 2행의 `TagMap.groupBy([1, 2, 3], ...)`를 `new TagMap(Map.groupBy([1, 2, 3], ...))`로 바꿔 실행한 값 `true / true true / false / [["odd",[1,3]],["even",[2]]]`입니다. 2번째 줄이 `true true`인데 실제 출력의 2번째 줄은 `false true`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Object.groupBy의 결과도 Object.prototype을 물려받아 hasOwnProperty를 쓸 수 있다">
+
+`Object.groupBy`의 결과는 프로토타입이 `null`이라 `hasOwnProperty`를 물려받지 않습니다(예제 1). `Object.prototype`을 물려받는다고 보면 모델 1A처럼 `'hasOwnProperty' in r`이 `true`가 됩니다. 같은 그룹을 `Object.assign`으로 새 객체에 넣은 `plain`에서만 `constructor`가 읽힙니다(예제 2). 자기 프로퍼티를 확인하려면 `Object.hasOwn(r, key)`를 씁니다.
+
+</Callout>
+
+<Callout type="misconception" title="Object.groupBy는 콜백이 돌려준 값을 그대로 키로 쓴다">
+
+`Object.groupBy`는 돌려준 값을 프로퍼티 키로 바꾸므로 `1`과 `'1'`, `-0`과 `0`이 한 그룹이 됩니다(예제 3). 값 그대로 쓰는 쪽은 `Map.groupBy`이지만 그쪽도 `-0`은 `+0`으로 바꿉니다. 예제 3의 출력 2번째 줄 `2 2 2`가 `1`과 `'1'`, `-0`과 `0`이 한 그룹이라는 증거입니다.
+
+</Callout>
+
+<Callout type="misconception" title="groupBy는 forEach처럼 구멍을 건너뛰고 콜백에 (값, 인덱스, 배열)을 넘긴다">
+
+`groupBy`는 이터레이터로 값을 꺼내므로 이 예제의 구멍은 `undefined` 값으로 콜백이 불리고, 콜백에는 값과 순번 두 개만 넘어갑니다(예제 5). 문자열은 코드 포인트 단위로 돕니다. 모델 5A는 구멍을 건너뛰고 문자열을 코드 유닛으로 읽으며, 모델 5B는 콜백에 배열을 넘깁니다.
+
+</Callout>
+
+<Callout type="misconception" title="Map을 상속한 클래스에서 groupBy를 부르면 그 클래스의 인스턴스가 나온다">
+
+`Map.groupBy`는 `this`를 읽지 않고 `Map`을 만들어 돌려줍니다(예제 6). `TagMap.groupBy`는 `Map.groupBy`와 같은 함수이지만 결과는 `TagMap`이 아닙니다. 하위 클래스의 인스턴스가 나온다고 보면 모델 6A처럼 `m instanceof TagMap`이 `true`가 됩니다.
+
+</Callout>

@@ -65,6 +65,7 @@ import {
   FUNCTION_NAME_PATH,
   FUNCTION_TOSTRING_PATH,
   ITERATOR_HELPERS_PATH,
+  GROUP_BY_PATH,
   TAGGED_TEMPLATES_PATH,
   AUTOMATIC_SEMICOLON_INSERTION_PATH,
   MUTATION_OBSERVER_PATH,
@@ -1681,6 +1682,23 @@ test(`${ITERATOR_HELPERS_PATH}: 이터레이터 헬퍼 가로 스크롤이 없�
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${GROUP_BY_PATH}: Object.groupBy와 Map.groupBy 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(GROUP_BY_PATH)
+  await waitForHydration(page)
+  await expect(
+    page
+      .getByRole('region', {
+        name: '예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)',
+      })
+      .first(),
+  ).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${FUNCTION_NAME_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(FUNCTION_NAME_PATH)
   await waitForHydration(page)
@@ -2561,7 +2579,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(120)
+  await expect(page.getByRole('article')).toHaveCount(121)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,

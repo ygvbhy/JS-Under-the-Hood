@@ -40,6 +40,7 @@ export const concept = {
     'error-handling',
     'json',
     'promise-map-set-subclass',
+    'group-by',
   ],
   examples: [
     {
@@ -100,7 +101,7 @@ export const concept = {
     },
   ],
   simplifications: [
-    'ES2025판의 Set 메서드(union 등), ES2024판의 Map.groupBy, ES2026판의 getOrInsert는 책 범위 밖이라 다루지 않습니다.',
+    'ES2025판의 Set 메서드(union 등), ES2026판의 getOrInsert는 책 범위 밖이라 다루지 않습니다. Map.groupBy는 Object.groupBy와 Map.groupBy 개념에서 다룹니다.',
     '명세의 [[MapData]]·[[SetData]] 목록과 empty 표시는 명세가 관찰할 수 있는 동작을 설명하려고 쓰는 표기이며, 명세는 해시 테이블 같은 다른 방식으로 구현해도 된다고 밝힙니다(sublinear 접근 요구). 성능은 다루지 않습니다.',
     'ES2024판까지의 Set.prototype.add·Map.prototype.set은 SameValueZero로 비교한 뒤 -0을 +0으로 바꿔 넣었고(has·get·delete도 SameValueZero로 찾음), ES2025판부터는 이 메서드들이 모두 CanonicalizeKeyedCollectionKey로 먼저 -0을 +0으로 바꾼 뒤 SameValue로 비교합니다. 두 방식의 관찰 결과는 같습니다.',
     'WeakMap·WeakSet의 키 조건과 엔트리 제거 서술은 판마다 다릅니다. 심벌 키는 ES2023판부터 허용되었고(ES2022판까지 객체만), 닿을 수 없게 된(inaccessible) 키의 엔트리를 ES2020판은 "반드시 찾아 제거한다"고, ES2021판부터는 살아 있지 않은(live가 아닌) 키의 엔트리를 구현이 "제거할 수 있다"고 적습니다. 본문은 현재 초안 기준입니다.',
