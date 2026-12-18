@@ -1,0 +1,334 @@
+import { compareRows, resultRows } from './tables'
+
+`new Set([1, 2, 3]).difference(b)`는 `b`의 `size`가 10이면 `has`를 세 번 부르고, 1이면 `keys`만 부릅니다. 왜일까요? 명세가 `difference`의 단계에서 원래 Set의 원소 수와 인수의 `size`를 비교해 인수를 읽는 방법을 정하기 때문입니다. 원래 Set의 원소 수가 인수의 `size`보다 크지 않으면 원래 Set의 값마다 인수의 `has`를 부르고, 더 크면 인수의 `keys`가 내는 값을 돕니다.
+
+이 페이지는 [Set과 Map](/concepts/set-map), [이터러블과 for...of](/concepts/iterable-for-of), [프로퍼티 어트리뷰트와 접근자](/concepts/property-attributes)를 이미 본 내용을 전제로, ES2025판에 추가된 Set의 집합 메서드 일곱 개가 인수를 읽는 과정을 다섯 갈래로 따라간 뒤 표로 비교합니다. 예제 다섯 개와 표 둘로 확인하고, 예제는 Node 24의 `vm`에서 스크립트로 실행한 결과입니다(`console`은 ECMAScript가 아니라 호스트가 제공하는 API입니다).
+
+## 동작 원리
+
+### 인수는 size·has·keys를 가진 객체면 된다
+
+`union`·`intersection`·`difference`·`symmetricDifference`·`isSubsetOf`·`isSupersetOf`·`isDisjointFrom`은 모두 인수 하나를 받고, 명세의 GetSetRecord로 그 객체에서 `size`·`has`·`keys` 세 프로퍼티를 읽습니다. `size`는 크기를 나타내는 값(명세는 이 값을 숫자로 바꾸어 씁니다), `has(v)`는 값 `v`가 있는지 알려 주는 함수, `keys()`는 값을 차례로 내는 이터레이터를 돌려주는 함수입니다([이터러블과 for...of](/concepts/iterable-for-of)). 이 페이지는 이 세 프로퍼티를 가진 객체를 set-like 객체라고 부릅니다. 명세 용어가 아니라 MDN이 쓰는 말이고, 명세는 읽은 값을 묶어 Set Record라고 부릅니다. 읽기는 아래 문장으로 시작합니다.
+
+> `Let rawSize be ? Get(obj, "size").`
+
+예제 1의 3행에서 `Map`을 받습니다. `Map`은 `size`·`has`·`keys`를 모두 가지고 있고, `keys()`는 엔트리가 아니라 키를 내므로 출력 1번째 줄은 `[1,2,3]`입니다(`a`의 `1`, `2`에 `m`의 키 `3`이 붙고 `1`은 이미 있습니다). 5행의 배열 `[5]`는 이터러블이지만 `size`가 없습니다. `Get`이 `undefined`를 돌려주고 이것이 숫자로 바뀌면 `NaN`이어서 `TypeError`가 나므로, 출력 2번째 줄은 7행이 찍은 `TypeError`입니다. 10~11행에서 직접 만든 객체 `like`도 같은 세 프로퍼티를 가졌으므로 받아서 `[1,2,4]`가 됩니다.
+
+인수가 진짜 `Set`이어도 같은 방식으로 읽는지는 `has`를 덮어쓴 하위 클래스 인스턴스를 인수로 주어 확인할 수 있습니다. 확인용 코드 `var log = []; class S extends Set { has(v) { log.push('S.has ' + v); return super.has(v); } } console.log(JSON.stringify([...new Set([1, 2]).intersection(new S([2, 3, 4]))]), log.join(', '))`의 결과는 `[2] S.has 1, S.has 2`입니다. 덮어쓴 `has`가 불렸으므로, 이 실행에서는 인수가 `Set`이어도 그 객체의 `has`를 읽어 부른 것입니다. 왜 `has`를 부르는지는 아래 "difference는 원래 Set의 원소 수와 인수의 size를 비교한다" 절에서 봅니다.
+
+이 중 결과로 새 Set을 돌려주는 것은 `union`·`intersection`·`difference`·`symmetricDifference` 넷입니다. 원래 Set을 `a`, 인수를 `b`라 하면 `union`은 `a`나 `b`에 있는 값(합집합), `intersection`은 `a`와 `b` 둘 다에 있는 값(교집합), `difference`는 `a`에는 있고 `b`에는 없는 값(차집합), `symmetricDifference`는 둘 중 한쪽에만 있는 값(대칭차집합)을 모은 Set입니다. 이 넷은 아래 문장으로 결과 Set을 만들고, 원래 Set(`this`)을 바꾸지 않습니다.
+
+> `Let result be OrdinaryObjectCreate(%Set.prototype%, « [[SetData]] »).`
+
+확인용 코드로 보면 `var a = new Set([1]); var r = a.union(new Set([2])); console.log(r !== a, Object.getPrototypeOf(r) === Set.prototype, a.size)`의 결과는 `true true 1`입니다. 결과는 `a`와 다른 객체이고, 프로토타입이 `Set.prototype`이며, `a`의 `size`는 그대로 1입니다. 결과 Set의 프로토타입이 하위 클래스가 아니라 `Set.prototype`인 이유는 [Promise와 Map·Set의 상속](/concepts/promise-map-set-subclass)에서 다룹니다. 나머지 셋은 Set이 아니라 불리언을 돌려줍니다. `isSubsetOf`는 `a`의 값이 모두 `b`에 있는지(부분집합), `isSupersetOf`는 `b`의 값이 모두 `a`에 있는지(상위집합), `isDisjointFrom`은 `a`와 `b`에 겹치는 값이 하나도 없는지(서로소)를 답합니다. `console.log(typeof new Set([1]).isSubsetOf(new Set([1])), typeof new Set([1]).isDisjointFrom(new Set([2])))`의 결과는 `boolean boolean`입니다.
+
+### size·has·keys를 차례로 읽으며 하나씩 검사한다
+
+GetSetRecord는 먼저 인수가 객체인지 보고, 객체가 아니면 `TypeError`를 던집니다(확인용 코드 `try { new Set([1]).union(5); } catch (e) { console.log(e.name); }`의 결과는 `TypeError`). 객체이면 `size`를 읽어 검사하고, 그다음 `has`를 읽어 검사하고, 그다음 `keys`를 읽어 검사합니다. 읽는 순서는 `size`, `has`, `keys`입니다. 한 프로퍼티를 읽은 자리에서 곧바로 검사하므로, 앞에서 오류가 나면 뒤의 프로퍼티는 읽지 않습니다. `size` 검사는 숫자로 바꾸어 `NaN`이면 `TypeError`, 그 값의 소수점 아래를 버린 값이 음수이면 `RangeError`입니다.
+
+> `Let has be ? Get(obj, "has").`
+
+> `Let keys be ? Get(obj, "keys").`
+
+`has`와 `keys`는 호출할 수 있는 값이 아니면 `TypeError`입니다.
+
+> `If IsCallable(keys) is false, throw a TypeError exception.`
+
+소수점 아래를 버린 `size`가 음수이면 아래 문장에서 `RangeError`가 됩니다.
+
+> `If intSize < 0, throw a RangeError exception.`
+
+확인용 코드로 순서를 보면, 첫째 `var log = []; try { new Set([1]).union({ get size() { log.push('get size'); return undefined; }, get has() { log.push('get has'); return function () {}; }, keys() { return [].values(); } }); } catch (e) { log.push(e.name); } console.log(log.join(' / '))`의 결과는 `get size / TypeError`입니다. `size`가 `undefined`라서 `TypeError`가 났고, 그 뒤의 `has`는 읽지 않았습니다. 둘째 `var log = []; try { new Set([1]).union({ size: 1, get has() { log.push('get has'); return 1; }, get keys() { log.push('get keys'); return function () {}; } }); } catch (e) { log.push(e.name); } console.log(log.join(' / '))`의 결과는 `get has / TypeError`입니다. `has`가 함수가 아니라서 `TypeError`가 났고 `keys`는 읽지 않았습니다. 음수 `size`는 `try { new Set([1]).union({ size: -1, has() {}, keys() {} }); } catch (e) { console.log(e.name); }`로 `RangeError`가 나옵니다. `size`가 `-0.5`이면 소수점 아래를 버린 값이 0이라 음수가 아니므로 오류가 나지 않습니다(확인용 코드 `try { new Set([1]).union({ size: -0.5, has() {}, keys() { return [].values(); } }); console.log('ok'); } catch (e) { console.log(e.name); }`의 결과는 `ok`).
+
+예제 2의 1번째 줄은 9행입니다. `union`은 `has`를 부르지 않는데도 `get has`가 로그에 있습니다. 세 프로퍼티를 모두 읽고(`get size / get has / get keys`), `keys`만 불렀기(`keys`) 때문입니다. 2번째 줄은 11행 `difference`의 로그를 12행이 찍은 것으로, `a`의 원소 수 2가 `size` 10보다 크지 않아 `has`를 부릅니다(`has 1 / has 2`). 이 경로에서는 `keys`를 부르지 않지만 `get keys`는 `has` 호출보다 앞에 읽혔습니다. 3번째 줄 `TypeError`는 14행에서 `keys`가 1이라 호출할 수 없기 때문입니다. `size`가 10이라 `has`로 갈 상황인데도, `keys`는 GetSetRecord에서 먼저 검사됩니다. 4번째 줄 `TypeError`는 19행으로, `size`가 없으면 `union`도 `TypeError`입니다. `union`은 크기를 비교하지 않는데도 마찬가지입니다.
+
+### difference는 원래 Set의 원소 수와 인수의 size를 비교한다
+
+`difference`·`intersection`·`isDisjointFrom` 셋은 원래 Set의 원소 수와 인수의 `size`를 비교해 인수를 읽는 방법을 고릅니다. 원래 Set의 원소 수가 `size`보다 크지 않으면(작거나 같으면) 원래 Set의 값을 순서대로 돌며 인수의 `has`를 부르고, 크면 인수의 `keys`가 내는 값을 돕니다. 크기가 같을 때는 `has` 쪽입니다. 비교 문장은 판마다 변수 이름이 달라 인용하지 않고 풀어 썼습니다. 이 절의 설명은 이 세 메서드에만 해당하며, 나머지 넷은 아래 "일곱 메서드 비교" 절에서 봅니다.
+
+크기가 같은 경우는 확인용 코드로 봅니다. `var log = []; var a = new Set([1, 2, 3]); var b = { size: 3, has(v) { log.push('has ' + v); return v === 2; }, keys() { log.push('keys'); return [2].values(); } }; console.log(JSON.stringify([...a.difference(b)]), log.join(', ')); log = []; console.log(JSON.stringify([...a.intersection(b)]), log.join(', ')); log = []; console.log(a.isDisjointFrom(b), log.join(', '))`의 결과는 세 줄 `[1,3] has 1, has 2, has 3 | [2] has 1, has 2, has 3 | false has 1, has 2`입니다. 원소 수 3과 `size` 3이 같아서 셋 모두 `has` 쪽입니다. `difference`와 `intersection`은 원래 Set의 값을 끝까지 돌지만, `isDisjointFrom`은 값 2가 겹치는 것을 찾은 자리에서 `false`로 끝나므로 `has 2`에서 멈춥니다.
+
+예제 3의 `setLike(size)`는 `size`가 인수이고, `keys()`가 내는 값은 `size`와 관계없이 `2` 하나뿐입니다. 10행의 `a.difference(setLike(10))`은 원소 수 3이 10보다 크지 않아 `has 1 / has 2 / has 3`을 부르고, 12행의 `a.difference(setLike(1))`은 3이 1보다 커서 `keys`만 부릅니다. 결과는 둘 다 `[1,3]`입니다. 이 객체는 `size`가 10이라고 말하면서 실제로는 값을 하나만 내는데도 `has` 쪽으로 갔으므로, 이 실행에서 분기는 `keys`가 내는 값의 개수가 아니라 GetSetRecord가 읽은 `size` 값으로 정해졌습니다.
+
+### 결과 순서는 메서드와 분기가 정한다
+
+`intersection`은 어느 쪽을 돌았느냐에 따라 순서가 바뀝니다. `has` 쪽이면 원래 Set의 값을 순서대로 돌며 인수에 있는 값을 결과 끝에 붙이므로 원래 Set의 순서이고, `keys` 쪽이면 `keys`가 낸 값 가운데 원래 Set에 있는 값을 낸 순서대로 붙이므로 `keys`의 순서입니다. 예제 4의 2행에서 인수 `new Set([3, 2])`는 `size`가 2라 원소 수 3보다 작으니 `keys` 쪽이고 `[3,2]`입니다. 3행에서 인수 `new Set([3, 2, 9, 8])`는 `size` 4라 `has` 쪽이고 원래 Set의 순서인 `[2,3]`입니다. 값의 같음 판정과 삽입 순서는 [Set과 Map](/concepts/set-map)에서 본 규칙을 따릅니다.
+
+`difference`는 결과 목록을 원래 Set의 값으로 시작해서 인수에 있는 값을 지웁니다. 지우는 값을 `has`로 찾든 `keys`로 찾든 목록의 나머지 순서는 원래 Set의 순서입니다. 예제 4의 4행에서 인수 `new Set([3])`은 `keys` 쪽이고 `new Set([3, 9, 8, 7])`은 `has` 쪽인데, 결과는 둘 다 `[1,2]`입니다. 이 줄은 분기가 달라도 결과가 같다는 대조일 뿐이고, 다른 모델을 배제하는 근거로 쓰지 않습니다. `union`은 원래 Set의 값으로 시작해 `keys`가 낸 값 중 아직 없는 값을 끝에 붙입니다. 5행의 `new Set([3, 1]).union(new Set([2, 1, 0]))`은 `[3,1]`에 `2`, `0`이 붙어 `[3,1,2,0]`입니다. `1`은 이미 있으므로 다시 붙지 않습니다. `symmetricDifference`도 원래 Set의 값으로 시작하고, `keys`가 낸 값마다 원래 Set에 있는 값이면 결과에서 지우고, 원래 Set에 없고 결과에도 아직 없는 값이면 끝에 붙입니다. 확인용 코드 `console.log(JSON.stringify([...new Set([1, 2, 3]).symmetricDifference(new Set([4, 2, 5]))]))`의 결과는 `[1,3,4,5]`로, `2`는 지워지고 `4`와 `5`가 `keys`가 낸 순서대로 끝에 붙었습니다.
+
+### isSubsetOf와 isSupersetOf는 size만으로 false를 정하기도 한다
+
+`isSubsetOf`는 원래 Set의 원소 수가 인수의 `size`보다 크면 `has`를 부르지 않고 바로 `false`를 돌려줍니다. `isSupersetOf`는 원래 Set의 원소 수가 인수의 `size`보다 작으면 `keys`를 부르지 않고 바로 `false`를 돌려줍니다. 크기만으로 답이 정해지는 경우입니다. 그렇지 않으면 `isSubsetOf`는 원래 Set의 값을 차례로 `has`로 묻다가 `false`가 나오면 그 자리에서 `false`로 끝나고, `isSupersetOf`는 `keys`가 내는 값을 돌다가 원래 Set에 없는 값이 나오면 그 자리에서 `false`로 끝납니다.
+
+예제 5의 10행은 `a`의 원소 수 2가 `size` 1보다 커서 `has`를 한 번도 부르지 않고 `false`입니다. 로그가 `[]`이므로 출력 1번째 줄은 `false []`입니다. 이 인수의 `has`로 물었다면 둘 다 `true`였을 값입니다. 12행은 `size`가 2라 크기로 끝나지 않아 `has 1`, `has 2`를 부르고 `true`입니다(2번째 줄 `true ["has 1","has 2"]`). 14행의 `isSupersetOf`는 원소 수 2가 `size` 3보다 작아 `keys`를 부르지 않고 `false`입니다(3번째 줄 `false []`).
+
+### 일곱 메서드 비교
+
+원래 Set은 `[1, 2, 3]`이고, 인수 `b`는 `has(v)`가 `v === 2`이고 `keys()`가 `[2]`를 내는 객체입니다. `b.size`를 10과 1로 바꾸었을 때 일곱 메서드가 부른 것과 결과입니다. 부른 것이 없으면 "없음"입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="일곱 메서드 비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left [&_code]:whitespace-nowrap">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'메서드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'size 10일 때 부른 것'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'size 1일 때 부른 것'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {compareRows.map((row) => (
+        <tr key={row.method}>
+          <th scope="row" className="border-border border px-3 py-2">
+            <code>{row.method}</code>
+          </th>
+          <td className="border-border border px-3 py-2">
+            {row.callsLarge === '없음' ? row.callsLarge : <code>{row.callsLarge}</code>}
+          </td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.resultLarge}</code>
+          </td>
+          <td className="border-border border px-3 py-2">
+            {row.callsSmall === '없음' ? row.callsSmall : <code>{row.callsSmall}</code>}
+          </td>
+          <td className="border-border border px-3 py-2">
+            <code>{row.resultSmall}</code>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`union`과 `symmetricDifference`는 `size`와 관계없이 `keys`를 돕니다. `isSubsetOf`는 `has` 쪽만, `isSupersetOf`는 `keys` 쪽만 쓰고, 크기로 먼저 끝나면 둘 다 부르지 않습니다. `intersection`·`difference`·`isDisjointFrom`은 크기로 `has`와 `keys` 중 하나를 고릅니다. `isDisjointFrom`의 `has` 쪽이 `has 1, has 2`에서 멈추는 것은 2가 겹쳐 답이 정해졌기 때문입니다. `isSubsetOf`의 `has` 쪽이 `has 1`에서 멈추는 것은 1이 인수에 없어 답이 정해졌기 때문입니다. 첫 원소만 본다는 뜻이 아닙니다.
+
+표의 `b`는 `size`가 10이든 1이든 실제로 내는 값은 `2` 하나뿐입니다. 집합으로 보면 `[1, 2, 3]`은 `2`를 포함하므로 `isSupersetOf`의 답은 `true`여야 하는데, `size`가 10이면 원래 Set의 원소 수 3보다 커서 `keys`를 부르지 않고 `false`를 돌려줍니다. GetSetRecord가 검사하는 것은 인수가 객체인지, 숫자로 바꾼 `size`가 `NaN`이 아니고 소수점 아래를 버린 값이 음수가 아닌지, `has`·`keys`가 함수인지까지이고, 메서드의 단계에도 `size`가 `has`·`keys`와 맞는지 확인하는 단계는 없습니다. 그래서 직접 만든 객체의 `size`가 실제로 내는 값의 개수와 다르면 오류 없이 집합으로서 틀린 결과가 나옵니다.
+
+### 이 페이지가 다루지 않는 것
+
+- Set의 집합 메서드는 ES2025판에 추가된 기능이라 책 범위 밖입니다.
+- `has`를 부르는 동안 원래 Set이 바뀌는 경우, `keys`가 같은 값을 여러 번 내는 경우, 결과를 정한 뒤 `keys` 이터레이터를 닫는 단계.
+- `has`의 반환값을 불리언으로 바꾸는 단계, `keys`가 객체가 아닌 값을 돌려줄 때의 `TypeError`, `keys`가 낸 `-0`을 `+0`으로 바꾸는 단계.
+- 숫자가 아닌 `size`를 숫자로 바꾸는 규칙(문자열 `'2'`나 `null`도 숫자로 바뀌어 받아들여지고, `BigInt`와 `Symbol`은 숫자로 바꾸는 단계에서 `TypeError`이고, `'abc'`처럼 `NaN`이 되는 값은 그다음 `NaN` 검사에서 `TypeError`입니다)과 `size`가 `Infinity`인 경우.
+- 메서드를 Set이 아닌 값에 빌려 부를 때의 `TypeError`.
+- 결과 Set의 프로토타입이 하위 클래스가 아니라 `Set.prototype`이라는 것. [Promise와 Map·Set의 상속](/concepts/promise-map-set-subclass)에서 다룹니다.
+- 성능처럼 명세가 적지 않은 설계 의도.
+- 예제의 `try…catch`는 오류 이름을 출력하려는 용도입니다([try/catch/finally](/concepts/error-handling)에서 다룹니다). `JSON.stringify`는 Set의 값을 한 줄로 보이려는 용도입니다([JSON](/concepts/json)에서 다룹니다).
+
+명세 링크는 현재 초안을 가리킵니다. ES2025판과 초안은 단계가 같고 변수 이름과 일부 문구만 다르며, 인용은 두 판에 글자가 같은 문장뿐입니다.
+
+## 예제
+
+예제의 출력은 Node 24의 `vm`에서 스크립트로 실행한 결과입니다. 파일 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `console.log`는 값을 출력하는 호스트 API이며 ECMAScript 언어의 일부가 아닙니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 코드의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `|`로 잇습니다. 한 출력 줄 안의 `/`는 로그 배열을 `join(' / ')`로 이은 것입니다. Set은 `[...s]`를 `JSON.stringify`로 찍습니다.
+
+### 예제 1: 인수는 size·has·keys를 가진 객체면 된다
+
+```js file=./examples/set-like.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '[1,2,3] | TypeError | 2 | [1,2,4]',
+    '[1,2,3] | TypeError | 3 | [1,2,3,4]',
+    '[1,2,[3,"x"],[1,"y"]] | [1,2,5] | 2 | 그다음 11행에서 TypeError로 멈춤',
+  ]}
+  answer={0}
+  explanation="인수는 size, has, keys를 가진 객체면 되고, union은 원래 Set을 바꾸지 않고 새 Set을 돌려줍니다. Map은 keys가 키만 내므로 엔트리가 붙지 않고, 배열은 size가 없어 TypeError입니다. union이 a에 값을 더한다고 보면(모델 1C) 9행의 a.size가 3이 되고 11행의 결과에 3도 남아 [1,2,3,4]가 됩니다. 인수를 for...of로 돈다고 보면(모델 1A) Map에서는 엔트리가 붙고 배열은 받아들여지며 Symbol.iterator가 없는 like는 이터러블이 아니라 11행에서 TypeError로 멈춥니다."
+/>
+
+### 예제 2: size·has·keys를 차례로 읽으며 하나씩 검사한다
+
+```js file=./examples/set-record.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'get size / get has / get keys / keys | get size / get has / get keys / has 1 / has 2 | TypeError | TypeError',
+    'get keys / keys | get size / get has / has 1 / has 2',
+    'get size / get has / get keys / keys | get size / get has / get keys / has 1 / has 2 | TypeError',
+  ]}
+  answer={0}
+  explanation="메서드는 인수에서 size, has, keys를 차례로 읽으며 하나씩 검사하므로 union도 has를 읽고 difference도 keys를 읽고, keys가 함수가 아니면 has로 갈 상황에서도 TypeError이며, size가 없으면 union도 TypeError입니다. 메서드가 분기에 필요한 프로퍼티만 읽는다고 보면(모델 2A) union은 keys만 읽고 difference는 size와 has만 읽으며, 14행과 19행은 오류 없이 지나가 3번째와 4번째 줄이 없습니다. size가 없으면 0으로 본다고 보면(모델 2B) 19행에서 오류가 나지 않아 4번째 줄이 없습니다."
+/>
+
+### 예제 3: difference는 원래 Set의 원소 수와 인수의 size를 비교한다
+
+```js file=./examples/size-branch.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '[1,3] has 1 / has 2 / has 3 | [1,3] keys',
+    '[1,3] has 1 / has 2 / has 3 | [1,3] has 1 / has 2 / has 3',
+    '[1,3] keys | [1,3] keys',
+    '[1,3] keys | [1,3] has 1 / has 2 / has 3',
+  ]}
+  answer={0}
+  explanation="difference는 원래 Set의 원소 수 3이 인수의 size보다 크지 않으면(size 10) has를 부르고, 크면(size 1) keys를 돕니다. 늘 has로 묻는다고 보면(모델 3A) 둘째 줄도 has가 되고, 늘 keys를 돈다고 보면(모델 3B) 첫째 줄도 keys가 됩니다. 분기가 반대라고 보면(모델 3C) 두 줄이 서로 뒤바뀝니다."
+/>
+
+### 예제 4: 결과 순서는 메서드와 분기가 정한다
+
+```js file=./examples/result-order.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '[3,2] | [2,3] | [1,2] [1,2] | [3,1,2,0]',
+    '[2,3] | [2,3] | [1,2] [1,2] | [3,1,2,0]',
+    '[3,2] | [3,2] | [1,2] [1,2] | [3,1,2,0]',
+    '[3,2] | [2,3] | [1,2] [1,2] | [2,1,0,3]',
+  ]}
+  answer={0}
+  explanation="intersection은 keys 쪽이면 keys의 순서, has 쪽이면 원래 Set의 순서이고, union은 원래 Set의 값 뒤에 새 값을 붙입니다. intersection이 늘 원래 Set 순서라고 보면(모델 4A) 첫 줄이 2,3이 되고, 늘 인수의 순서라고 보면(모델 4B) 둘째 줄이 3,2가 됩니다. union이 인수의 값을 먼저 둔다고 보면(모델 4C) 마지막 줄이 2,1,0,3이 됩니다."
+/>
+
+### 예제 5: isSubsetOf와 isSupersetOf는 size만으로 false를 정하기도 한다
+
+```js file=./examples/size-shortcut.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'false [] | true ["has 1","has 2"] | false []',
+    'true ["has 1","has 2"] | true ["has 1","has 2"] | true ["keys"]',
+  ]}
+  answer={0}
+  explanation="isSubsetOf는 원래 Set의 원소 수가 size보다 크면 has를 부르지 않고 false이고, isSupersetOf는 원소 수가 size보다 작으면 keys를 부르지 않고 false입니다. size를 보지 않고 끝까지 확인한다고 보면(모델 5A) 이 인수들의 has와 keys로는 셋 모두 true가 되고 호출 기록도 남습니다."
+/>
+
+## 결과와 이유
+
+각 모델은 실제와 다른 규칙을 가정합니다. 모델 옆의 값은 그 규칙대로 동작하도록 예제 코드를 고쳐 실행한 결과입니다. 모델의 출력을 실제와 같은 순서의 줄끼리 비교해 어느 줄에서 달라지는지로 배제합니다.
+
+### 결과 표
+
+예제마다 출력 줄을 `|`로 이은 결과입니다. 칸은 모두 예제를 실제로 실행한 결과와 같습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 3행의 `a.union(m)`로 `[1,2,3]`이고, 2번째 줄 `TypeError`는 5행의 `a.union([5])`가 낸 오류를 7행이 찍은 것입니다. 3번째 줄 `2`는 9행의 `a.size`로 `union` 뒤에도 `a`가 그대로라는 뜻이고, 4번째 줄은 11행의 `[1,2,4]`입니다.
+
+모델 1A(for...of 모델)는 인수를 `for...of`로 돈다고 보는 모델입니다. 1행 앞에 `iterUnion(s, o)`(`s`를 담은 새 Set에 `o`를 `for...of`로 돌며 값을 `add`한 결과)를 두고 3·5·11행의 `a.union(`을 `iterUnion(a, `로 바꿔 실행한 값 `[1,2,[3,"x"],[1,"y"]] | [1,2,5] | 2` 다음 11행에서 `TypeError`입니다. `Map`을 `for...of`로 돌면 엔트리가 나오므로 1번째 줄이 `[1,2,[3,"x"],[1,"y"]]`인데 실제 출력의 1번째 줄은 `[1,2,3]`이므로 배제됩니다.
+
+모델 1B(Set 검사 모델)는 인수가 `Set`인지 검사한다고 보는 모델입니다. 같은 세 곳을 `Set` 인스턴스가 아니면 `TypeError`를 던지는 `setUnion(`으로 바꿔 실행하면 3행의 `Map`에서 바로 `TypeError`가 나서 출력이 없습니다. 실제 출력은 1번째 줄이 `[1,2,3]`이므로 배제됩니다.
+
+모델 1C(a에 더하는 모델)는 `union`이 `a`에 값을 더한다고 보는 모델입니다. 같은 세 곳을 `a`에 `add`하는 `addUnion(`으로 바꿔 실행한 값 `[1,2,3] | TypeError | 3 | [1,2,3,4]`입니다. 2번째 줄까지는 같지만 3번째 줄이 `3`인데 실제 출력의 3번째 줄은 `2`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 9행으로 `union`이 `size`, `has`, `keys`를 모두 읽고 `keys`만 불렀다는 로그입니다. 2번째 줄은 12행으로 `difference`가 세 프로퍼티를 읽고 `has 1 / has 2`를 불렀다는 로그입니다. 3번째 줄 `TypeError`는 14행의 `keys: 1`이 호출할 수 없는 값이라 난 오류이고, 4번째 줄 `TypeError`는 19행에서 `size`가 없어 난 오류입니다.
+
+모델 2A(분기 프로퍼티만 읽는 모델)는 메서드가 자기 분기에 필요한 프로퍼티만 읽는다고 보는 모델입니다. 1행 앞에 `union`은 `keys`만, `difference`는 `size`와 분기가 고른 `has` 또는 `keys`만 읽는 `lazyUnion(`·`lazyDiff(`를 두고, 8·19행의 `a.union(`을 `lazyUnion(a, `로, 11·14행의 `a.difference(`를 `lazyDiff(a, `로 바꿔 실행한 값 `get keys / keys | get size / get has / has 1 / has 2`입니다(3·4번째 줄 없음). 1번째 줄이 `get keys / keys`인데 실제 출력의 1번째 줄은 `get size / get has / get keys / keys`이므로 배제됩니다.
+
+모델 2B(size가 없으면 0 모델)는 `size`가 없으면 0으로 본다고 보는 모델입니다. 19행의 `a.union({ has()`를 `a.union({ size: 0, has()`로 바꿔 실행한 값 `get size / get has / get keys / keys | get size / get has / get keys / has 1 / has 2 | TypeError`입니다. 19행에서 오류가 나지 않아 4번째 줄이 없는데 실제 출력은 4번째 줄 `TypeError`가 있으므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 10행의 `a.difference(setLike(10))`입니다. 결과 `[1,3]`과 `has 1 / has 2 / has 3`이 한 줄에 찍혔습니다. 원소 수 3이 `size` 10보다 크지 않아 `has`를 세 번 불렀고, `has(v)`가 참인 2가 빠졌습니다. 2번째 줄 `[1,3] keys`는 12행의 `a.difference(setLike(1))`로, 3이 1보다 커서 `keys`만 불렀고 `keys`가 낸 2가 빠졌습니다.
+
+모델 3A(늘 has 모델)는 `difference`가 늘 `has`로 묻는다고 보는 모델입니다. 앞에 `hasDiff(s, o)`를 두고 10·12행의 `a.difference(`를 `hasDiff(a, `로 바꿔 실행한 값 `[1,3] has 1 / has 2 / has 3 | [1,3] has 1 / has 2 / has 3`입니다. 2번째 줄이 `[1,3] has 1 / has 2 / has 3`인데 실제 출력의 2번째 줄은 `[1,3] keys`이므로 배제됩니다.
+
+모델 3B(늘 keys 모델)는 늘 `keys`를 돈다고 보는 모델입니다. 앞에 `keysDiff(s, o)`를 두고 같은 두 곳을 `keysDiff(a, `로 바꿔 실행한 값 `[1,3] keys | [1,3] keys`입니다. 1번째 줄이 `[1,3] keys`인데 실제 출력의 1번째 줄은 `[1,3] has 1 / has 2 / has 3`이므로 배제됩니다.
+
+모델 3C(반대 분기 모델)는 인수가 크면 `keys`를 돈다고 보는 모델입니다. 앞에 `revDiff(s, o)`(원소 수가 `size` 이하이면 `keys`, 아니면 `has`)를 두고 같은 두 곳을 `revDiff(a, `로 바꿔 실행한 값 `[1,3] keys | [1,3] has 1 / has 2 / has 3`입니다. 1번째 줄이 `[1,3] keys`인데 실제 출력의 1번째 줄은 `[1,3] has 1 / has 2 / has 3`이므로 배제됩니다.
+
+모델 3D(keys로 개수를 재는 모델)는 `keys`로 실제 값의 개수를 구해 그것과 비교한다고 보는 모델입니다. 앞에 `countDiff(s, o)`(`[...o.keys()].length`를 구해 원소 수와 비교)를 두고 같은 두 곳을 `countDiff(a, `로 바꿔 실행한 값 `[1,3] keys / keys | [1,3] keys / keys`입니다. 1번째 줄이 `[1,3] keys / keys`인데 실제 출력의 1번째 줄은 `[1,3] has 1 / has 2 / has 3`이므로 배제됩니다. 인수의 `size`가 10이어도 `keys`가 값을 하나만 내므로 이 모델에서는 `keys` 쪽으로 가기 때문입니다.
+
+### 예제 4
+
+출력 1번째 줄은 2행으로 인수 `new Set([3, 2])`(`size` 2)가 `keys` 쪽이라 `[3,2]`입니다. 2번째 줄은 3행으로 인수의 `size`가 4라 `has` 쪽이고 원래 Set의 순서인 `[2,3]`입니다. 3번째 줄 `[1,2] [1,2]`는 4행으로, 앞은 `keys` 쪽, 뒤는 `has` 쪽인데 결과가 같습니다. 이 줄은 `difference`가 두 분기에서 같은 순서라는 대조이며 아래 어느 모델도 배제하지 않습니다. 4번째 줄 `[3,1,2,0]`은 5행의 `union`입니다.
+
+모델 4A(늘 원래 Set 순서 모델)는 `intersection`이 늘 원래 Set의 순서라고 보는 모델입니다. 앞에 `thisInter(s, o)`(원래 Set을 돌며 `o.has`로 거름)를 두고 2·3행의 `a.intersection(`을 `thisInter(a, `로 바꿔 실행한 값 `[2,3] | [2,3] | [1,2] [1,2] | [3,1,2,0]`입니다. 1번째 줄이 `[2,3]`인데 실제 출력의 1번째 줄은 `[3,2]`이므로 배제됩니다.
+
+모델 4B(늘 인수 순서 모델)는 `intersection`이 늘 인수의 순서라고 보는 모델입니다. 앞에 `otherInter(s, o)`(`o.keys()`를 돌며 `s.has`로 거름)를 두고 같은 두 곳을 `otherInter(a, `로 바꿔 실행한 값 `[3,2] | [3,2] | [1,2] [1,2] | [3,1,2,0]`입니다. 2번째 줄이 `[3,2]`인데 실제 출력의 2번째 줄은 `[2,3]`이므로 배제됩니다.
+
+모델 4C(union은 인수 값 먼저 모델)는 `union`이 인수의 값을 먼저 둔다고 보는 모델입니다. 5행의 `new Set([3, 1]).union(new Set([2, 1, 0]))`을 `new Set([...new Set([2, 1, 0]), ...new Set([3, 1])])`로 바꿔 실행한 값 `[3,2] | [2,3] | [1,2] [1,2] | [2,1,0,3]`입니다. 4번째 줄이 `[2,1,0,3]`인데 실제 출력의 4번째 줄은 `[3,1,2,0]`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄 `false []`는 10행의 `isSubsetOf`로, 원소 수 2가 `size` 1보다 커서 `has`를 부르지 않았습니다. 2번째 줄은 12행으로 `size`가 2라 `has 1`, `has 2`를 불러 `true`입니다. 3번째 줄 `false []`는 14행의 `isSupersetOf`로, 원소 수 2가 `size` 3보다 작아 `keys`를 부르지 않았습니다.
+
+모델 5A(size를 보지 않는 모델)는 크기를 보지 않고 끝까지 확인한다고 보는 모델입니다. 앞에 `allSub(s, o)`(원래 Set의 값이 모두 `o.has`인지 확인)와 `allSup(s, o)`(`o.keys()`의 값이 모두 `s.has`인지 확인)를 두고, 10·12행의 `a.isSubsetOf(`를 `allSub(a, `로, 14행의 `a.isSupersetOf(`를 `allSup(a, `로 바꿔 실행한 값 `true ["has 1","has 2"] | true ["has 1","has 2"] | true ["keys"]`입니다. 1번째 줄이 `true [...]`인데 실제 출력의 1번째 줄은 `false []`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="Set 메서드의 인수는 Set이어야 한다(또는 이터러블이면 된다)">
+
+인수는 `size`·`has`·`keys`를 가진 객체면 됩니다(예제 1). `Map`이나 직접 만든 객체는 받고, 배열은 이터러블이어도 `size`가 없어 `TypeError`입니다. 인수가 `Set`이어야 한다고 보면(모델 1B) 3행의 `Map`에서 바로 오류가 나고, 이터러블이면 된다고 보면(모델 1A) 배열도 받아들입니다.
+
+</Callout>
+
+<Callout type="misconception" title="메서드는 자기가 쓰는 메서드만 인수에서 읽는다">
+
+메서드는 쓰지 않는 프로퍼티까지 `size`, `has`, `keys` 순서로 읽고 검사합니다(예제 2). `union`도 `has`를 읽고, `difference`는 `has` 쪽으로 가도 `keys`를 읽어 함수인지 검사합니다. 분기에 필요한 것만 읽는다고 보면 모델 2A처럼 3번째와 4번째 줄의 `TypeError`가 사라집니다.
+
+</Callout>
+
+<Callout type="misconception" title="difference는 인수의 실제 원소 수를 세어 작은 쪽을 돈다">
+
+`difference`·`intersection`·`isDisjointFrom`이 비교하는 것은 원래 Set의 원소 수와 GetSetRecord가 읽은 `size` 값입니다(예제 3). 원소가 3개인 `a`에서는 `keys`가 값을 하나만 내는 객체도 `size`가 10이면 `has` 쪽으로 갑니다. `keys`로 개수를 세어 비교한다고 보면 모델 3D처럼 첫 줄이 `keys`로 바뀝니다. 크기가 같을 때는 `has` 쪽입니다.
+
+</Callout>
+
+<Callout type="misconception" title="intersection의 결과는 늘 원래 Set의 순서다">
+
+`intersection`의 순서는 어느 쪽을 돌았느냐에 따라 달라집니다(예제 4). `has` 쪽이면 원래 Set의 순서이고, `keys` 쪽이면 `keys`의 순서입니다. 늘 원래 Set의 순서라고 보면 모델 4A처럼 첫 줄이 `[2,3]`이 되지만 실제는 `[3,2]`입니다.
+
+</Callout>
