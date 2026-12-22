@@ -131,6 +131,7 @@ import {
   SUPER_PROPERTY_ASSIGNMENT_PATH,
   ARRAY_JOIN_PATH,
   REGEXP_LOOKAROUND_PATH,
+  REGEXP_WORD_BOUNDARY_PATH,
   GENERATOR_FINALLY_PATH,
   MICROTASK_QUEUE_PATH,
   PROMISE_STATIC_METHODS_PATH,
@@ -1500,6 +1501,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 정규식 전방·후방 탐색', async ({ page }) => {
       await page.goto(REGEXP_LOOKAROUND_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: 정규식 단어 경계', async ({ page }) => {
+      await page.goto(REGEXP_WORD_BOUNDARY_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

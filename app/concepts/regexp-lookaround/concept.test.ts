@@ -716,6 +716,7 @@ describe('메타', () => {
       'string-replace-split',
       'match-all',
       'array-join',
+      'regexp-word-boundary',
     ])
   })
 
@@ -740,6 +741,7 @@ describe('메타', () => {
       ['문자열 replace와 split 개념에서 다룹니다', 'string-replace-split'],
       ['게으른 수량자 개념에서', 'lazy-quantifiers'],
       ['정규식 캡처 그룹 개념에서 다룹니다', 'regexp-capture-groups'],
+      ['정규식 단어 경계 개념에서 다룹니다', 'regexp-word-boundary'],
     ]
     for (const [name, slug] of byName) {
       expect(s, name).toContain(name)

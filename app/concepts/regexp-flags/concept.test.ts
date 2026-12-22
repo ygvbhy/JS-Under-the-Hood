@@ -705,6 +705,7 @@ describe('메타와 본문 조건', () => {
       'property-attributes',
       'prototype-chain',
       'regexp-capture-groups',
+      'regexp-word-boundary',
     ])
   })
 
