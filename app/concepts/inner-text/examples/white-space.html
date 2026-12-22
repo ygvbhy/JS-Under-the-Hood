@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="box">
+  가   나
+  <b>다</b>
+</div>
+<script>
+const box = document.getElementById('box');
+console.log(JSON.stringify(box.textContent));
+console.log(JSON.stringify(box.innerText));
+box.style.whiteSpace = 'pre';
+console.log(box.innerText === box.textContent);
+</script>
+</body>
+</html>

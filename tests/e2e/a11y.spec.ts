@@ -58,6 +58,7 @@ import {
   ITERATOR_HELPERS_PATH,
   GROUP_BY_PATH,
   SET_METHODS_PATH,
+  INNER_TEXT_PATH,
   TAGGED_TEMPLATES_PATH,
   AUTOMATIC_SEMICOLON_INSERTION_PATH,
   MUTATION_OBSERVER_PATH,
@@ -959,6 +960,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: Set 집합 메서드', async ({ page }) => {
       await page.goto(SET_METHODS_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: innerText와 textContent', async ({ page }) => {
+      await page.goto(INNER_TEXT_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

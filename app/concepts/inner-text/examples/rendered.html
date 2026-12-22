@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="box">보임<span style="display: none">숨김</span><b style="text-transform: uppercase">abc</b></div>
+<script>
+const box = document.getElementById('box');
+console.log(JSON.stringify(box.textContent));
+console.log(JSON.stringify(box.innerText));
+box.children[0].style.display = 'inline';
+console.log(JSON.stringify(box.innerText));
+</script>
+</body>
+</html>

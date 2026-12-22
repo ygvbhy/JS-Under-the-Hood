@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="box"></div>
+<script>
+const box = document.getElementById('box');
+box.textContent = '가\n나';
+console.log(box.childNodes.length, JSON.stringify(box.innerText));
+box.innerText = '가\n나';
+console.log(box.childNodes.length, box.children.length);
+console.log(JSON.stringify(box.innerText), JSON.stringify(box.textContent));
+</script>
+</body>
+</html>

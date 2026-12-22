@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="a">가<span style="opacity: 0">나</span>다</div>
+<div id="b">가<span style="visibility: hidden">나<b style="visibility: visible">다</b></span></div>
+<div id="c" style="visibility: hidden">가</div>
+<script>
+for (const id of ['a', 'b', 'c']) {
+  console.log(JSON.stringify(document.getElementById(id).innerText));
+}
+</script>
+</body>
+</html>

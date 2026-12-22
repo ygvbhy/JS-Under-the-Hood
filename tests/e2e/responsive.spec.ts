@@ -67,6 +67,7 @@ import {
   ITERATOR_HELPERS_PATH,
   GROUP_BY_PATH,
   SET_METHODS_PATH,
+  INNER_TEXT_PATH,
   TAGGED_TEMPLATES_PATH,
   AUTOMATIC_SEMICOLON_INSERTION_PATH,
   MUTATION_OBSERVER_PATH,
@@ -1717,6 +1718,17 @@ test(`${SET_METHODS_PATH}: Set 집합 메서드 가로 스크롤이 없다`, asy
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${INNER_TEXT_PATH}: innerText와 textContent 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(INNER_TEXT_PATH)
+  await waitForHydration(page)
+  await expect(page.getByRole('region', { name: /예제 결과 표/ }).first()).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${FUNCTION_NAME_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(FUNCTION_NAME_PATH)
   await waitForHydration(page)
@@ -2597,7 +2609,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(122)
+  await expect(page.getByRole('article')).toHaveCount(123)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
