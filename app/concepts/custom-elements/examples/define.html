@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+class Card extends HTMLElement {}
+function make() {
+  try {
+    return new Card().localName;
+  } catch (e) {
+    return e.name;
+  }
+}
+console.log(make());
+const early = document.createElement('x-card');
+console.log(early instanceof HTMLElement, early instanceof Card);
+customElements.define('x-card', Card);
+console.log(make());
+console.log(document.createElement('x-card') instanceof Card, early instanceof Card);
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="p"></div>
+<div id="q"></div>
+<script>
+class Card extends HTMLElement {
+  constructor() {
+    super();
+    console.log('constructor');
+  }
+  connectedCallback() {
+    console.log('connected', this.parentNode.id);
+  }
+  disconnectedCallback() {
+    console.log('disconnected', this.isConnected);
+  }
+}
+customElements.define('x-card', Card);
+const el = new Card();
+document.createElement('div').append(el);
+console.log('div');
+document.getElementById('p').append(el);
+console.log('p');
+document.getElementById('q').append(el);
+console.log('q');
+el.remove();
+</script>
+</body>
+</html>

@@ -157,7 +157,7 @@ Chromium은 이 목록의 `base`, `basefont`, `bgsound`, `noframes`, `title`에�
 ### 이 페이지가 다루지 않는 것
 
 - 선언적 Shadow DOM(`shadowrootmode` 등). 브라우저가 문서를 파싱하다가 이 어트리뷰트를 보고 shadow root를 만들면, 그 `template`은 이 페이지의 설명과 다르게 처리되어 문서에 남지 않습니다. 확인용 코드로 문서에서 `<div><template shadowrootmode="open"><p>a</p></template></div>`를 파싱하면 `document.querySelectorAll('template').length`는 `0`이고, 같은 마크업을 `innerHTML`로 넣으면 `1`입니다.
-- `for` 어트리뷰트(content patching), contents 안의 사용자 정의 요소.
+- `for` 어트리뷰트(content patching). contents 안의 사용자 정의 요소는 [사용자 정의 요소](/concepts/custom-elements)에서 다룹니다.
 - XML 문서와 XSLT·XPath, `adoptNode`.
 - `src`가 있는 `script`와 module의 실행 순서.
 - Trusted Types와 새 HTML 삽입 메서드(`setHTML`, `appendHTML` 등), 성능.

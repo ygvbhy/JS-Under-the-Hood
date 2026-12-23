@@ -1985,6 +1985,23 @@ describe('프리렌더 (template-element)', () => {
   })
 })
 
+// custom-elements: 예제 결과 표·비교 표 region과 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (custom-elements)', () => {
+  const html = read('concepts/custom-elements/index.html')
+
+  it('표 region 2개가 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', '만드는 방법 비교 표']) {
+      expect(html).toMatch(
+        new RegExp(`aria-label="[^"]*${name}\\(좁은 화면에서는 가로로 스크롤할 수 있습니다\\)"`),
+      )
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(6)
+  })
+})
+
 // realm: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (realm)', () => {
   const html = read('concepts/realm/index.html')

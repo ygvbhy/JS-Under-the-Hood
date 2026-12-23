@@ -28,7 +28,7 @@
 | - | - | - | - | - | - | - |
 | 1 | 정규식 단어 경계: `/\b한글\b/`는 왜 '한글 공부'에서 매치되지 않을까 | 31장 RegExp(+ 책 범위 밖 유니코드 프로퍼티) | `/\bcat\b/.test('cat food')`는 true, `/\b한글\b/.test('한글 공부')`는 `u`를 붙여도 false, `/\B한글\B/.test('한글')`은 true, `'한글a'.search(/\b/)`는 2 | ecmascript | 297 (`regexp-lookaround` 296과 `symbol` 300 사이) | 완료 (제목은 "매치하지 않을까") |
 | 2 | template 요소: template 안의 요소는 왜 querySelector로 찾을 수 없을까 | 39장 DOM(+ 책 범위 밖) | `document.querySelectorAll('.x').length` 0, `t.childNodes.length` 0, `t.content`에서는 1. 복제해 넣으면 스크립트 실행 | browser | 378 (`dom-manipulation` 377과 `realm` 379 사이) | 완료 (제목은 "template 안에 적은 요소는 왜 document.querySelector로") |
-| 3 | 사용자 정의 요소: HTMLElement를 상속한 클래스는 왜 new하면 TypeError일까 | 책 범위 밖(25장 클래스, 39장 DOM 전제) | 등록 전 `new P()`는 TypeError, 등록하면 이미 있는 요소가 업그레이드되고 같은 객체로 남음. 파서가 만들 때 connectedCallback의 textContent는 `""` | browser | 395 (`prevent-default-stop-propagation` 390과 `timers` 400 사이) | 대기 |
+| 3 | 사용자 정의 요소: HTMLElement를 상속한 클래스는 왜 new하면 TypeError일까 | 책 범위 밖(25장 클래스, 39장 DOM 전제) | 등록 전 `new P()`는 TypeError, 등록하면 이미 있는 요소가 업그레이드되고 같은 객체로 남음. 파서가 만들 때 connectedCallback의 textContent는 `""` | browser | 395 (`prevent-default-stop-propagation` 390과 `timers` 400 사이) | 완료 (제목은 "왜 등록하기 전에 new하면") |
 | 4 | URLSearchParams: `q=a+b`를 읽으면 왜 '+'가 공백이 될까 | 책 범위 밖(21장 URI 함수, 43장 Ajax 전제) | `get('q')`는 `'a b'`, `decodeURIComponent('a+b')`는 `'a+b'`. `?q=a%20b`에 append하면 `?q=a+b&r=1` | browser | 447 (`abort-controller` 446과 `generator` 450 사이) | 대기 |
 | 5 | localStorage: 값을 바꾼 창에는 왜 storage 이벤트가 오지 않을까 | 책 범위 밖 | 바꾼 창 0회, 같은 출처 iframe에는 도착. `setItem('n', false)` 뒤 `typeof getItem('n')`은 string이고 조건문에서 참. 같은 값을 다시 넣으면 이벤트 없음 | browser | 448 (4번 뒤) | 대기 |
 
@@ -52,3 +52,4 @@
 - 2026-12-22: 로드맵 14 확정. 다음은 1번 정규식 단어 경계의 계획.
 - 2026-12-22: 1번 정규식 단어 경계 완료(계획: `regexp-word-boundary.md`). 백스페이스 함정(`[\b]`, 문자열의 `'\b'`)을 범위에 더했다. 다음은 2번 template 요소(시작 전 사용자 확인).
 - 2026-12-23: 2번 template 요소 완료(계획: `template-element.md`). `innerHTML`로 채운 script, img·`onclick`·클릭 리스너의 조건 차이, `cloneNode`와 `importNode`의 차이를 범위에 더했다. 다음은 3번 사용자 정의 요소(시작 전 사용자 확인).
+- 2026-12-23: 3번 사용자 정의 요소 완료(계획: `custom-elements.md`). 요소를 옮길 때의 콜백, 생성자에서 자식을 넣을 때의 결과 검사, template 안의 사용자 정의 요소를 범위에 더했다. 다음은 4번 URLSearchParams(시작 전 사용자 확인).

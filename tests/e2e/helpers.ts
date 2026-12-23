@@ -62,6 +62,7 @@ export const CLASSLIST_STYLE_SIMULATOR_NAME = 'classList와 style 시뮬레이�
 export const DOM_MANIPULATION_PATH = '/concepts/dom-manipulation'
 export const DOM_MANIPULATION_SIMULATOR_NAME = 'DOM 조작 시뮬레이터'
 export const TEMPLATE_ELEMENT_PATH = '/concepts/template-element'
+export const CUSTOM_ELEMENTS_PATH = '/concepts/custom-elements'
 export const GLOBAL_OBJECT_PATH = '/concepts/global-object'
 export const IIFE_MODULE_PATTERN_PATH = '/concepts/iife-module-pattern'
 export const CLASS_BASICS_PATH = '/concepts/class-basics'

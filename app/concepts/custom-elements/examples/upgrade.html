@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<x-card id="a">글</x-card>
+<script>
+const a = document.getElementById('a');
+a.memo = 1;
+const b = document.createElement('x-card');
+class Card extends HTMLElement {
+  constructor() {
+    super();
+    console.log('constructor', this === a);
+  }
+}
+console.log('define');
+customElements.define('x-card', Card);
+console.log('defined');
+console.log(a === document.getElementById('a'), a.memo, a instanceof Card, b instanceof Card);
+document.body.append(b);
+console.log(b instanceof Card);
+</script>
+</body>
+</html>

@@ -38,6 +38,7 @@ export const concept = {
     'live-html-collection',
     'event-propagation-delegation',
     'event-handler-scope',
+    'custom-elements',
   ],
   examples: [
     {
@@ -80,7 +81,7 @@ export const concept = {
   simplifications: [
     '예제와 확인용 코드의 결과는 Chromium에서 실행한 값이고, 설명의 근거는 2026-12-23에 받은 WHATWG HTML·DOM 표준입니다. 다른 브라우저는 확인하지 않았습니다.',
     '이 페이지의 "contents"는 표준 용어 template contents를 줄인 말입니다.',
-    '선언적 Shadow DOM(shadowrootmode 등), for 어트리뷰트(content patching), contents 안의 사용자 정의 요소, XML 문서와 XSLT·XPath, adoptNode, src가 있는 script와 module의 실행 순서, Trusted Types와 새 HTML 삽입 메서드(setHTML, appendHTML 등), 성능은 다루지 않습니다.',
+    '선언적 Shadow DOM(shadowrootmode 등), for 어트리뷰트(content patching), XML 문서와 XSLT·XPath, adoptNode, src가 있는 script와 module의 실행 순서, Trusted Types와 새 HTML 삽입 메서드(setHTML, appendHTML 등), 성능은 다루지 않습니다. contents 안의 사용자 정의 요소는 사용자 정의 요소 개념에서 다룹니다.',
     'cloneNode, 프래그먼트 삽입, 문맥에 따른 파싱은 DOM 조작 개념에서, innerHTML로 넣은 script는 script의 async와 defer 개념에서 다룹니다.',
     '파서 규칙은 본문에 적은 입력에 한정합니다. 삽입 모드 전체는 다루지 않습니다.',
     'base, basefont, bgsound, noframes, title이 표준과 다르게 처리되는 것은 2026-12-23에 Chromium 156과 Chrome 159에서 확인한 동작이며, 다른 버전에서는 달라질 수 있습니다.',

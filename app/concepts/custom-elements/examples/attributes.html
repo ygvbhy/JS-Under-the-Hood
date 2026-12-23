@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<x-card name="가" color="red"></x-card>
+<script>
+class Card extends HTMLElement {
+  static observedAttributes = ['name'];
+  constructor() {
+    super();
+    console.log('constructor');
+  }
+  connectedCallback() {
+    console.log('connected');
+  }
+  attributeChangedCallback(name, oldValue, newValue) {
+    console.log(name, oldValue, newValue);
+  }
+}
+customElements.define('x-card', Card);
+const el = document.querySelector('x-card');
+console.log('set');
+el.setAttribute('name', '가');
+el.setAttribute('color', 'blue');
+el.removeAttribute('name');
+console.log('end');
+</script>
+</body>
+</html>

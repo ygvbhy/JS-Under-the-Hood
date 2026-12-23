@@ -38,7 +38,7 @@ describe('메타 조건', () => {
     expect(concept.summary.length).toBeLessThanOrEqual(160)
   })
 
-  it('related가 정한 6개이고 본문 링크는 모두 related 안에 있다', () => {
+  it('related가 정한 7개이고 본문 링크는 모두 related 안에 있다', () => {
     expect(concept.related).toEqual([
       'dom-manipulation',
       'script-async-defer',
@@ -46,6 +46,7 @@ describe('메타 조건', () => {
       'live-html-collection',
       'event-propagation-delegation',
       'event-handler-scope',
+      'custom-elements',
     ])
     const links = [...mdx.matchAll(/\]\(\/concepts\/([a-z0-9-]+)\)/g)].map((m) => m[1])
     expect(links.length).toBeGreaterThan(0)

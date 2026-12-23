@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<x-card></x-card>
+<script>
+window.addEventListener('error', (event) => {
+  event.preventDefault();
+  console.log('error', event.error.name);
+});
+class Card extends HTMLElement {
+  constructor() {
+    super();
+    this.append('글');
+  }
+}
+customElements.define('x-card', Card);
+console.log(document.querySelector('x-card').childNodes.length);
+console.log(new Card().childNodes.length);
+try {
+  const el = document.createElement('x-card');
+  console.log(el instanceof Card, el.childNodes.length);
+} catch (e) {
+  console.log('catch', e.name);
+}
+</script>
+</body>
+</html>

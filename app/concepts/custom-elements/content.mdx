@@ -1,0 +1,363 @@
+import { creationRows, resultRows } from './tables'
+
+`class Card extends HTMLElement {}`만 쓰고 `new Card()`를 하면 `TypeError`가 납니다. `customElements.define('x-card', Card)`를 실행한 뒤에는 같은 `new Card()`가 `x-card` 요소를 돌려줍니다(예제 1). 이유는 `HTMLElement` 생성자에 있습니다. 이 생성자는 `new.target`(보통은 `new`를 붙여 부른 클래스)을 등록 목록에서 찾고, 없으면 `TypeError`를 던집니다.
+
+이 페이지는 [클래스 상속과 super](/concepts/class-inheritance)와 [DOM 조작](/concepts/dom-manipulation)을 이미 본 내용을 전제로 합니다. 여기서 "등록 목록"은 표준의 custom element registry를 풀어 쓴 말이고, 지금 문서의 등록 목록은 `customElements`로 다룹니다. "등록"은 `customElements.define`으로 이름과 클래스를 그 목록에 넣는 것입니다. 이렇게 등록해 쓰는 요소가 사용자 정의 요소(custom element)입니다. 예제 여섯 개와 표 둘로 확인합니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 그 자리에 적은 마크업과 코드를 담은 문서를 열어 실행한 것입니다.
+
+### HTMLElement 생성자는 등록 목록에서 클래스를 찾는다
+
+HTML 표준의 `HTMLElement` 생성자에는 다음 단계가 있습니다.
+
+> `Let definition be the item in registry's custom element definition set with constructor equal to NewTarget. If there is no such item, then throw a TypeError.`
+
+`class Card extends HTMLElement {}`처럼 생성자를 적지 않은 파생 클래스도 `new`로 부르면 부모 생성자인 `HTMLElement` 생성자가 실행됩니다. 등록하지 않았으면 이 단계에서 끝납니다. `class` 문법이나 `new`가 막는 것이 아니라 부모 생성자로 불린 `HTMLElement` 생성자가 `TypeError`를 던집니다. 파생 클래스의 생성자 본문은 시작됩니다. 확인용 코드로 생성자에 `console.log('start')`, `super()`, `console.log('end')`를 차례로 적고 등록 없이 `new`하면 `start`만 출력되고 `TypeError`가 납니다.
+
+등록된 클래스로 `new`하면 `HTMLElement` 생성자가 새 요소를 만듭니다. 이 요소의 태그 이름(`localName`)은 등록할 때 준 이름에서 옵니다. 예제 1에서 `new Card().localName`은 `x-card`입니다. `new.target`과 `super()`의 동작은 [Reflect.construct와 함수 프록시](/concepts/reflect-construct)와 [클래스 상속과 super](/concepts/class-inheritance)에서 다룹니다.
+
+`new HTMLElement()`는 등록과 무관하게 `TypeError`입니다. 등록 목록을 찾기 전에, `HTMLElement` 생성자의 첫 단계가 `new.target`이 `HTMLElement` 자신이면 `TypeError`를 던집니다. 확인용 코드로 `HTMLElement` 자체를 `define`으로 등록해도 `new HTMLElement()`는 `TypeError`입니다.
+
+등록된 `Card`를 상속했지만 자신은 등록하지 않은 `class Sub extends Card {}`는 등록 목록에 없으므로 `new Sub()`가 `TypeError`이고, `Sub`를 `x-sub`로 등록하면 만들어집니다. 이 페이지의 클래스는 `HTMLElement`를 바로 상속하거나 그런 클래스를 상속한 것입니다. 확인용 코드로 `class Para extends HTMLParagraphElement {}`를 이름만 주어 `x-para`로 등록하면, 등록은 되지만 `new Para()`는 `TypeError`입니다.
+
+### 이름과 클래스는 한 번씩만 등록한다
+
+`define`에 주는 이름은 소문자 `a`부터 `z` 중 하나로 시작하고, ASCII 대문자가 없고, `-`를 포함해야 합니다. `font-face`처럼 예약된 이름은 쓸 수 없습니다. 어기면 이름이 `SyntaxError`인 [DOMException](/concepts/dom-exception)이 납니다. 확인용 코드로 `define`에 `xcard`, `Card`, `card`, `x-Card`, `1-a`, `font-face`, `annotation-xml`을 주면 모두 `SyntaxError`이고, `x-`는 등록됩니다.
+
+이미 등록한 이름이나 이미 등록한 클래스를 다시 등록하면 `NotSupportedError`인 `DOMException`입니다.
+
+`define`은 콜백을 이때 한 번 읽습니다. 확인용 코드로 등록한 뒤에 `Card.prototype.connectedCallback`을 다른 함수로 바꿔도, 요소를 문서에 넣으면 처음의 콜백이 불립니다. `observedAttributes`는 `attributeChangedCallback`이 있을 때 `define`이 한 번 읽습니다. 확인용 코드에서 `observedAttributes` getter는 `attributeChangedCallback`이 없는 클래스를 등록하면 불리지 않고, 있는 클래스를 등록하면 한 번 불립니다.
+
+### 등록하면 문서에 있던 요소가 업그레이드된다
+
+등록 전에도 마크업의 `<x-card>`는 요소입니다. 확인용 코드로 등록 전의 `<x-card>`는 `constructor.name`이 `HTMLElement`이고, `-`가 없는 `<xcard>`는 `HTMLUnknownElement`입니다.
+
+`define`을 부르면 문서에 있는 그 이름의 요소에 대해 생성자가 `define` 안에서 실행됩니다. 이렇게 이미 있는 요소를 사용자 정의 요소로 만드는 것이 업그레이드(upgrade)입니다. 업그레이드에서 `super()`는 새 요소를 만들지 않습니다. `HTMLElement` 생성자가 이미 있던 요소의 프로토타입을 바꾸고 그 요소를 돌려주므로, `super()` 뒤의 `this`가 그 요소입니다. 예제 2의 `constructor true`와, 등록 전에 넣은 `memo` 프로퍼티가 남는 것이 이 때문입니다. 확인용 코드로 문서의 `<x-card>`의 프로토타입은 `define` 전에는 `HTMLElement.prototype`이고 뒤에는 `Card.prototype`입니다.
+
+`define` 전에 `createElement`로 만들고 문서에 넣지 않은 요소는 `define`만으로는 업그레이드되지 않습니다. 문서에 넣거나 `customElements.upgrade()`를 부를 때 업그레이드됩니다. 확인용 코드로 이런 요소는 `define` 뒤에도 `e instanceof Card`가 `false`이고, `customElements.upgrade(e)` 뒤에는 `true`이며 `isConnected`는 `false`입니다. 요소를 문서에 넣고 옮기는 것은 [DOM 조작](/concepts/dom-manipulation)에서 다룹니다.
+
+### 생성자가 볼 수 있는 것은 만드는 방법마다 다르다
+
+아래 표는 `<x-card a="1">글</x-card>`이 될 요소의 생성자에서 `childNodes.length`, `getAttribute('a')`, `isConnected`를 읽은 값입니다. `new Card()`부터 `document.importNode(t.content, true)`까지의 행은 등록한 뒤에 만드는 경우입니다. `new`와 `createElement`에는 마크업이 없으므로, 어트리뷰트와 자식은 돌려받은 뒤에 넣습니다. `-`는 어트리뷰트 `a`가 없다는 뜻이고, `t`는 이 마크업을 적은 `template`입니다. "등록 전에 만들어 등록 뒤 문서에 넣은 요소"는 `define` 전에 `setAttribute`와 `append`로 채운 것입니다. 여기서 "페이지의 HTML 파서"는 페이지를 불러오며 문서를 읽는 파서이고, `document.write`로 넣은 글자도 이 파서가 읽습니다. `innerHTML`이 쓰는 파서는 이와 다르게 동작합니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="만드는 방법 비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'만드는 방법'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'자식 수'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'어트리뷰트 a'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'isConnected'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {creationRows.map((row) => (
+          <tr key={row.method}>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.method}
+            </th>
+            <td className="border-border border px-3 py-2">{row.children}</td>
+            <td className="border-border border px-3 py-2">{row.attribute}</td>
+            <td className="border-border border px-3 py-2">{row.isConnected}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+페이지의 HTML 파서는 `template` 밖에서 등록된 이름의 요소를 만나면 요소를 만들며 생성자를 실행하고, 그다음에 어트리뷰트를 붙이고, 그다음에 삽입하고, 자식은 그 뒤에 읽습니다. 확인용 코드로 `observedAttributes`가 `['a']`인 클래스를 등록한 뒤에 `<x-card a="1">글</x-card>`을 적으면, 생성자에서는 자식 `0`개에 어트리뷰트가 없습니다. `attributeChangedCallback`에서는 자식 `0`개, `a`는 `1`, `isConnected`는 `false`이고, `connectedCallback`에서는 `isConnected`가 `true`가 되지만 자식은 아직 `0`개입니다(예제 3). `document.write`로 같은 마크업을 넣어도 같은 값입니다.
+
+지금 문서에 속한 요소에 넣는 `innerHTML`과 그런 요소의 `cloneNode(true)`는 자식까지 만든 뒤에 생성자가 실행됩니다. 여기서 "지금 문서에 속한"은 `ownerDocument`가 지금 문서라는 뜻이고, 문서에 연결되었는지와는 다릅니다. 연결되지 않은 요소에 `innerHTML`로 넣거나 연결되지 않은 원본을 복제해도 생성자는 실행됩니다. 확인용 코드로 연결되지 않은 `div` 안의 `<x-card a="1">글</x-card>`를 복제하면, 생성자에서 자식은 `1`개, `a`는 `1`, `isConnected`는 `false`입니다. 다만 `template`의 contents에 들어가는 요소의 생성자는 실행되지 않습니다. 다음 절에서 다룹니다.
+
+업그레이드에서는 그때까지 만들어진 자식을 읽을 수 있습니다. 끝 태그까지 읽은 요소라면 자식 전부이고, 요소 안쪽의 `script`가 등록하면 그때까지 읽은 앞부분뿐입니다. 확인용 코드로 `<x-card>`를 열고 그 안의 `script`에서 `define`한 뒤 `뒤글</x-card>`을 이어 적으면, 생성자와 `connectedCallback`에서 자식은 `script` 하나이고 파싱이 그 요소를 지난 뒤에는 `2`개입니다.
+
+표에서 생성자가 자식과 어트리뷰트를 읽은 것은 관찰을 위한 것입니다. 표준은 사용자 정의 요소를 작성할 때 생성자에서 어트리뷰트와 자식을 살펴보지 말라고 합니다. 마크업의 자식이 필요하면 등록하는 `script`를 그 요소 뒤에 둘 수 있습니다. 확인용 코드로 `connectedCallback`에서 자식 수를 출력하는 클래스를 `<x-card>글</x-card>` 뒤의 `script`에서 등록하면 `1`이 출력됩니다. 등록한 뒤에 나오는 요소는 위의 파서 순서를 따릅니다. `script`가 실행되는 시점의 DOM은 [script의 async와 defer](/concepts/script-async-defer)에서 다룹니다.
+
+### template contents 안에서는 업그레이드되지 않는다
+
+`template`의 contents는 지금 문서와 다른 문서에 속하고, 그 문서에는 등록 목록이 없습니다. 그래서 확인용 코드로 `<template>`에 적은 `<x-card>`는 `define` 뒤에도 `Card`의 인스턴스가 아닙니다. `t.innerHTML`로 채워도 같습니다. `document.implementation.createHTMLDocument('')`로 만든 문서의 `div`에 `innerHTML`로 넣은 `x-card`도 `Card`가 아닙니다.
+
+`t.content.cloneNode(true)`의 복제본도 아직 `Card`가 아니고, `document.body.append`로 문서에 넣으면 업그레이드됩니다. `document.importNode(t.content, true)`의 복제본은 지금 문서의 등록 목록을 쓰므로 넣지 않아도 바로 `Card`입니다. contents와 두 복제 방법은 [template 요소](/concepts/template-element)에서 다룹니다.
+
+### 콜백은 DOM API가 끝나기 직전에 실행된다
+
+`connectedCallback`처럼 요소에 생긴 일에 따라 불리는 콜백과 업그레이드를 표준은 custom element reactions라고 합니다. 표준은 이 동작의 효과를 이렇게 요약합니다.
+
+> `Effectively, they are delayed until "just before returning to user script".`
+
+`define`, `createElement`, `append`, `remove`, `setAttribute`, `innerHTML` 대입처럼 표준에 `[CEReactions]` 표시가 붙은 API는 원래 할 일을 마친 뒤, 호출한 코드로 돌아가기 직전에 그동안 쌓인 콜백과 업그레이드를 실행합니다. 페이지의 HTML 파서는 따로 동작합니다. 요소를 만들 때 생성자와 `attributeChangedCallback`이 실행되고, 삽입할 때 `connectedCallback`이 실행됩니다.
+
+`attributeChangedCallback`은 `observedAttributes`에 적은 이름에만 불리고, 같은 값을 다시 넣어도 불립니다. 업그레이드되는 요소에 처음부터 있던 어트리뷰트는 값이 `null`에서 바뀐 것으로 불립니다. 예제 4의 `Card`처럼 생성자에서 DOM API를 부르지 않으면, 관찰하는 어트리뷰트가 있고 문서에 연결된 요소의 업그레이드에서는 생성자, `attributeChangedCallback`, `connectedCallback`의 순서입니다. 문서에 연결되지 않은 요소를 `customElements.upgrade()`로 업그레이드하면 `connectedCallback`은 불리지 않습니다.
+
+문서에 연결된 자리에서 연결된 다른 자리로 `append`해 옮기면 `disconnectedCallback`과 `connectedCallback`이 이어서 불립니다. 둘 다 `append`가 끝나기 직전에 실행되므로, 이때의 `disconnectedCallback`에서 `this.isConnected`는 `true`입니다(예제 5). 같은 부모에 다시 `append`해도 두 콜백이 불립니다. 연결되지 않은 부모에서 연결되지 않은 부모로 옮기면 콜백이 없고, 문서에 연결된 자리에서 연결되지 않은 부모로 옮기면 `disconnectedCallback`만 불리며 `isConnected`는 `false`입니다.
+
+`connectedCallback`은 여러 번 불릴 수 있으므로, 한 번만 할 일은 그 안에서 이미 했는지 확인해야 합니다.
+
+### 생성자에서 자식과 어트리뷰트를 넣지 않는다
+
+`createElement`와 페이지의 HTML 파서는 생성자를 바로 실행한 뒤 결과를 검사합니다. 어트리뷰트나 자식, 부모가 있으면 `NotSupportedError`인 `DOMException`을 보고하고, 대신 `HTMLUnknownElement`를 만듭니다. 이 오류는 `createElement`를 호출한 쪽에 던져지지 않으므로 `try`와 `catch`에 걸리지 않습니다. 보고(report)되는 오류는 전역 `error` 이벤트로 나옵니다. [잡히지 않은 예외](/concepts/uncaught-exceptions)에서 다룹니다.
+
+이 페이지에서 본 방법 가운데 이 검사는 `createElement`와 페이지의 HTML 파서에만 있습니다. `new`와 업그레이드에는 없습니다. `innerHTML`로 넣은 요소와 복제본도 업그레이드되는 경로입니다.
+
+확인용 코드의 결과는 이렇습니다. 생성자에서 `this.setAttribute('a', '1')`을 하는 클래스는 `new`로 만들면 `a`가 `1`이고, `createElement`로 만들면 오류가 보고되고 `HTMLUnknownElement`가 나옵니다. 생성자에서 `this.append('자')`를 하는 클래스를 등록한 뒤 페이지에 `<x-card>글</x-card>`을 적으면, 오류가 보고되고 그 요소는 `HTMLUnknownElement`이며 글자는 `글`입니다. 같은 클래스의 요소를 `div`의 `innerHTML`로 넣으면 `Card`가 되고 글자는 `글자`입니다. `insertAdjacentHTML`로 넣은 요소도 그 클래스의 인스턴스입니다.
+
+표준의 작성 요구 조건은 생성자에서 어트리뷰트나 자식을 만들지 말고, 이런 일은 되도록 `connectedCallback`으로 미루라고 합니다.
+
+### 이 페이지가 다루지 않는 것
+
+- 기존 태그를 확장하는 방식(`extends` 옵션과 `is`).
+- Shadow DOM, 폼 연결 요소와 `ElementInternals`.
+- `adoptedCallback`, `connectedMoveCallback`과 `moveBefore`.
+- `whenDefined`, `new CustomElementRegistry()`와 `customelementregistry` 어트리뷰트.
+- 생성자가 던진 오류로 업그레이드가 실패한 요소, 접근성.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>`마다 첫 줄에 `"use strict";`를 붙여도 출력이 같습니다. `console.log`는 호스트 API입니다. 예제 6의 전역 `error` 리스너, `preventDefault()`, `e.name`은 결과를 보이는 도구로만 쓰며, [잡히지 않은 예외](/concepts/uncaught-exceptions)와 [DOMException](/concepts/dom-exception)에서 다룹니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: 등록 전과 뒤의 new
+
+```html file=./examples/define.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'TypeError / true false / TypeError / true false',
+    'TypeError / false false / x-card / true false',
+    'TypeError / true false / x-card / true false',
+    'x-card / true false / x-card / true false',
+    'TypeError / true false / x-card / true true',
+  ]}
+  answer={2}
+  explanation="등록 전의 new는 TypeError이고 등록 뒤에는 됩니다. 연결되지 않은 early는 등록해도 그대로입니다. 첫 번째 선택지는 HTMLElement를 상속한 클래스는 등록해도 new할 수 없다고 생각할 때, 두 번째는 등록 전의 요소는 HTMLElement가 아니라고 생각할 때, 네 번째는 등록하지 않아도 new할 수 있다고 생각할 때, 다섯 번째는 등록하면 연결되지 않은 요소도 바뀐다고 생각할 때 나옵니다."
+/>
+
+### 예제 2: 업그레이드
+
+```html file=./examples/upgrade.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'define / constructor false / defined / false 1 false false / constructor false / true',
+    'define / defined / true 1 false false / false / constructor true / constructor false',
+    'define / constructor true / constructor false / defined / true 1 true true / true',
+    'define / constructor true / defined / true 1 true false / constructor false / true',
+    'define / defined / true 1 false false / false',
+  ]}
+  answer={3}
+  explanation="define 안에서 문서에 있던 a만 업그레이드되고, b는 문서에 넣을 때 업그레이드됩니다. 첫 번째 선택지는 등록하면 새 요소로 바꿔 끼운다고 생각할 때, 두 번째는 업그레이드가 스크립트가 끝난 뒤라고 생각할 때, 세 번째는 연결되지 않은 요소도 바로 업그레이드된다고 생각할 때, 다섯 번째는 이미 만든 요소는 바뀌지 않는다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: 파서가 만드는 요소
+
+```html file=./examples/parser.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'constructor 1 / connected 1 / next / constructor 1 / connected 1 / 1',
+    'constructor 1 / connected 1 / next / constructor 0 / connected 0 / 1',
+    'constructor 1 / connected 1 / next / constructor 0 / connected 1 / 1',
+    'constructor 0 / connected 0 / next / constructor 0 / connected 0 / 1',
+    'next / constructor 0 / connected 0 / 1',
+  ]}
+  answer={1}
+  explanation="앞의 요소는 끝까지 읽은 뒤 업그레이드되어 자식이 있고, 뒤의 요소는 페이지의 HTML 파서가 자식보다 먼저 생성자와 connectedCallback을 실행합니다. 첫 번째 선택지는 파서가 자식까지 만든 뒤 생성자를 부른다고 생각할 때, 세 번째는 connectedCallback은 자식까지 만든 뒤 불린다고 생각할 때, 네 번째는 업그레이드에서도 자식이 없다고 생각할 때, 다섯 번째는 등록보다 앞에 있는 요소는 그대로라고 생각할 때 나옵니다."
+/>
+
+### 예제 4: 어트리뷰트 콜백
+
+```html file=./examples/attributes.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'constructor / name null 가 / color null red / connected / set / name 가 가 / color red blue / name 가 null / end',
+    'constructor / name null 가 / connected / set / name 가 null / end',
+    'constructor / connected / set / name 가 가 / name 가 null / end',
+    'constructor / connected / set / end / name null 가 / name 가 가 / name 가 null',
+    'constructor / name null 가 / connected / set / name 가 가 / name 가 null / end',
+  ]}
+  answer={4}
+  explanation="observedAttributes에 적은 name만 콜백을 부르고, 같은 값을 넣어도 불립니다. 첫 번째 선택지는 모든 어트리뷰트에 불린다고 생각할 때, 두 번째는 값이 달라질 때만 불린다고 생각할 때, 세 번째는 처음부터 있던 어트리뷰트에는 불리지 않는다고 생각할 때, 네 번째는 스크립트가 끝난 뒤 모아서 불린다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 옮길 때의 콜백
+
+```html file=./examples/move.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'constructor / div / connected p / p / disconnected true / connected q / q / disconnected false',
+    'constructor / div / connected p / p / q / disconnected false',
+    'constructor / div / constructor / connected p / p / disconnected true / constructor / connected q / q / disconnected false',
+    'constructor / connected  / div / connected p / p / disconnected true / connected q / q / disconnected false',
+    'constructor / div / connected p / p / disconnected false / connected q / q / disconnected false',
+  ]}
+  answer={0}
+  explanation="문서 안에서 옮기면 두 콜백이 append가 끝나기 직전에 이어서 불리고, 생성자는 다시 실행되지 않습니다. 두 번째 선택지는 옮길 때는 불리지 않는다고 생각할 때, 세 번째는 문서에 넣을 때마다 생성자가 다시 실행된다고 생각할 때, 네 번째는 연결되지 않은 요소에 넣어도 connectedCallback이 불린다고 생각할 때, 다섯 번째는 disconnectedCallback이 떼어 낸 직후 불린다고 생각할 때 나옵니다."
+/>
+
+### 예제 6: 생성자에서 넣은 자식
+
+```html file=./examples/constructor-children.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '1 / 1 / true 1',
+    '1 / 1 / catch NotSupportedError',
+    '1 / 1 / error NotSupportedError / false 0',
+    '1 / 1 / true 0',
+    '1 / 1 / error NotSupportedError / true 1',
+  ]}
+  answer={2}
+  explanation="업그레이드와 new에는 검사가 없고, createElement는 오류를 보고한 뒤 Card가 아닌 요소를 돌려줍니다. 첫 번째 선택지는 어디서나 자식이 생긴다고 생각할 때, 두 번째는 createElement가 오류를 던진다고 생각할 때, 네 번째는 자식만 버려지고 Card로 만들어진다고 생각할 때, 다섯 번째는 오류가 보고되어도 Card로 만들어진다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 줄로 배제합니다. "배제됩니다"는 표준과 Chromium에 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 14행입니다. `make`가 9행에서 `new Card()`를 하면 부모 생성자로 불린 `HTMLElement` 생성자가 등록 목록에서 `Card`를 찾지 못해 `TypeError`를 던지고, `catch`가 그 이름을 돌려줍니다. 출력 2번째 줄은 16행입니다. 15행에서 만든 `early`는 `HTMLElement`의 인스턴스이지만 `Card`의 인스턴스는 아닙니다. 출력 3번째 줄은 17행에서 등록한 뒤의 18행으로, 태그 이름은 등록한 `x-card`입니다. 출력 4번째 줄은 19행입니다. 새로 만든 요소는 `Card`이고, 문서에 넣지 않은 `early`는 그대로입니다.
+
+- 등록해도 `new`할 수 없다는 모델은 출력 3번째 줄이 `TypeError`이므로 배제됩니다.
+- 등록하지 않아도 `new`할 수 있다는 모델은 출력 1번째 줄이 `x-card`이므로 배제됩니다.
+- 등록하면 연결되지 않은 요소도 바뀐다는 모델은 출력 4번째 줄이 `true true`이므로 배제됩니다.
+- 등록 전의 요소는 `HTMLElement`가 아니라는 모델은 출력 2번째 줄이 `false false`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 16행의 `define`입니다. 출력 2번째 줄은 17행의 `define` 호출 안에서 13행이 출력한 것입니다. 문서에 있던 `a`를 업그레이드하므로 `HTMLElement` 생성자가 `a`를 돌려주고 `this === a`가 `true`입니다. 출력 3번째 줄은 18행입니다. 출력 4번째 줄은 19행입니다. `a`는 여전히 같은 요소이고 8행에서 넣은 `memo`가 남아 있으며 `Card`의 인스턴스가 됩니다. 9행에서 만든 `b`는 아직 아닙니다. 출력 5번째 줄은 20행의 `append`가 `b`를 업그레이드하며 13행이 출력한 것이고, 출력 6번째 줄은 21행입니다.
+
+- 새 요소로 바꿔 끼운다는 모델은 출력 2번째 줄이 `constructor false`이므로 배제됩니다.
+- 스크립트가 끝난 뒤 업그레이드한다는 모델은 출력 2번째 줄이 `defined`이므로 배제됩니다.
+- 연결되지 않은 요소도 바로 업그레이드한다는 모델은 출력 3번째 줄이 `constructor false`이므로 배제됩니다.
+- 이미 만든 요소는 바뀌지 않는다는 모델은 출력 2번째 줄이 `defined`이므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄과 2번째 줄은 16행의 `define`이 5행의 요소를 업그레이드하며 10행과 13행이 출력한 것입니다. 끝 태그까지 읽은 요소라 자식이 `1`개입니다. 출력 3번째 줄은 17행의 `next`입니다. 출력 4번째 줄과 5번째 줄은 페이지의 HTML 파서가 19행의 요소를 만들 때입니다. 생성자와 `connectedCallback`이 자식을 읽기 전에 실행되어 `0`입니다. 출력 6번째 줄은 21행으로, 파서가 지나간 뒤에는 자식이 `1`개입니다.
+
+- 파서가 자식까지 만든 뒤 생성자를 부른다는 모델은 출력 4번째 줄이 `constructor 1`이므로 배제됩니다.
+- `connectedCallback`은 자식까지 만든 뒤 불린다는 모델은 출력 5번째 줄이 `connected 1`이므로 배제됩니다.
+- 업그레이드에서도 자식이 없다는 모델은 출력 1번째 줄이 `constructor 0`이므로 배제됩니다.
+- 등록보다 앞에 있는 요소는 그대로라는 모델은 출력 1번째 줄이 `next`이므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄부터 3번째 줄은 20행의 `define`이 5행의 요소를 업그레이드한 결과입니다. 생성자가 11행을 출력하고, 처음부터 있던 `name`이 17행에서 `null`에서 `가`로 바뀐 것으로 출력되고, 14행이 출력합니다. `color`는 8행의 `observedAttributes`에 없습니다. 출력 4번째 줄은 22행의 `set`입니다. 출력 5번째 줄은 23행에서 같은 값 `가`를 다시 넣어 불린 것입니다. 24행의 `color` 대입은 출력이 없습니다. 출력 6번째 줄은 25행의 `removeAttribute`로 새 값이 `null`이고, 출력 7번째 줄은 26행의 `end`입니다.
+
+- 모든 어트리뷰트에 불린다는 모델은 출력 3번째 줄이 `color null red`이므로 배제됩니다.
+- 값이 달라질 때만 불린다는 모델은 출력 5번째 줄이 `name 가 null`이므로 배제됩니다.
+- 처음부터 있던 어트리뷰트에는 불리지 않는다는 모델은 출력 2번째 줄이 `connected`이므로 배제됩니다.
+- 스크립트가 끝난 뒤 모아서 불린다는 모델은 출력 2번째 줄이 `connected`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄은 21행의 `new Card()`가 11행을 출력한 것입니다. 22행은 연결되지 않은 `div`에 넣으므로 콜백이 없어, 출력 2번째 줄은 23행의 `div`입니다. 출력 3번째 줄은 24행의 `append`로 문서에 연결되며 14행이 출력한 것이고, 출력 4번째 줄은 25행입니다. 26행은 문서에 연결된 자리에서 연결된 다른 자리로 옮깁니다. 출력 5번째 줄과 6번째 줄은 `append`가 끝나기 직전에 17행과 14행이 차례로 출력한 것이라 `isConnected`가 `true`입니다. 출력 7번째 줄은 27행이고, 출력 8번째 줄은 28행의 `remove`가 17행을 출력한 것으로 `false`입니다. 11행은 처음 한 번만 출력됩니다.
+
+- 옮길 때는 불리지 않는다는 모델은 출력 5번째 줄이 `q`이므로 배제됩니다.
+- 문서에 넣을 때마다 생성자가 다시 실행된다는 모델은 출력 3번째 줄이 `constructor`이므로 배제됩니다.
+- 연결되지 않은 요소에 넣어도 불린다는 모델은 출력 2번째 줄이 `connected` 뒤에 빈칸이 있는 줄이므로 배제됩니다.
+- `disconnectedCallback`은 떼어 낸 직후 불린다는 모델은 출력 5번째 줄이 `disconnected false`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 18행입니다. 17행의 `define`이 5행의 요소를 업그레이드하며 14행이 자식을 넣었고, 업그레이드에는 결과 검사가 없습니다. 출력 2번째 줄은 19행으로, `new`에도 검사가 없습니다. 출력 3번째 줄은 21행의 `createElement`에서 옵니다. 생성자가 자식을 넣었으므로 `NotSupportedError`가 보고되어 7행의 리스너가 9행을 출력합니다. 출력 4번째 줄은 22행입니다. `createElement`는 예외를 던지지 않고 `HTMLUnknownElement`를 돌려주므로 `false 0`이며, 24행의 `catch`는 실행되지 않습니다.
+
+- 어디서나 자식이 생긴다는 모델은 출력 3번째 줄이 `true 1`이므로 배제됩니다.
+- `createElement`가 오류를 던진다는 모델은 출력 3번째 줄이 `catch NotSupportedError`이므로 배제됩니다.
+- 자식만 버려지고 `Card`로 만들어진다는 모델은 출력 3번째 줄이 `true 0`이므로 배제됩니다.
+- 오류가 보고되어도 `Card`로 만들어진다는 모델은 출력 4번째 줄이 `true 1`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="HTMLElement는 new할 수 없으니 상속한 클래스도 new할 수 없다">
+
+`new HTMLElement()`는 `TypeError`이지만, `HTMLElement`를 상속해 등록한 클래스는 `new`할 수 있습니다(예제 1).
+
+</Callout>
+
+<Callout type="misconception" title="등록하면 요소가 새 요소로 바뀐다">
+
+업그레이드는 이미 있던 요소의 프로토타입을 바꿉니다. 같은 요소이고, 전에 넣은 프로퍼티도 남습니다(예제 2).
+
+</Callout>
+
+<Callout type="misconception" title="connectedCallback에서는 항상 자식을 읽을 수 있다">
+
+등록한 뒤에 페이지의 HTML 파서가 만드는 요소는, `connectedCallback`이 불릴 때 자식이 아직 없습니다. 끝까지 읽은 요소를 나중에 업그레이드할 때는 있습니다(예제 3).
+
+</Callout>
+
+<Callout type="misconception" title="connectedCallback은 한 번만 불린다">
+
+문서 안에서 옮기면 `disconnectedCallback`에 이어 `connectedCallback`이 다시 불립니다(예제 5).
+
+</Callout>
