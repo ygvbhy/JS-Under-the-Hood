@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const child = document.body.appendChild(document.createElement('iframe')).contentWindow;
+const theirs = child.localStorage;
+child.addEventListener('storage', (e) => {
+  console.log(JSON.stringify([e.key, e.oldValue, e.newValue]));
+});
+localStorage.setItem('n', '1');
+localStorage.setItem('n', 1);
+localStorage.setItem('n', '2');
+localStorage.removeItem('none');
+localStorage.removeItem('n');
+localStorage.setItem('a', '1');
+localStorage.setItem('b', '2');
+localStorage.clear();
+localStorage.clear();
+console.log('end', theirs.length);
+</script>
+</body>
+</html>

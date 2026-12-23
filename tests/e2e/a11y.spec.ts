@@ -48,6 +48,7 @@ import {
   TEMPLATE_ELEMENT_PATH,
   CUSTOM_ELEMENTS_PATH,
   URL_SEARCH_PARAMS_PATH,
+  LOCAL_STORAGE_PATH,
   GLOBAL_OBJECT_PATH,
   IIFE_MODULE_PATTERN_PATH,
   CLASS_BASICS_PATH,
@@ -2008,6 +2009,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
         }
         await expect(next).toBeDisabled()
       }
+    })
+
+    test('개념 페이지: localStorage', async ({ page }) => {
+      await page.goto(LOCAL_STORAGE_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
     })
 
     test('개념 페이지: URLSearchParams', async ({ page }) => {

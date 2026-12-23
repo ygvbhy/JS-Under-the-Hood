@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+localStorage.theme = 'dark';
+console.log(localStorage.getItem('theme'), localStorage.theme);
+console.log(localStorage.getItem('none'), localStorage.none);
+localStorage.setItem('length', '10');
+console.log(localStorage.length, localStorage.getItem('length'));
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return e.name;
+  }
+}
+console.log(parse(localStorage.getItem('none')), parse(localStorage.none));
+</script>
+</body>
+</html>

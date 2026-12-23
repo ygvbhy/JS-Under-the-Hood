@@ -2017,6 +2017,26 @@ describe('프리렌더 (url-search-params)', () => {
   })
 })
 
+// local-storage: 예제 결과 표·비교 표 region과 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (local-storage)', () => {
+  const html = read('concepts/local-storage/index.html')
+
+  it('표 region 4개가 HTML에 있다', () => {
+    for (const name of [
+      '예제 결과 표',
+      '이벤트를 받는 문서 표',
+      '이벤트를 보내는 호출 표',
+      '넣은 값과 읽은 값 표',
+    ]) {
+      expect(html).toContain(`aria-label="${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)"`)
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(6)
+  })
+})
+
 // realm: 정리표·결과 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (realm)', () => {
   const html = read('concepts/realm/index.html')

@@ -1,0 +1,476 @@
+import { documentRows, eventRows, resultRows, valueRows } from './tables'
+
+출처가 같은 탭 두 개가 `localStorage`를 함께 쓸 때 한 탭에서 값을 바꾸면, 다른 탭의 `storage` 리스너는 불리는데 값을 바꾼 창의 리스너는 불리지 않습니다. 저장이 실패한 것은 아닙니다. 값을 바꾼 창에서도 새 값이 읽힙니다.
+
+HTML 표준은 `storage` 이벤트를 보낼 대상에서 값을 바꾼 `Storage` 객체를 뺍니다. 탭 대신 같은 탭 안의 iframe을 써서 확인할 수 있습니다(예제 1). 이 페이지는 이벤트가 오는 곳과 오지 않는 호출, 넣은 값과 읽은 값을 예제 여섯 개와 표로 확인합니다.
+
+## 동작 원리
+
+이 페이지에서 "창"은 `window` 객체 하나를 말합니다. 탭에 연 문서와 그 안의 iframe은 창을 하나씩 따로 가집니다. 이 절의 "확인용 코드"는 Chromium에서 `http://example.test/` 문서를 열고 실행한 코드입니다.
+
+### localStorage 객체는 창마다 따로이고, 저장한 값은 출처가 같으면 함께 쓴다
+
+출처(origin)는 `http://example.test` 같은 주소의 스킴, 호스트, 포트를 합한 것입니다. 창마다 `localStorage`가 돌려주는 `Storage` 객체가 따로 있고, 출처가 같은 창의 객체들은 같은 저장 값을 봅니다. 그래서 바깥 창의 `localStorage`와 iframe 창의 `localStorage`를 `===`로 비교하면 `false`인데, 한쪽에 넣은 값은 양쪽에서 읽힙니다(예제 1). 창마다 전역 객체와 내장 객체가 따로인 것은 [realm](/concepts/realm)에서 다룹니다.
+
+페이지를 새로고침해도 `localStorage`와 `sessionStorage`의 값은 남습니다. 표준은 `localStorage`의 저장소를 여러 창에 걸치고 지금 세션이 끝난 뒤에도 남는 저장소로 설명합니다. 다만 브라우저가 저장한 값을 지울 수 있습니다.
+
+`sessionStorage`의 값은 같은 탭 안에서 출처가 같은 창끼리 함께 씁니다. 같은 출처라도 주소로 직접 연 다른 탭과는 나누지 않습니다. 확인용 코드에서 `noopener` 없이 `window.open`으로 연 탭은 연 창의 `sessionStorage`를 복사한 값을 가지고 시작했고, `noopener`를 준 탭에는 그 값이 없었습니다.
+
+`sandbox="allow-scripts"`만 준 iframe의 문서처럼 출처가 불투명한(opaque) 문서에서는 `localStorage` 프로퍼티에 접근하는 것만으로 이름이 `SecurityError`인 [DOMException](/concepts/dom-exception)이 던져집니다. `getItem`을 부르기 전입니다. 확인용 코드에서 `typeof localStorage`도 같은 오류를 던졌습니다.
+
+### storage 이벤트는 값을 바꾼 Storage 객체를 뺀 나머지에 온다
+
+HTML 표준은 저장 값이 바뀌면 이벤트를 보낼 `Storage` 객체들을 다음과 같이 정합니다.
+
+> `Let remoteStorages be all Storage objects excluding storage whose:`
+>
+> - `type is storage's type`
+> - `relevant settings object's origin is same origin with storage's relevant settings object's origin`
+>
+> `and, if type is "session", whose relevant settings object's associated Document's node navigable's traversable navigable is thisDocument's node navigable's traversable navigable.`
+
+여기서 `storage`는 값을 바꾼 `Storage` 객체이고, `thisDocument`는 그 객체가 속한 창의 문서입니다. 나머지 객체 가운데 종류(`local`인지 `session`인지)가 같고 출처가 같은 것이 대상이고, `session`이면 같은 탭이어야 한다는 조건이 더해집니다. 대상 객체마다 그 객체의 창에 `storage` 이벤트가 갑니다.
+
+아래 표는 `http://example.test/`를 연 창이 자기 `localStorage`와 `sessionStorage`로 값을 바꿨을 때, 문서마다 값이 읽히는지와 이벤트가 오는지를 확인용 코드로 본 것입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="이벤트를 받는 문서 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'문서'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'localStorage 값'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'localStorage 변경의 이벤트'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'sessionStorage 값'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'sessionStorage 변경의 이벤트'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {documentRows.map((row) => (
+          <tr key={row.document}>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.document}
+            </th>
+            <td className="border-border border px-3 py-2">{row.localValue}</td>
+            <td className="border-border border px-3 py-2">{row.localEvent}</td>
+            <td className="border-border border px-3 py-2">{row.sessionValue}</td>
+            <td className="border-border border px-3 py-2">{row.sessionEvent}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+두 저장소의 변경은 같은 `storage` 이벤트로 옵니다. 두 저장소에 같은 이름의 키가 있으면 `key`만으로는 가릴 수 없으므로, 이벤트 `e`의 `e.storageArea`가 이벤트를 받는 창의 `localStorage`와 같은 객체인지 봅니다. 리스너 함수가 그 창의 코드라면 `e.storageArea === localStorage`입니다. 이 페이지의 예제처럼 바깥 창에서 만든 함수를 iframe 창에 등록했다면, 함수 안의 `localStorage`는 바깥 창의 객체라서 `localStorage`를 바꾼 이벤트에도 이 비교가 `false`입니다. 이때는 `e.storageArea === child.localStorage`로 비교합니다.
+
+어느 창에 이벤트가 오지 않는지는 코드를 실행한 창으로 정해지지 않습니다. 바깥 창의 코드가 iframe 창의 `localStorage`로 값을 바꾸면, 빠지는 것은 iframe의 `Storage` 객체이고 이벤트는 바깥 창에 옵니다(예제 2).
+
+값을 바꾼 창에서도 화면을 고치는 것처럼 할 일이 있으면, `storage` 이벤트를 기다리지 말고 `setItem` 뒤에 그 일을 하는 함수를 직접 부릅니다.
+
+### 값이 달라질 때만 이벤트가 온다
+
+표준에서 저장 값을 바꾸는 메서드는 바꿀 것이 없으면 이벤트를 보내기 전에 끝납니다.
+
+- `setItem`은 키에 저장된 값이 새 값(문자열로 바꾼 뒤)과 같으면 끝납니다.
+- `removeItem`은 그 키가 없으면 끝납니다.
+- `clear`는 저장된 것이 없으면 끝납니다. 저장된 것이 있으면 모두 지우고 `key`, `oldValue`, `newValue`가 모두 `null`인 이벤트를 한 번 보냅니다(예제 3).
+
+아래 표는 확인용 코드로 바깥 창이 호출하고 그 안의 iframe 창이 받은 것입니다. "저장된 값" 열은 호출 전의 항목을 `[키, 값]` 쌍의 배열로 적었고, 뒤의 세 열은 이벤트의 값을 JSON 표기로 적었습니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="이벤트를 보내는 호출 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'저장된 값'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'호출'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'key'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'oldValue'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'newValue'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {eventRows.map((row) => (
+          <tr key={row.stored + row.call}>
+            <td className="border-border border px-3 py-2">{row.stored}</td>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.call}
+            </th>
+            {row.event ? (
+              <>
+                <td className="border-border border px-3 py-2">{row.event.key}</td>
+                <td className="border-border border px-3 py-2">{row.event.oldValue}</td>
+                <td className="border-border border px-3 py-2">{row.event.newValue}</td>
+              </>
+            ) : (
+              <td colSpan={3} className="border-border border px-3 py-2">
+                이벤트 없음
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+### 이벤트를 받을 때는 값이 또 바뀌어 있을 수 있다
+
+`storage` 이벤트는 값을 바꾼 자리에서 바로 발생하지 않습니다. 이벤트를 보내는 일이 받는 창의 태스크로 들어가고, 리스너는 그 태스크에서 불립니다. 태스크가 언제 실행되는지는 [이벤트 루프와 태스크 큐](/concepts/event-loop)에서 다룹니다.
+
+같은 탭의 같은 출처 iframe은 값을 바꾼 코드와 이벤트 루프를 함께 씁니다. 그래서 이 iframe은 그 코드를 실행한 태스크가 끝난 뒤에 이벤트를 받습니다. 값을 두 번 연달아 바꾸면 이벤트는 두 번 오고, 첫 이벤트를 받을 때 `getItem`은 이미 둘째 값을 돌려줍니다(예제 4).
+
+출처가 같은 다른 탭은 그 코드가 끝나기 전에 받을 수도 있습니다. 확인용 코드는 `setItem`을 두 번 부르고 각 호출 뒤에 300ms 동안 반복문을 돌렸습니다. 주소로 직접 연 다른 탭은 코드가 끝나기 전에 두 이벤트를 받았고, 첫 이벤트를 받을 때 `getItem`은 첫째 값이었습니다. Chromium 156과 Chrome 159에서 본 결과입니다. 같은 확인에서 `noopener` 없이 `window.open`으로 연 탭은 코드가 끝난 뒤에 받았고, `noopener`를 준 탭은 끝나기 전에 받았습니다.
+
+이 차이는 이벤트 루프를 함께 쓰는지에서 옵니다. HTML 표준에서 `noopener` 없이 `window.open`으로 연 탭은 연 창과 같은 그룹(browsing context group)에 들어가고, 같은 그룹에서 출처가 같은 창들은 이벤트 루프를 함께 씁니다. 주소로 직접 연 탭과 `noopener`를 준 탭은 그룹이 달라 이벤트 루프도 따로입니다. 문서가 `Cross-Origin-Opener-Policy` 헤더를 쓰면 그룹이 달라질 수 있습니다. 이벤트 루프가 따로여도 끝나기 전에 받는다는 보장은 없습니다. 브라우저가 두 이벤트 루프를 한 스레드에서 번갈아 돌리면 코드가 끝난 뒤에 받을 수 있습니다.
+
+이벤트의 `newValue`는 그 변경의 새 값이고, `getItem`은 읽는 때의 값입니다. 그래서 둘은 다를 수 있습니다.
+
+### 넣은 값은 문자열이 된다
+
+`setItem`의 키와 값은 문자열로 바뀝니다(ECMAScript의 ToString). 아래 표는 확인용 코드로 값을 `setItem`에 그대로 넣은 결과와, `JSON.stringify`로 바꿔 넣고 `JSON.parse`로 읽은 결과입니다. 마지막 열의 `SyntaxError`와 `TypeError`는 그 오류가 난다는 뜻입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="넣은 값과 읽은 값 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'넣은 값'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'읽은 문자열'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'if에서'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'JSON으로 넣고 읽은 값'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {valueRows.map((row) => (
+          <tr key={row.value}>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.value}
+            </th>
+            <td className="border-border border px-3 py-2">{row.read}</td>
+            <td className="border-border border px-3 py-2">{row.condition}</td>
+            <td className="border-border border px-3 py-2">{row.json}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+`false`를 넣으면 읽은 값은 문자열 `"false"`입니다. 비어 있지 않은 문자열은 조건에서 참이 됩니다. 이 변환은 [암묵적 타입 변환](/concepts/type-coercion)에서 다룹니다.
+
+타입을 되살리려면 `JSON.stringify`로 넣고 `JSON.parse`로 읽는 방법이 있습니다. 표에서 보듯 모든 값이 돌아오지는 않습니다. `NaN`은 `null`이 되고, `undefined`는 읽을 때 `SyntaxError`가 나며, BigInt는 넣을 때 `JSON.stringify`가 `TypeError`를 던집니다. 그 규칙은 [JSON](/concepts/json)에서 다룹니다.
+
+객체를 넣으면 그 객체를 문자열로 바꾼 결과가 저장됩니다. 예제 5의 `{ name: 'kim' }`은 `[object Object]`가 되어 내용이 남지 않습니다. 확인용 코드에서 배열 `[1, 2]`는 `1,2`, 정규식 `/a+/`는 `/a+/`, `toString`이 `'kept'`를 돌려주는 객체는 `kept`가 되었습니다. 저장되는 것은 넣을 때 만든 문자열이므로, 그 뒤에 원래 객체를 바꿔도 저장된 값은 그대로입니다(예제 5). 값이 심벌이면 문자열로 바꿀 수 없어 `TypeError`입니다.
+
+### getItem과 점으로 읽기
+
+`localStorage.theme`처럼 점으로도 저장한 값을 읽을 수 있습니다. 없는 키를 읽은 결과는 다릅니다. `getItem`은 `null`을 돌려줍니다. 점으로 읽으면, 그 이름이 `localStorage`의 프로토타입 체인에도 없을 때 `undefined`입니다. `JSON.parse`에 넘기면 차이가 드러납니다. `JSON.parse(null)`은 `null`이고, `JSON.parse(undefined)`는 `SyntaxError`입니다(예제 6). 예제 6은 이 오류를 `try`와 `catch`로 받습니다. [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+`length`, `getItem`처럼 프로토타입 체인에 이미 있는 이름을 점으로 읽으면, 같은 이름의 키가 저장되어 있어도 저장한 값이 아니라 프로토타입 체인의 프로퍼티가 읽힙니다. `getItem('length')`는 저장한 값을 돌려줍니다(예제 6). 확인용 코드의 빈 저장소에서도 `typeof localStorage.toString`은 `function`이고 `getItem('toString')`은 `null`이었습니다.
+
+프로토타입 체인에 이미 있는 이름에 점으로 대입하면 표준과 Chromium의 결과가 다릅니다. `Storage` 같은 객체의 `[[Set]]`을 정한 Web IDL 표준대로면 값이 저장됩니다. Chromium 156과 Chrome 159에서는 저장되지 않았습니다. 저장된 것이 없는 상태에서 `localStorage.length = 'L'`을 실행하면 `length`는 `0`이고 `getItem('length')`는 `null`이었습니다. strict mode에서는 이 대입이 `TypeError`였습니다. `localStorage.getItem = 'G'`는 메서드를 가려서, 그 뒤의 `localStorage.getItem('x')`가 `TypeError`였습니다. 저장할 때는 `setItem`을 씁니다.
+
+`for...in`으로 `localStorage`를 순회하면 저장한 키뿐 아니라 `getItem`, `length` 같은 이름도 나옵니다. 확인용 코드에서 `n` 하나를 저장했을 때 `Object.keys(localStorage)`는 `["n"]`이었습니다. 여기에 `setItem('length', 'x')`로 하나를 더 저장하면 `length`는 `2`인데 `Object.keys`는 여전히 `["n"]`입니다. Web IDL 표준대로면 프로토타입 체인에 이미 있는 이름과 겹치는 키는 `Object.keys`에 나오지 않습니다. Chromium 156과 Chrome 159에서는 `length`라는 키는 빠졌지만, `setItem('getItem', 'x')`와 `setItem('toString', 'x')`로 저장한 키는 `Object.keys`에 나왔습니다.
+
+저장한 키를 빠짐없이 얻으려면 `i`를 `0`부터 `length - 1`까지 늘리며 `key(i)`를 부릅니다. 확인용 코드에서 `length`, `getItem`, `toString`, `n`을 저장하면 네 키가 모두 나왔습니다. 저장소를 바꾸면 키의 순서가 달라질 수 있으므로, 부르는 동안에는 저장소를 바꾸지 않습니다. 순서는 이 페이지에서 다루지 않습니다.
+
+### 저장할 수 없으면 QuotaExceededError
+
+`setItem`은 값을 저장할 수 없으면 `QuotaExceededError`를 던집니다. 저장 가능한 양의 한도는 브라우저가 정합니다. 확인용 코드에서 `'old'`가 저장된 키에 `6 * 1024 * 1024`글자 문자열을 넣으면 `QuotaExceededError`가 났고, 그 키의 값은 `'old'` 그대로였습니다. `QuotaExceededError`는 `DOMException`을 잇는 파생 인터페이스입니다.
+
+### 이 페이지가 다루지 않는 것
+
+- 저장할 수 있는 양의 정확한 크기.
+- 사생활 보호 모드.
+- 브라우저가 저장한 값을 지우는 때.
+- 다른 사이트 안에 넣은 iframe의 저장소(저장소 분할).
+- 뒤로·앞으로 가기를 위해 보관한 문서(bfcache)의 이벤트.
+- 여러 탭이 동시에 읽고 쓸 때의 경쟁.
+- `window.open`으로 연 탭의 `sessionStorage` 상세.
+- 키의 순서.
+- `StorageEvent`를 직접 만들기.
+- 쿠키와 IndexedDB.
+- 보안 조언.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>`마다 첫 줄에 `"use strict";`를 붙여도 출력이 같습니다. `localStorage`, `storage` 이벤트, `console.log`는 호스트 API입니다.
+
+예제는 저마다 `localStorage`가 비어 있는 상태에서 실행했습니다. 저장한 값은 새로고침해도 남으므로, 같은 출처에서 예제를 다시 실행하면 출력이 달라질 수 있습니다. 예제 1을 새로고침하면 이미 `dark`가 저장되어 있어 이벤트가 오지 않고, 출력은 `false dark dark` 한 줄입니다.
+
+예제 1부터 4까지의 `child`는 `src` 없이 만든 iframe의 창입니다. 이 iframe의 문서는 바깥 문서와 출처가 같습니다. 출력에는 바깥 창의 스크립트에 있는 `console.log`가 남긴 줄이 모입니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "결과와 이유"에 적는 행 번호는 예제 파일의 행 번호입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: 값을 바꾼 창과 그 안의 iframe
+
+```html file=./examples/other-window.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'false dark dark / parent theme null dark / iframe theme null dark',
+    'iframe theme null dark / false dark dark',
+    'false dark dark',
+    'false dark dark / iframe theme null dark',
+    'false dark null',
+    'true dark dark / iframe theme null dark',
+  ]}
+  answer={3}
+  explanation="이벤트는 값을 바꾼 바깥 창의 Storage 객체를 빼고 iframe 창에 옵니다. iframe 창의 리스너는 지금 스크립트가 끝난 뒤에 불립니다. 첫 번째 선택지는 값을 바꾼 창에도 온다고 생각할 때, 두 번째는 리스너가 setItem 안에서 바로 불린다고 생각할 때, 세 번째는 같은 탭의 iframe에는 오지 않는다고 생각할 때, 다섯 번째는 iframe은 저장소를 따로 가진다고 생각할 때, 여섯 번째는 두 창의 localStorage가 같은 객체라고 생각할 때 나옵니다."
+/>
+
+### 예제 2: iframe의 localStorage로 바꾸기
+
+```html file=./examples/via-frame.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'false dark dark / iframe theme null dark',
+    'false dark dark / parent theme null dark',
+    'false dark dark / parent theme null dark / iframe theme null dark',
+    'false dark dark',
+    'false null dark',
+  ]}
+  answer={1}
+  explanation="값을 바꾼 것은 iframe의 Storage 객체라서 이벤트는 바깥 창에 옵니다. 첫 번째 선택지는 코드를 실행한 창에는 오지 않는다고 생각할 때, 세 번째는 두 창 모두에 온다고 생각할 때, 네 번째는 두 창 모두에 오지 않는다고 생각할 때, 다섯 번째는 iframe의 localStorage에 넣은 값은 iframe만 읽는다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: 이벤트가 오지 않는 호출
+
+```html file=./examples/changes.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'end 0 / ["n",null,"1"] / ["n","1","1"] / ["n","1","2"] / ["n","2",null] / ["a",null,"1"] / ["b",null,"2"] / [null,null,null]',
+    'end 0 / ["n",null,"1"] / ["n","1","2"] / ["none",null,null] / ["n","2",null] / ["a",null,"1"] / ["b",null,"2"] / [null,null,null]',
+    'end 0 / ["n",null,"1"] / ["n","1","2"] / ["n","2",null] / ["a",null,"1"] / ["b",null,"2"] / ["a","1",null] / ["b","2",null]',
+    'end 0 / ["n",null,"1"] / ["n","1","2"] / ["n","2",null] / ["a",null,"1"] / ["b",null,"2"] / [null,null,null] / [null,null,null]',
+    'end 0 / ["n",null,"1"] / ["n","1","2"] / ["n","2",null] / ["a",null,"1"] / ["b",null,"2"] / [null,null,null]',
+  ]}
+  answer={4}
+  explanation="값이 달라지지 않는 호출에는 이벤트가 없고, clear는 key가 null인 이벤트를 한 번 보냅니다. 첫 번째 선택지는 setItem을 부를 때마다 이벤트가 온다고 생각할 때, 두 번째는 없는 키를 지워도 이벤트가 온다고 생각할 때, 세 번째는 clear가 지운 키마다 이벤트를 보낸다고 생각할 때, 네 번째는 빈 저장소에 clear를 불러도 이벤트가 온다고 생각할 때 나옵니다."
+/>
+
+### 예제 4: 두 번 연달아 바꾸기
+
+```html file=./examples/stale.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'end 2 / null 1 2 / 1 2 2',
+    'end 2 / null 2 2 / 1 2 2',
+    'end 2 / null 1 1 / 1 2 2',
+    'end 2 / null 2 2',
+  ]}
+  answer={0}
+  explanation="이벤트는 변경마다 하나씩 오고, newValue는 그 변경의 값이며 getItem은 읽는 때의 값입니다. 두 번째 선택지는 newValue가 이벤트를 받을 때의 값이라고 생각할 때, 세 번째는 getItem이 그 이벤트를 일으킨 때의 값을 준다고 생각할 때, 네 번째는 연달아 바꾸면 이벤트가 하나로 합쳐진다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 넣은 값은 문자열이 된다
+
+```html file=./examples/strings.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'boolean no no / {"name":"kim"} / {"name":"kim"}',
+    'string no no / [object Object] / {"name":"kim"}',
+    'string yes no / [object Object] / {"name":"kim"}',
+    'string yes no / {"name":"kim"} / {"name":"kim"}',
+    'string yes no / [object Object] / {"name":"lee"}',
+  ]}
+  answer={2}
+  explanation="setItem에 넣은 값은 문자열이 되고, 저장한 뒤에 원래 객체를 바꿔도 저장한 문자열은 그대로입니다. 첫 번째 선택지는 넣은 값의 타입이 그대로 남는다고 생각할 때, 두 번째는 문자열 'false'가 조건에서 거짓이라고 생각할 때, 네 번째는 객체를 넣으면 JSON으로 바뀐다고 생각할 때, 다섯 번째는 저장한 뒤 객체를 바꾸면 저장한 값도 바뀐다고 생각할 때 나옵니다."
+/>
+
+### 예제 6: getItem과 점으로 읽기
+
+```html file=./examples/access.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'dark dark / undefined undefined / 2 10 / SyntaxError SyntaxError',
+    'dark dark / null undefined / 2 10 / null SyntaxError',
+    'dark dark / null null / 2 10 / null null',
+    'dark dark / null undefined / 10 10 / null SyntaxError',
+    'dark dark / null undefined / 1 null / null SyntaxError',
+  ]}
+  answer={1}
+  explanation="없는 키는 getItem으로 읽으면 null, 점으로 읽으면 undefined이고, length는 저장한 키의 수를 읽습니다. 첫 번째 선택지는 없는 키는 둘 다 undefined라고 생각할 때, 세 번째는 없는 키는 둘 다 null이라고 생각할 때, 네 번째는 length 키를 넣으면 length가 그 값이 된다고 생각할 때, 다섯 번째는 length 키는 저장되지 않는다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 줄로 배제합니다. "배제됩니다"는 표준과 Chromium에 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 13행입니다. 7행의 `mine`과 8행의 `theirs`는 서로 다른 객체라서 `false`이고, 두 객체는 같은 저장 값을 읽어 둘 다 `dark`입니다. 출력 2번째 줄은 9행입니다. 12행에서 바깥 창의 `Storage` 객체로 값을 바꿨으므로 11행에서 iframe 창에 등록한 리스너만 불리고, 10행에서 바깥 창에 등록한 리스너는 불리지 않습니다. 이벤트를 보내는 일은 태스크로 들어가므로 13행이 먼저 출력됩니다.
+
+- 값을 바꾼 창에도 온다는 모델은 출력 2번째 줄이 `parent theme null dark`이므로 배제됩니다.
+- 리스너가 `setItem` 안에서 바로 불린다는 모델은 출력 1번째 줄이 `iframe theme null dark`이므로 배제됩니다.
+- 같은 탭의 iframe에는 오지 않는다는 모델은 출력 2번째 줄이 없으므로 배제됩니다.
+- iframe은 저장소를 따로 가진다는 모델은 출력 1번째 줄이 `false dark null`이므로 배제됩니다.
+- 두 창의 `localStorage`는 같은 객체라는 모델은 출력 1번째 줄이 `true dark dark`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 13행입니다. 넣은 값은 두 창에서 모두 읽힙니다. 출력 2번째 줄은 9행입니다. 12행에서 `theirs`, 곧 iframe의 `Storage` 객체로 값을 바꿨으므로 바깥 창의 리스너가 불립니다. 값을 바꾼 코드는 바깥 창의 스크립트이지만 기준은 `Storage` 객체입니다.
+
+- 코드를 실행한 창에는 오지 않는다는 모델은 출력 2번째 줄이 `iframe theme null dark`이므로 배제됩니다.
+- 두 창 모두에 온다는 모델은 출력 3번째 줄이 `iframe theme null dark`이므로 배제됩니다.
+- 두 창 모두에 오지 않는다는 모델은 출력 2번째 줄이 없으므로 배제됩니다.
+- iframe의 `localStorage`에 넣은 값은 iframe만 읽는다는 모델은 출력 1번째 줄이 `false null dark`이므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 20행입니다. 이벤트를 보내는 일은 태스크로 들어가므로 이 줄이 먼저 출력되고, 그때 저장소는 비어 있습니다. 출력 2번째 줄부터 7번째 줄까지는 모두 9행입니다. 2번째는 11행이 만든 것이고, 3번째는 13행이 만든 것입니다. 그 사이의 12행은 숫자 `1`이 문자열 `'1'`이 되어 저장된 값과 같으므로 이벤트가 없습니다. 4번째는 15행이 만든 것이고, 14행은 없는 키를 지우므로 이벤트가 없습니다. 5번째와 6번째는 16행과 17행, 7번째는 18행의 `clear`가 만든 것입니다. 19행은 저장소가 비어 있어 이벤트가 없습니다.
+
+- `setItem`을 부를 때마다 이벤트가 온다는 모델은 출력 3번째 줄이 `["n","1","1"]`이므로 배제됩니다.
+- 없는 키를 지워도 이벤트가 온다는 모델은 출력 4번째 줄이 `["none",null,null]`이므로 배제됩니다.
+- `clear`는 지운 키마다 이벤트를 보낸다는 모델은 출력 7번째 줄이 `["a","1",null]`이므로 배제됩니다.
+- 빈 저장소에 `clear`를 불러도 이벤트가 온다는 모델은 출력 8번째 줄이 `[null,null,null]`이므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄은 13행입니다. 두 번의 `setItem`이 끝났으므로 값은 `2`입니다. 출력 2번째 줄과 3번째 줄은 9행입니다. 2번째 줄의 `oldValue`와 `newValue`는 11행의 변경에서 온 `null`과 `1`인데, 그때 읽은 `getItem`은 `2`입니다. 3번째 줄은 12행의 변경에서 온 `1`과 `2`이고, `getItem`도 `2`입니다.
+
+- `newValue`는 이벤트를 받을 때의 값이라는 모델은 출력 2번째 줄이 `null 2 2`이므로 배제됩니다.
+- `getItem`은 그 이벤트를 일으킨 때의 값을 준다는 모델은 출력 2번째 줄이 `null 1 1`이므로 배제됩니다.
+- 연달아 바꾸면 이벤트가 하나로 합쳐진다는 모델은 출력 2번째 줄이 `null 2 2`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄은 8행입니다. 읽은 값의 타입은 `string`입니다. 문자열 `'false'`는 조건에서 참이라 `yes`이고, `JSON.parse`가 만든 불리언 `false`는 `no`입니다. 출력 2번째 줄은 11행입니다. 10행에서 넣은 객체는 `[object Object]`라는 문자열이 되었습니다. 출력 3번째 줄은 14행입니다. 12행에서 저장한 JSON 문자열은 13행에서 원래 객체를 바꿔도 그대로입니다.
+
+- 넣은 값의 타입이 그대로 남는다는 모델은 출력 1번째 줄이 `boolean no no`이므로 배제됩니다.
+- 문자열 `'false'`는 조건에서 거짓이라는 모델은 출력 1번째 줄이 `string no no`이므로 배제됩니다.
+- 객체를 넣으면 JSON으로 바뀐다는 모델은 출력 2번째 줄이 `{"name":"kim"}`이므로 배제됩니다.
+- 저장한 뒤 객체를 바꾸면 저장한 값도 바뀐다는 모델은 출력 3번째 줄이 `{"name":"lee"}`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 7행입니다. 6행의 점 대입으로 저장한 값이 두 방법으로 읽힙니다. 출력 2번째 줄은 8행으로, 없는 키는 `getItem`이 `null`, 점이 `undefined`입니다. 출력 3번째 줄은 10행입니다. 9행에서 `length`라는 키를 저장해 키가 `theme`과 `length` 둘이 되었으므로 `length`는 `2`이고, `getItem('length')`는 `10`입니다. 출력 4번째 줄은 18행입니다. `JSON.parse(null)`은 `null`이고, `JSON.parse(undefined)`의 오류는 `parse` 함수가 이름 `SyntaxError`로 돌려줍니다.
+
+- 없는 키는 둘 다 `undefined`라는 모델은 출력 2번째 줄이 `undefined undefined`이므로 배제됩니다.
+- 없는 키는 둘 다 `null`이라는 모델은 출력 2번째 줄이 `null null`이므로 배제됩니다.
+- `length` 키를 넣으면 `length`가 그 값이 된다는 모델은 출력 3번째 줄이 `10 10`이므로 배제됩니다.
+- `length` 키는 저장되지 않는다는 모델은 출력 3번째 줄이 `1 null`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="storage 이벤트로 이 창의 변경도 알 수 있다">
+
+값을 바꾼 `Storage` 객체의 창에는 이 이벤트가 오지 않습니다. 이 창에서도 할 일이 있으면 `setItem` 뒤에 그 일을 하는 함수를 직접 부릅니다(예제 1, 예제 2).
+
+</Callout>
+
+<Callout type="misconception" title="setItem을 부르면 늘 이벤트가 온다">
+
+저장된 값과 새 값의 문자열이 같으면 이벤트가 없습니다(예제 3).
+
+</Callout>
+
+<Callout type="misconception" title="이벤트를 받으면 getItem은 newValue와 같다">
+
+`newValue`는 그 변경의 값이고 `getItem`은 읽는 때의 값입니다. 그 사이에 값이 또 바뀌면 둘이 다를 수 있습니다(예제 4).
+
+</Callout>
+
+<Callout type="misconception" title="localStorage에 false를 넣으면 false로 읽힌다">
+
+읽은 값은 문자열 `'false'`이고 조건에서 참입니다(예제 5).
+
+</Callout>

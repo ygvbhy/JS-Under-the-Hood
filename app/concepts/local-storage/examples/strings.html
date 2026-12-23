@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+localStorage.setItem('open', false);
+const open = localStorage.getItem('open');
+console.log(typeof open, open ? 'yes' : 'no', JSON.parse(open) ? 'yes' : 'no');
+const user = { name: 'kim' };
+localStorage.setItem('user', user);
+console.log(localStorage.getItem('user'));
+localStorage.setItem('user', JSON.stringify(user));
+user.name = 'lee';
+console.log(localStorage.getItem('user'));
+</script>
+</body>
+</html>

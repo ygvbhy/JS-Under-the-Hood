@@ -30,7 +30,7 @@
 | 2 | template 요소: template 안의 요소는 왜 querySelector로 찾을 수 없을까 | 39장 DOM(+ 책 범위 밖) | `document.querySelectorAll('.x').length` 0, `t.childNodes.length` 0, `t.content`에서는 1. 복제해 넣으면 스크립트 실행 | browser | 378 (`dom-manipulation` 377과 `realm` 379 사이) | 완료 (제목은 "template 안에 적은 요소는 왜 document.querySelector로") |
 | 3 | 사용자 정의 요소: HTMLElement를 상속한 클래스는 왜 new하면 TypeError일까 | 책 범위 밖(25장 클래스, 39장 DOM 전제) | 등록 전 `new P()`는 TypeError, 등록하면 이미 있는 요소가 업그레이드되고 같은 객체로 남음. 파서가 만들 때 connectedCallback의 textContent는 `""` | browser | 395 (`prevent-default-stop-propagation` 390과 `timers` 400 사이) | 완료 (제목은 "왜 등록하기 전에 new하면") |
 | 4 | URLSearchParams: `q=a+b`를 읽으면 왜 '+'가 공백이 될까 | 책 범위 밖(21장 URI 함수, 43장 Ajax 전제) | `get('q')`는 `'a b'`, `decodeURIComponent('a+b')`는 `'a+b'`. `?q=a%20b`에 append하면 `?q=a+b&r=1` | browser | 447 (`abort-controller` 446과 `generator` 450 사이) | 완료 |
-| 5 | localStorage: 값을 바꾼 창에는 왜 storage 이벤트가 오지 않을까 | 책 범위 밖 | 바꾼 창 0회, 같은 출처 iframe에는 도착. `setItem('n', false)` 뒤 `typeof getItem('n')`은 string이고 조건문에서 참. 같은 값을 다시 넣으면 이벤트 없음 | browser | 448 (4번 뒤) | 대기 |
+| 5 | localStorage: 값을 바꾼 창에는 왜 storage 이벤트가 오지 않을까 | 책 범위 밖 | 바꾼 창 0회, 같은 출처 iframe에는 도착. `setItem('n', false)` 뒤 `typeof getItem('n')`은 string이고 조건문에서 참. 같은 값을 다시 넣으면 이벤트 없음 | browser | 448 (4번 뒤) | 완료 |
 
 ## 결정 (2026-12-22, 사용자 확정)
 
@@ -54,3 +54,4 @@
 - 2026-12-23: 2번 template 요소 완료(계획: `template-element.md`). `innerHTML`로 채운 script, img·`onclick`·클릭 리스너의 조건 차이, `cloneNode`와 `importNode`의 차이를 범위에 더했다. 다음은 3번 사용자 정의 요소(시작 전 사용자 확인).
 - 2026-12-23: 3번 사용자 정의 요소 완료(계획: `custom-elements.md`). 요소를 옮길 때의 콜백, 생성자에서 자식을 넣을 때의 결과 검사, template 안의 사용자 정의 요소를 범위에 더했다. 다음은 4번 URLSearchParams(시작 전 사용자 확인).
 - 2026-12-23: 4번 URLSearchParams 완료(계획: `url-search-params.md`). 문자열로 이어 붙일 때 값이 깨지는 것, 주소 전체나 `URL` 객체를 넘기는 경우, URL과 이어진 것과 따로 만든 것의 차이를 범위에 더했다. 다음은 5번 localStorage(시작 전 사용자 확인).
+- 2026-12-23: 5번 localStorage 완료(계획: `local-storage.md`). iframe의 `localStorage`로 바꾸는 경우, 이벤트를 받는 시점과 이벤트 루프, 저장 실패, `sessionStorage`와의 차이, `storageArea`와 `key(i)`를 범위에 더했다. 로드맵 14를 모두 마쳤다. 다음 범위는 사용자에게 확인한다.

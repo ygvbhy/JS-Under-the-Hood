@@ -46,6 +46,7 @@ import {
   TEMPLATE_ELEMENT_PATH,
   CUSTOM_ELEMENTS_PATH,
   URL_SEARCH_PARAMS_PATH,
+  LOCAL_STORAGE_PATH,
   GLOBAL_OBJECT_PATH,
   IIFE_MODULE_PATTERN_PATH,
   CLASS_BASICS_PATH,
@@ -907,6 +908,17 @@ test(`${TEMPLATE_ELEMENT_PATH}: template 요소 가로 스크롤이 없다`, asy
 
 test(`${URL_SEARCH_PARAMS_PATH}: URLSearchParams 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(URL_SEARCH_PARAMS_PATH)
+  await waitForHydration(page)
+  await expect(page.getByRole('region', { name: /예제 결과 표/ }).first()).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
+test(`${LOCAL_STORAGE_PATH}: localStorage 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(LOCAL_STORAGE_PATH)
   await waitForHydration(page)
   await expect(page.getByRole('region', { name: /예제 결과 표/ }).first()).toBeVisible()
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
@@ -2663,7 +2675,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(127)
+  await expect(page.getByRole('article')).toHaveCount(128)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
