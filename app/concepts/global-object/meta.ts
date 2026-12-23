@@ -43,6 +43,7 @@ export const concept = {
     'realm',
     'number-string-conversion',
     'parseint-radix',
+    'url-search-params',
   ],
   examples: [
     {

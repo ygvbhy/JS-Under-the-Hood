@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const show = (text) => text.replaceAll(' ', '_');
+const word = 'C++ & D';
+console.log(show(new URLSearchParams('q=' + word).get('q')));
+console.log(show(new URLSearchParams('q=' + encodeURIComponent(word)).get('q')));
+const p = new URLSearchParams({ q: word });
+console.log(show(p.get('q')));
+console.log(p.toString());
+</script>
+</body>
+</html>

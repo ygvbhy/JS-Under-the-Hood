@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const p = new URLSearchParams('t=a&u=c&t=b');
+console.log(p.get('t'), JSON.stringify(p.getAll('t')), p.size);
+p.append('t', 'd');
+console.log(p.toString());
+p.set('t', 'x');
+console.log(p.toString());
+p.append('t', 'y');
+p.delete('t');
+console.log(p.get('t'), p.toString());
+</script>
+</body>
+</html>

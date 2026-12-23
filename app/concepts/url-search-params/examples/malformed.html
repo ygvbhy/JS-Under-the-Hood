@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const p = new URLSearchParams('q=100%&r=%zz&s=a%FFb');
+console.log(p.get('q'), p.get('r'));
+console.log(p.get('s').length, p.get('s').charCodeAt(1).toString(16));
+console.log(p.toString());
+function decode(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch (e) {
+    return e.name;
+  }
+}
+console.log(decode('100%'), decode('a%FFb'));
+</script>
+</body>
+</html>

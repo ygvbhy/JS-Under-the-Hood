@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const url = new URL('http://example.test/list?page=1');
+console.log(new URLSearchParams(url.href).get('page'), new URLSearchParams(url.search).get('page'));
+const copy = new URLSearchParams(url.search);
+copy.set('page', '2');
+console.log(url.search, copy.toString());
+const live = url.searchParams;
+url.search = '?page=3';
+console.log(live.get('page'), copy.get('page'));
+url.search = copy;
+console.log(url.search, live === url.searchParams);
+</script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+import { readRows, resultRows, writeRows } from './tables'
+
+`new URLSearchParams('q=a+b').get('q')`는 `a b`이고, `decodeURIComponent('a+b')`는 `a+b`입니다(예제 1). `URLSearchParams`는 쿼리를 HTML form이 쓰는 `application/x-www-form-urlencoded` 형식으로 읽고, 이 형식은 `+`를 공백으로 읽기 때문입니다.
+
+여기서 "쿼리"는 주소의 `?` 뒤부터 `#` 앞까지입니다. `decodeURIComponent`와 `encodeURIComponent`는 [전역 객체](/concepts/global-object)에서 다룬 전역 함수입니다. 이 페이지는 `URLSearchParams`가 쿼리를 읽고 쓰는 규칙을 예제 여섯 개와 표 셋으로 확인합니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 `http://example.test/` 문서를 열어 그 자리에 적은 코드를 실행한 것입니다.
+
+### 읽을 때: +를 공백으로 바꾼 다음 퍼센트 표기를 푼다
+
+URL 표준의 `application/x-www-form-urlencoded` 파서에는 다음 단계가 있습니다.
+
+> `Replace any 0x2B (+) in name and value with 0x20 (SP).`
+
+이름과 값의 `+`(바이트 0x2B)를 공백(0x20)으로 바꾸는 단계입니다. 생성자에 문자열을 넘기면 먼저 그 문자열을 UTF-8 바이트로 바꾸고, 다음 순서로 읽습니다.
+
+1. `&`로 나눕니다. 빈 조각은 건너뜁니다.
+2. 조각의 첫 `=` 앞이 이름, 뒤가 값입니다. `=`가 없으면 값은 빈 문자열입니다.
+3. 이름과 값의 `+`를 공백으로 바꿉니다.
+4. 퍼센트 표기(percent-encoded byte, `%`와 16진 숫자 두 개)를 바이트로 풀고, 나머지 바이트는 그대로 둡니다.
+5. 그 바이트를 UTF-8로 읽어 글자로 만듭니다.
+
+`+`를 바꾸는 3번 단계가 퍼센트 표기를 푸는 4번 단계보다 앞입니다. 그래서 `%2B`는 4번 단계에서 `+`가 되고, 공백으로 바뀌지 않습니다(예제 1).
+
+아래 표는 각 값을 `q=` 뒤에 붙인 문자열의 `get('q')`와, 같은 값을 `decodeURIComponent`에 준 결과입니다. `URIError`는 그 오류가 난다는 뜻이고, `U+FFFD`는 대체 문자(replacement character) 한 글자입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="읽는 방법 비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'쿼리의 값'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'URLSearchParams의 get'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'decodeURIComponent'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {readRows.map((row) => (
+          <tr key={row.input}>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.input}
+            </th>
+            <td className="border-border border px-3 py-2">{row.get}</td>
+            <td className="border-border border px-3 py-2">{row.decode}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+확인용 코드로 `new URLSearchParams('a&b=&=c&&d=1=2')`의 항목은 네 개입니다. 이름과 값의 쌍으로 적으면 `[["a",""],["b",""],["","c"],["d","1=2"]]`입니다. 이름은 대소문자를 구분해서 `new URLSearchParams('Q=1').get('q')`는 `null`입니다. 생성자에 준 문자열에서는 `#`도 값의 글자라서 `new URLSearchParams('q=1#h').get('q')`는 `1#h`입니다. 주소에서는 `#`이 쿼리를 끝냅니다.
+
+### 잘못된 퍼센트 표기는 오류가 아니다
+
+`%` 뒤에 16진 숫자 두 개가 오지 않으면 파서는 `%`를 그대로 둡니다. `100%`와 `%zz`가 이런 경우입니다. 퍼센트 표기를 풀어 나온 바이트를 UTF-8로 읽을 수 없으면 그 자리에 U+FFFD가 하나 이상 들어갑니다. 개수는 UTF-8 디코더의 규칙을 따릅니다. 확인용 코드에서 `%FF`와 `%ED%95`는 한 개, `%ED%A0%80`은 세 개입니다. 파서는 잘못된 `%`에도, 읽을 수 없는 바이트에도 오류를 던지지 않습니다.
+
+`decodeURIComponent`는 `100%`, `%zz`, `%FF`에 `URIError`를 던집니다(예제 5). 예제 5는 이 오류를 `try`와 `catch`로 받습니다. [try/catch/finally](/concepts/error-handling)에서 다룹니다.
+
+### 쓸 때: 공백은 +, 나머지는 퍼센트 표기
+
+`URLSearchParams`의 `toString()`은 항목을 `이름=값`으로 쓰고 `&`로 잇습니다. 이름과 값에서 그대로 남는 글자는 ASCII 영문자와 숫자, `*`, `-`, `.`, `_`뿐입니다. 공백은 `+`가 되고, 그 밖의 글자는 퍼센트 표기가 됩니다.
+
+비교에는 `URL`도 씁니다. `new URL(…)`은 주소 문자열을 읽어 URL 객체를 만듭니다. `url.search`는 `?`와 쿼리로 이루어진 문자열이고, 쿼리가 비어 있으면 빈 문자열입니다. `url.search`에는 대입할 수도 있습니다. `url.searchParams`는 URL의 쿼리를 읽고 바꾸는 `URLSearchParams`입니다.
+
+아래 표는 글자 하나를 세 가지 방법으로 쓴 결과입니다. `toString()` 열은 `new URLSearchParams({ q: 글자 })`를 문자열로 만든 것에서 `q=` 뒤이고, `encodeURIComponent` 열은 `encodeURIComponent(글자)`입니다. 마지막 열은 `url.search = '?q=' + 글자`를 실행한 뒤 읽은 `url.search`에서 `?q=` 뒤입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="글자를 쓰는 방법 비교 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'글자'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'URLSearchParams의 toString()'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'encodeURIComponent'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'url.search에 대입'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {writeRows.map((row) => (
+          <tr key={row.char}>
+            <th scope="row" className="border-border border px-3 py-2">
+              {row.char}
+            </th>
+            <td className="border-border border px-3 py-2">{row.params}</td>
+            <td className="border-border border px-3 py-2">{row.component}</td>
+            <td className="border-border border px-3 py-2">{row.search}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+`url.search`에 대입하는 방법은 `&`, `+`, `%`를 그대로 두고 탭과 줄바꿈을 지우므로 값을 지켜 주지 않습니다. 확인용 코드로 `url.search = '?q=%41'`을 실행하면 `get('q')`는 `A`이고, `url.search = '?q=a\tb'`를 실행하면 `url.search`는 `?q=ab`입니다. 확인용 코드로 `w`가 `'C++ & D'`일 때 `url.search = '?q=' + w`를 실행하면 `url.search`는 `?q=C++%20&%20D`이고, 항목은 두 개가 됩니다. `q`의 값은 `C` 뒤에 공백 세 칸이고, 둘째 항목은 이름이 공백 한 칸과 `D`, 값이 빈 문자열입니다. 새로 만든 URL에서 `url.searchParams.set('q', w)`를 실행하면 `url.search`는 `?q=C%2B%2B+%26+D`이고, `get('q')`는 `C++ & D`입니다.
+
+HTML form의 GET 제출도 form의 인코딩이 UTF-8이면 이름과 값을 같은 직렬화 규칙으로 써서 주소의 쿼리를 만듭니다. form의 인코딩은 문서의 인코딩이나 `accept-charset` 속성으로 정해지고, `URLSearchParams`는 늘 UTF-8로 씁니다. 줄바꿈도 다릅니다. HTML 표준에서 form은 직렬화하기 전에 이름과 값의 줄바꿈을 CR LF로 바꾸고, `URLSearchParams`는 바꾸지 않습니다. 확인용 코드의 `new URLSearchParams({ q: 'a\nb' }).toString()`은 `q=a%0Ab`입니다.
+
+`encodeURIComponent`로 바꿔 붙인 값은 `URLSearchParams`가 원래 값으로 읽습니다(예제 2). 반대 방향은 그렇지 않습니다. 확인용 코드로 `new URLSearchParams({ q: 'C++ & D' })`를 문자열로 만든 `q=C%2B%2B+%26+D`를 `decodeURIComponent`에 주면 `q=C+++&+D`입니다. 공백 자리의 `+`가 남습니다.
+
+공백을 `%20`으로 써야 하면 `toString()` 결과의 `+`를 `%20`으로 바꿀 수 있습니다. 값에 있던 `+`는 이미 `%2B`로 쓰여 있어 함께 바뀌지 않습니다. 확인용 코드에서 `replaceAll('+', '%20')`의 결과는 `q=C%2B%2B%20%26%20D`이고, 이것을 `decodeURIComponent`로 읽으면 `q=C++ & D`입니다.
+
+### 문자열은 파싱하고, 이름과 값으로 준 것은 파싱하지 않는다
+
+생성자에는 문자열, 이름과 값의 쌍 목록, 이터러블이 아닌 객체를 줄 수 있습니다. 쌍 목록처럼 [이터러블](/concepts/iterable-for-of)인 객체를 주면 원소를 이름과 값의 쌍으로 읽고, 이터러블이 아닌 객체를 주면 자기 자신의 열거 가능한 프로퍼티의 키와 값을 넣습니다.
+
+이 가운데 파싱하는 것은 문자열뿐입니다. 쌍 목록, 이터러블이 아닌 객체, `append`, `set`으로 준 이름과 값은 파싱하지 않으므로 `+`와 `%`도 그 글자 그대로입니다(예제 2). 이름과 값은 문자열로 바뀝니다. 확인용 코드로 `new URLSearchParams({ n: 5, u: undefined, a: [1, 2] })`를 문자열로 만들면 `n=5&u=undefined&a=1%2C2`이고, `new URLSearchParams([['t', 'a'], ['t', 'b']])`는 `t=a&t=b`입니다.
+
+오류를 던지는 입력도 있습니다. 쌍 목록의 원소는 이름과 값 두 개를 담은 이터러블 객체여야 합니다. 확인용 코드에서 `[['a']]`와 `[['a', 'b', 'c']]`는 개수가 맞지 않아서, `['ab']`는 원소가 객체가 아니라 문자열이라서 `TypeError`입니다. 이름과 값을 문자열로 바꾸는 ToString은 심벌에 `TypeError`를 던지므로, 어느 방법으로 주든 이름이나 값이 심벌이면 `TypeError`입니다. 이터러블이 아닌 객체의 열거 가능한 심벌 키도 건너뛰지 않고 `TypeError`입니다.
+
+문자열로 줄 때만 맨 앞의 `?` 하나를 뺍니다. `new URLSearchParams('?q=1').get('q')`는 `1`이고, `new URLSearchParams('??q=1')`은 이름이 `?q`라서 `get('?q')`가 `1`입니다.
+
+주소 전체를 문자열로 넘기면 쿼리를 골라내지 않고 문자열 전체를 위의 순서로 읽습니다. `new URLSearchParams('http://example.test/list?page=1')`의 첫 이름은 `http://example.test/list?page`이고, `get('page')`는 `null`입니다(예제 6). `URL` 객체를 그대로 넘기면 항목이 0개입니다. `URL` 객체도 이터러블이 아닌 객체로 읽히는데, 자기 자신의 프로퍼티가 없기 때문입니다. `href`와 `search`는 `URL.prototype`의 접근자 프로퍼티입니다. 확인용 코드로 `u`가 `new URL('http://example.test/list?page=1')`일 때 `new URLSearchParams(u).size`는 `0`이고 `new URLSearchParams(u.search).size`는 `1`입니다. 주소의 쿼리를 읽으려면 `url.search`를 넘기거나 `url.searchParams`를 씁니다.
+
+만든 쿼리를 붙인 주소로 요청을 보낼 때 쓰는 `fetch`는 [fetch](/concepts/fetch)에서 다룹니다.
+
+### 이름 하나에 값이 여러 개일 수 있다
+
+`URLSearchParams`는 이름과 값의 목록을 가집니다. 같은 이름이 여러 번 들어 있을 수 있습니다.
+
+- `get(이름)`은 그 이름의 첫 항목의 값이고, 없으면 `null`입니다.
+- `getAll(이름)`은 그 이름의 모든 값을 목록 순서대로 담은 배열입니다.
+- `size`는 항목의 수입니다.
+- `append(이름, 값)`은 목록 끝에 항목을 더합니다.
+- `set(이름, 값)`은 그 이름의 첫 항목의 값을 바꾸고 나머지를 지웁니다. 그 이름이 없으면 끝에 더합니다.
+- `delete(이름)`은 그 이름의 항목을 모두 지웁니다(예제 4의 출력 4번째 줄).
+
+값이 없는 이름(`a`처럼 `=`가 없는 조각)의 `get`은 `null`이 아니라 빈 문자열입니다.
+
+항목은 `URLSearchParams`의 프로퍼티가 아닙니다. 확인용 코드로 `p`가 `new URLSearchParams('t=a&t=b')`일 때 `p.t`는 `undefined`이고 `JSON.stringify(p)`는 `{}`입니다. `Object.fromEntries(p)`는 `{"t":"b"}`로 마지막 값만 남습니다. `[...p]`는 `[["t","a"],["t","b"]]`로 두 항목이 모두 남습니다.
+
+### url.searchParams를 바꾸면 쿼리 전체를 다시 쓴다
+
+URL을 만들 때 쿼리 안의 공백은 `+`가 아니라 `%20`이 되고, `+`와 `~`는 그대로 남습니다. 주소 문자열의 맨 앞과 맨 끝에 있는 공백은 지워집니다. 탭과 줄바꿈은 어디에 있든 지워집니다. 확인용 코드로 `new URL('http://example.test/?q=a b+c~').search`는 `?q=a%20b+c~`입니다. `new URL('http://example.test/?q=a ').search`는 `?q=a`이고, `new URL('http://example.test/?q=a\tb\nc').search`는 `?q=abc`입니다. 따옴표, `<`, `>`, 한글도 퍼센트 표기가 됩니다. `new URL('http://example.test/?q="<>한').search`는 `?q=%22%3C%3E%ED%95%9C`입니다.
+
+`url.searchParams`로 읽기만 하면 `url.search`는 바뀌지 않습니다. `append`, `set`, `delete`를 부르면 목록 전체를 `toString()`의 규칙으로 쓴 값이 URL의 쿼리가 됩니다. 그래서 손대지 않은 항목의 표기도 바뀔 수 있습니다. 예제 3에서는 `%20`이 `+`로, `~`가 `%7E`로 바뀝니다. 이 예제에서 바뀌는 것은 표기이고, `get`으로 읽은 값은 같습니다.
+
+없는 이름을 `delete`해도 다시 씁니다(예제 3). 확인용 코드로 `?q=a%20b`에서 `q`를 읽은 값 그대로 `set`해도 `url.search`는 `?q=a+b`가 됩니다. 항목이 하나도 남지 않으면 `?`도 없어집니다. `http://example.test/?q=1`에서 `delete('q')`를 실행하면 `url.search`는 빈 문자열이고 `url.href`는 `http://example.test/`입니다.
+
+`url.search`에 글자를 이어 붙이면 이 규칙으로 다시 쓰지 않습니다. 확인용 코드로 `?q=a%20b&x=~`에서 `url.search += '&r=1'`을 실행하면 `?q=a%20b&x=~&r=1`입니다.
+
+`url.search`에 대입한 것은 `url.searchParams`에도 반영됩니다. `url.searchParams`는 늘 같은 객체이고, 대입 전에 꺼내 둔 것도 새 값을 읽습니다(예제 6). 반면 `new URLSearchParams(url.search)`로 만든 것은 URL과 이어져 있지 않습니다. 이것을 바꿔도 `url.search`는 그대로이므로, 주소에 반영하려면 `url.search`에 대입해야 합니다(예제 6).
+
+### 이 페이지가 다루지 않는 것
+
+- URL 파서의 다른 부분(호스트, 경로, 해시).
+- `sort`, 순회하면서 항목을 지우는 경우.
+- `has`와 `delete`의 둘째 인수.
+- `FormData`로 만들기, `fetch`의 `body`로 넘기기.
+- 짝이 맞지 않는 서로게이트, UTF-8이 아닌 문서의 쿼리.
+- 받는 서버가 쿼리를 읽는 규칙.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>`마다 첫 줄에 `"use strict";`를 붙여도 출력이 같습니다. `URL`, `URLSearchParams`, `console.log`는 호스트 API입니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: +와 %2B를 읽기
+
+```html file=./examples/plus.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'a+b / a b / a+b / a+b',
+    'a b / a b / a b / a+b',
+    'a b / a b / a+b / a+b',
+    'a b / a b / a+b / a b',
+  ]}
+  answer={2}
+  explanation="URLSearchParams는 +를 공백으로 바꾼 뒤 퍼센트 표기를 풀고, decodeURIComponent는 +를 그대로 둡니다. 첫 번째 선택지는 URLSearchParams가 +를 그대로 둔다고 생각할 때, 두 번째는 퍼센트 표기를 먼저 풀고 +를 공백으로 바꾼다고 생각할 때, 네 번째는 decodeURIComponent도 +를 공백으로 바꾼다고 생각할 때 나옵니다."
+/>
+
+### 예제 2: 값에 +와 &가 있을 때
+
+```html file=./examples/write.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'C___ / C++_&_D / C++_&_D / q=C%2B%2B+%26+D',
+    'C___ / C++_&_D / C___&_D / q=C+++%26+D',
+    'C___ / C++_&_D / C++_&_D / q=C%2B%2B%20%26%20D',
+    'C++_ / C++_&_D / C++_&_D / q=C%2B%2B+%26+D',
+  ]}
+  answer={0}
+  explanation="변환 없이 이어 붙인 문자열은 &에서 나뉘고 +가 공백이 됩니다. encodeURIComponent로 바꿔 붙이거나 이름과 값으로 주면 원래 값이 읽힙니다. 두 번째 선택지는 이름과 값으로 준 값의 +와 퍼센트 표기도 푼다고 생각할 때, 세 번째는 toString()이 encodeURIComponent와 같은 표기로 쓴다고 생각할 때, 네 번째는 문자열을 읽을 때 +를 그대로 둔다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: searchParams로 바꾸기
+
+```html file=./examples/rewrite.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '?q=a%20b&x=~ / a b ?q=a%20b&x=~ / ?q=a%20b&x=~&r=1 / ?q=a%20b',
+    '?q=a+b&x=%7E / a b ?q=a+b&x=%7E / ?q=a+b&x=%7E&r=1 / ?q=a+b',
+    '?q=a%20b&x=~ / a b ?q=a%20b&x=~ / ?q=a+b&x=%7E&r=1 / ?q=a%20b',
+    '?q=a%20b&x=~ / a b ?q=a%20b&x=~ / ?q=a+b&x=%7E&r=1 / ?q=a+b',
+    '?q=a%20b&x=~ / a b ?q=a%20b&x=~ / ?q=a%20b&x=~ / ?q=a%20b',
+  ]}
+  answer={3}
+  explanation="읽기만 하면 url.search는 그대로이고, append와 delete를 부르면 쿼리 전체를 다시 씁니다. 첫 번째 선택지는 새 항목만 쿼리 끝에 붙인다고 생각할 때, 두 번째는 URL을 만들 때 이미 +로 바꾼다고 생각할 때, 세 번째는 실제로 바뀐 것이 있을 때만 다시 쓴다고 생각할 때, 다섯 번째는 searchParams를 바꿔도 URL은 그대로라고 생각할 때 나옵니다."
+/>
+
+### 예제 4: 같은 이름의 여러 값
+
+```html file=./examples/multi.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'b ["b"] 2 / t=d&u=c / t=x&u=c / null u=c',
+    'a ["a","b"] 3 / t=a&u=c&t=b&t=d / t=x&u=c / null u=c',
+    'a ["a","b"] 3 / t=a&u=c&t=b&t=d / t=x&u=c&t=b&t=d / null u=c',
+    'a ["a","b"] 3 / t=a&u=c&t=b&t=d / u=c&t=x / null u=c',
+    'a ["a","b"] 3 / t=a&u=c&t=b&t=d / t=x&u=c / y u=c&t=y',
+  ]}
+  answer={1}
+  explanation="get은 첫 값, getAll은 모든 값을 돌려줍니다. set은 첫 항목의 값을 바꾸고 나머지를 지우며, 이름만 준 delete는 같은 이름을 모두 지웁니다. 첫 번째 선택지는 이름마다 마지막 값 하나만 남는다고 생각할 때, 세 번째는 set이 첫 항목만 바꾸고 나머지를 둔다고 생각할 때, 네 번째는 set이 지우고 끝에 다시 넣는다고 생각할 때, 다섯 번째는 delete가 첫 항목만 지운다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 잘못된 퍼센트 표기
+
+```html file=./examples/malformed.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '100% %zz / 5 25 / q=100%25&r=%25zz&s=a%25FFb / URIError URIError',
+    '100 zz / 3 fffd / q=100&r=zz&s=a%EF%BF%BDb / URIError URIError',
+    '100% %zz / 3 fffd / q=100%&r=%zz&s=a%FFb / URIError URIError',
+    '100% %zz / 3 fffd / q=100%25&r=%25zz&s=a%EF%BF%BDb / 100% a�b',
+    '100% %zz / 3 fffd / q=100%25&r=%25zz&s=a%EF%BF%BDb / URIError URIError',
+  ]}
+  answer={4}
+  explanation="URLSearchParams는 잘못된 % 표기를 그대로 두고, UTF-8로 풀 수 없는 바이트는 U+FFFD로 바꿉니다. decodeURIComponent는 URIError를 던집니다. 첫 번째 선택지는 UTF-8로 풀 수 없으면 원문을 남긴다고 생각할 때, 두 번째는 잘못된 %를 지운다고 생각할 때, 세 번째는 toString()이 받은 문자열을 그대로 준다고 생각할 때, 네 번째는 decodeURIComponent도 오류 없이 읽는다고 생각할 때 나옵니다."
+/>
+
+### 예제 6: 주소와 이어진 것
+
+```html file=./examples/link.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '1 1 / ?page=1 page=2 / 3 2 / ?page=2 true',
+    'null 1 / ?page=2 page=2 / 3 3 / ?page=3 true',
+    'null 1 / ?page=1 page=2 / 3 2 / ?page=2 true',
+    'null 1 / ?page=1 page=2 / 1 2 / ?page=2 true',
+    'null 1 / ?page=1 page=2 / 1 2 / ?page=2 false',
+  ]}
+  answer={2}
+  explanation="주소 전체를 넘기면 page라는 이름이 없습니다. new URLSearchParams(url.search)는 URL과 이어져 있지 않고, url.searchParams는 URL과 이어진 같은 객체입니다. 첫 번째 선택지는 주소 전체에서 쿼리를 찾아 읽는다고 생각할 때, 두 번째는 따로 만든 것도 URL과 이어져 있다고 생각할 때, 네 번째는 search에 대입해도 searchParams는 옛 값이라고 생각할 때, 다섯 번째는 search에 대입하면 searchParams가 새로 만들어진다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 줄로 배제합니다. "배제됩니다"는 표준과 Chromium에 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 6행입니다. 값 `a+b`의 `+`가 공백이 됩니다. 출력 2번째 줄은 7행으로, `%20`을 풀면 공백입니다. 출력 3번째 줄은 8행입니다. `+`를 공백으로 바꾸는 단계에서 `%2B`는 아직 `+` 글자가 아니고, 그 뒤에 퍼센트 표기를 풀어 `+`가 됩니다. 출력 4번째 줄은 9행으로, `decodeURIComponent`는 `+`를 그대로 둡니다.
+
+- `+`를 그대로 둔다는 모델은 출력 1번째 줄이 `a+b`이므로 배제됩니다.
+- 퍼센트 표기를 먼저 풀고 `+`를 공백으로 바꾼다는 모델은 출력 3번째 줄이 `a b`이므로 배제됩니다.
+- `decodeURIComponent`도 `+`를 공백으로 바꾼다는 모델은 출력 4번째 줄이 `a b`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 8행입니다. 문자열 `q=C++ & D`는 `&`에서 나뉘어 `q`의 값은 `&` 앞의 `C++`와 공백 한 칸이 됩니다. 여기에 있는 `+` 두 개가 공백이 되어 `C` 뒤에 공백 세 칸이 남습니다. `show`가 이 공백을 `_`로 바꿉니다. 출력 2번째 줄은 9행입니다. `encodeURIComponent`가 `+`와 `&`와 공백을 퍼센트 표기로 바꾼 뒤라서 원래 값이 읽힙니다. 출력 3번째 줄은 10행과 11행입니다. 이름과 값으로 준 것은 파싱하지 않습니다. 출력 4번째 줄은 12행으로, 공백은 `+`, 값의 `+`는 `%2B`, `&`는 `%26`으로 씁니다.
+
+- 이름과 값으로 준 값의 `+`와 퍼센트 표기도 푼다는 모델은 출력 3번째 줄이 `C___&_D`이므로 배제됩니다.
+- `toString()`이 `encodeURIComponent`와 같은 표기로 쓴다는 모델은 출력 4번째 줄이 `q=C%2B%2B%20%26%20D`이므로 배제됩니다.
+- 문자열을 읽을 때 `+`를 그대로 둔다는 모델은 출력 1번째 줄이 `C++_`이므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 7행입니다. 6행에서 URL을 만든 뒤의 쿼리는 `%20`과 `~`를 그대로 갖고 있습니다. 출력 2번째 줄은 8행으로, `get`으로 읽은 값은 `a b`이고 `url.search`는 바뀌지 않았습니다. 출력 3번째 줄은 10행입니다. 9행의 `append`가 목록 전체를 다시 써서 `%20`은 `+`, `~`는 `%7E`가 됩니다. 출력 4번째 줄은 13행입니다. 12행의 `delete`는 지운 항목이 없어도 쿼리를 다시 씁니다.
+
+- 새 항목만 쿼리 끝에 붙인다는 모델은 출력 3번째 줄이 `?q=a%20b&x=~&r=1`이므로 배제됩니다.
+- URL을 만들 때 이미 `+`로 바꾼다는 모델은 출력 1번째 줄이 `?q=a+b&x=%7E`이므로 배제됩니다.
+- 실제로 바뀐 것이 있을 때만 다시 쓴다는 모델은 출력 4번째 줄이 `?q=a%20b`이므로 배제됩니다.
+- `searchParams`를 바꿔도 URL은 그대로라는 모델은 출력 3번째 줄이 `?q=a%20b&x=~`이므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄은 7행입니다. `get`은 첫 값 `a`, `getAll`은 `["a","b"]`, `size`는 `3`입니다. 출력 2번째 줄은 9행으로, 8행의 `append`가 `t=d`를 끝에 더했습니다. 출력 3번째 줄은 11행입니다. 10행의 `set`이 첫 `t`의 값을 `x`로 바꾸고 나머지 `t`를 지웠습니다. 출력 4번째 줄은 14행입니다. 12행에서 더한 `t=y`까지 13행의 `delete`가 모두 지워 `get('t')`는 `null`입니다.
+
+- 이름마다 마지막 값 하나만 남는다는 모델은 출력 1번째 줄이 `b ["b"] 2`이므로 배제됩니다.
+- `set`은 첫 항목만 바꾸고 나머지를 둔다는 모델은 출력 3번째 줄이 `t=x&u=c&t=b&t=d`이므로 배제됩니다.
+- `set`은 지우고 끝에 다시 넣는다는 모델은 출력 3번째 줄이 `u=c&t=x`이므로 배제됩니다.
+- `delete`는 첫 항목만 지운다는 모델은 출력 4번째 줄이 `y u=c&t=y`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄은 7행입니다. `100%`와 `%zz`의 `%`는 그대로 남습니다. 출력 2번째 줄은 8행입니다. `s`의 값은 `a`, U+FFFD, `b` 세 글자입니다. 출력 3번째 줄은 9행입니다. `toString()`은 읽은 값을 다시 쓰므로 `%`는 `%25`, U+FFFD는 `%EF%BF%BD`가 됩니다. 출력 4번째 줄은 17행으로, `decodeURIComponent`는 두 입력에 모두 `URIError`를 던집니다.
+
+- UTF-8로 풀 수 없으면 원문을 남긴다는 모델은 출력 2번째 줄이 `5 25`이므로 배제됩니다.
+- 잘못된 `%`를 지운다는 모델은 출력 1번째 줄이 `100 zz`이므로 배제됩니다.
+- `toString()`은 받은 문자열을 그대로 준다는 모델은 출력 3번째 줄이 `q=100%&r=%zz&s=a%FFb`이므로 배제됩니다.
+- `decodeURIComponent`도 오류 없이 읽는다는 모델은 출력 4번째 줄이 `100% a�b`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 7행입니다. `url.href`를 넘긴 쪽에는 `page`라는 이름이 없어 `null`이고, `url.search`를 넘긴 쪽은 `1`입니다. 출력 2번째 줄은 10행입니다. 9행의 `set`은 8행에서 따로 만든 `copy`만 바꿉니다. 출력 3번째 줄은 13행입니다. 11행에서 꺼낸 `live`는 12행의 대입 뒤 `3`을 읽고, `copy`는 `2` 그대로입니다. 출력 4번째 줄은 15행입니다. 14행에서 `copy`를 대입하면 `copy`를 문자열로 바꾼 `page=2`가 쿼리가 됩니다. `url.searchParams`는 `live`와 같은 객체입니다.
+
+- 주소 전체에서 쿼리를 찾아 읽는다는 모델은 출력 1번째 줄이 `1 1`이므로 배제됩니다.
+- 따로 만든 것도 URL과 이어져 있다는 모델은 출력 2번째 줄이 `?page=2 page=2`이므로 배제됩니다.
+- `search`에 대입해도 `searchParams`는 옛 값이라는 모델은 출력 3번째 줄이 `1 2`이므로 배제됩니다.
+- `search`에 대입하면 `searchParams`가 새로 만들어진다는 모델은 출력 4번째 줄이 `?page=2 false`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="URL에서 +는 언제나 공백이다">
+
+`+`가 공백이 되는 것은 `URLSearchParams`처럼 `application/x-www-form-urlencoded` 형식으로 읽을 때입니다. URL을 만들 때 쿼리의 `+`는 그대로 남고, `decodeURIComponent`도 `+`를 그대로 둡니다(예제 1).
+
+</Callout>
+
+<Callout type="misconception" title="URLSearchParams와 decodeURIComponent는 같은 방식으로 읽는다">
+
+`URLSearchParams`는 `+`를 공백으로 읽고 잘못된 퍼센트 표기에 오류를 던지지 않습니다. `decodeURIComponent`는 `+`를 그대로 두고, 잘못된 퍼센트 표기에는 `URIError`를 던집니다(예제 1, 예제 5).
+
+</Callout>
+
+<Callout type="misconception" title="searchParams.append는 쿼리 끝에 글자를 붙인다">
+
+`append`는 목록에 항목을 더한 뒤 목록 전체를 다시 써서 쿼리로 삼습니다. 그래서 이미 있던 항목의 표기도 바뀔 수 있습니다(예제 3).
+
+</Callout>
+
+<Callout type="misconception" title="set은 이름이 같은 항목을 모두 새 값으로 바꾼다">
+
+`set`은 첫 항목의 값만 새 값으로 바꾸고, 이름이 같은 나머지 항목은 지웁니다(예제 4).
+
+</Callout>
