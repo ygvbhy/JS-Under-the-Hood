@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<template id="t"><p>가</p></template>
+<template id="u"><p>나</p></template>
+<script>
+const t = document.getElementById('t');
+const u = document.getElementById('u');
+const inert = t.content.ownerDocument;
+console.log(inert === document, inert === u.content.ownerDocument, inert.defaultView === null);
+const p = t.content.cloneNode(true).firstChild;
+console.log(p.ownerDocument === inert, p.isConnected);
+document.body.append(p);
+console.log(p.ownerDocument === document, p.isConnected);
+const q = document.importNode(t.content, true).firstChild;
+console.log(q.ownerDocument === document, q.isConnected);
+</script>
+</body>
+</html>

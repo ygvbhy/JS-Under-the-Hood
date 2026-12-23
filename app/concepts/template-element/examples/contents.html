@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div hidden><p class="x">가</p></div>
+<template id="t"><p class="x">나</p></template>
+<script>
+const t = document.getElementById('t');
+console.log(document.querySelectorAll('.x').length);
+console.log(t.childNodes.length, t.content.childNodes.length);
+console.log(t.querySelectorAll('.x').length, t.content.querySelectorAll('.x').length);
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<ul id="list"></ul>
+<template id="t"><li>가</li><li>나</li></template>
+<script>
+const list = document.getElementById('list');
+const t = document.getElementById('t');
+list.append(t.content.cloneNode(true));
+list.append(t.content.cloneNode(true));
+console.log(list.children.length, t.content.children.length);
+list.append(t.content);
+console.log(list.children.length, t.content.children.length);
+list.append(t.content.cloneNode(true));
+console.log(list.children.length, t.content.children.length);
+</script>
+</body>
+</html>

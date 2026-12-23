@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<div id="d"><tr><td>1</td></tr></div>
+<template id="t"><tr><td>1</td></tr></template>
+<template id="u"><p>가</p><tr><td>1</td></tr></template>
+<table><tbody id="rows"></tbody></table>
+<script>
+for (const id of ['d', 't', 'u']) {
+  console.log(document.getElementById(id).innerHTML);
+}
+const rows = document.getElementById('rows');
+rows.append(document.getElementById('t').content.cloneNode(true));
+console.log(rows.innerHTML);
+</script>
+</body>
+</html>

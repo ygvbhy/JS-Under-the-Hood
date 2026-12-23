@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<template id="t"><script>console.log('run');</script></template>
+<script>
+const t = document.getElementById('t');
+console.log('start');
+const copy = t.content.cloneNode(true);
+console.log('cloned');
+document.body.append(copy);
+console.log('appended');
+t.innerHTML = t.innerHTML;
+document.body.append(t.content.cloneNode(true));
+console.log('end');
+</script>
+</body>
+</html>

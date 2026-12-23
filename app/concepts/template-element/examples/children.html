@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<template id="t"><p class="x">가</p></template>
+<script>
+const t = document.getElementById('t');
+const p = document.createElement('p');
+p.className = 'x';
+t.append(p);
+console.log(t.childNodes.length, t.content.childNodes.length, document.querySelectorAll('.x').length);
+console.log(t.innerHTML);
+t.innerHTML = '<i>나</i><i>다</i>';
+console.log(t.childNodes.length, t.content.childNodes.length);
+t.textContent = '';
+console.log(t.childNodes.length, t.content.childNodes.length);
+</script>
+</body>
+</html>

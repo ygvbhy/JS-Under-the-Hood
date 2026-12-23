@@ -43,6 +43,7 @@ import {
   CLASSLIST_STYLE_SIMULATOR_NAME,
   DOM_MANIPULATION_PATH,
   DOM_MANIPULATION_SIMULATOR_NAME,
+  TEMPLATE_ELEMENT_PATH,
   GLOBAL_OBJECT_PATH,
   IIFE_MODULE_PATTERN_PATH,
   CLASS_BASICS_PATH,
@@ -889,6 +890,17 @@ test('DOM 조작 개념 페이지: 시뮬레이터를 끝까지 진행해도 가
       expect(overflow).toBeLessThanOrEqual(0)
     }
   }
+})
+
+test(`${TEMPLATE_ELEMENT_PATH}: template 요소 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(TEMPLATE_ELEMENT_PATH)
+  await waitForHydration(page)
+  await expect(page.getByRole('region', { name: /예제 결과 표/ }).first()).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
 test(`${PRIMITIVE_METHODS_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
@@ -2627,7 +2639,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(124)
+  await expect(page.getByRole('article')).toHaveCount(125)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
