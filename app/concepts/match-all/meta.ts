@@ -44,6 +44,7 @@ export const concept = {
     'string-symbol-delegation',
     'regexp-lookaround',
     'iterator-helpers',
+    'regexp-escape',
   ],
   examples: [
     {
@@ -100,7 +101,7 @@ export const concept = {
     '예제의 try…catch는 오류를 보이려는 용도이며 try/catch/finally 개념에서 다룹니다.',
     '예제의 JSON.stringify는 출력 확인용이며 JSON 개념에서 다룹니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
-    'matchAll과 Symbol.matchAll은 ES2020, 이름 있는 그룹은 ES2018, 정규식의 v 플래그는 ES2024, RegExp.escape는 ES2025에 추가된 기능입니다. RegExp.escape가 어떤 글자를 어떻게 바꾸는지는 다루지 않습니다.',
+    'matchAll과 Symbol.matchAll은 ES2020, 이름 있는 그룹은 ES2018, 정규식의 v 플래그는 ES2024, RegExp.escape는 ES2025에 추가된 기능입니다. RegExp.escape가 어떤 글자를 어떻게 바꾸는지는 RegExp.escape 개념에서 다룹니다.',
     '제너레이터 객체와 그 return 메서드는 제너레이터 개념에서 다룹니다.',
   ],
   references: [

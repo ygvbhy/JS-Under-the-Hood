@@ -134,6 +134,7 @@ import {
   ARRAY_JOIN_PATH,
   REGEXP_LOOKAROUND_PATH,
   REGEXP_WORD_BOUNDARY_PATH,
+  REGEXP_ESCAPE_PATH,
   GENERATOR_FINALLY_PATH,
   MICROTASK_QUEUE_PATH,
   PROMISE_STATIC_METHODS_PATH,
@@ -1603,6 +1604,23 @@ test(`${REGEXP_WORD_BOUNDARY_PATH}: 정규식 단어 경계 가로 스크롤이 
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${REGEXP_ESCAPE_PATH}: RegExp.escape 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(REGEXP_ESCAPE_PATH)
+  await waitForHydration(page)
+  await expect(
+    page
+      .getByRole('region', {
+        name: '예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)',
+      })
+      .first(),
+  ).toBeVisible()
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${GENERATOR_FINALLY_PATH}: 제너레이터의 finally 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(GENERATOR_FINALLY_PATH)
   await waitForHydration(page)
@@ -2675,7 +2693,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(128)
+  await expect(page.getByRole('article')).toHaveCount(129)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
