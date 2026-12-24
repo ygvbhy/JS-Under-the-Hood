@@ -30,7 +30,7 @@ export const concept = {
     '같은 이름의 여러 값과 잘못된 % 표기를 읽은 결과를 예측할 수 있다.',
   ],
   prerequisites: [{ label: '전역 객체', slug: 'global-object' }],
-  related: ['global-object', 'iterable-for-of', 'fetch', 'error-handling'],
+  related: ['global-object', 'iterable-for-of', 'fetch', 'error-handling', 'form-data'],
   examples: [
     {
       id: 'plus',
@@ -71,7 +71,7 @@ export const concept = {
   ],
   simplifications: [
     '예제와 확인용 코드의 결과는 Chromium 156과 Chrome 159에서 실행한 값이고, 설명의 근거는 2026-12-23에 받은 WHATWG URL·HTML 표준입니다. 다른 브라우저는 확인하지 않았습니다.',
-    'URL 파서의 다른 부분(호스트, 경로, 해시), sort, 순회하면서 항목을 지우는 경우, has와 delete의 둘째 인수, FormData로 만들기, fetch의 body로 넘기기, 짝이 맞지 않는 서로게이트, UTF-8이 아닌 문서의 쿼리, 받는 서버가 쿼리를 읽는 규칙은 다루지 않습니다.',
+    'URL 파서의 다른 부분(호스트, 경로, 해시), sort, 순회하면서 항목을 지우는 경우, has와 delete의 둘째 인수, fetch의 body로 넘기기, 짝이 맞지 않는 서로게이트, UTF-8이 아닌 문서의 쿼리, 받는 서버가 쿼리를 읽는 규칙은 다루지 않습니다.',
     '주소는 모두 http 주소로 확인했고, special이 아닌 scheme의 주소는 다루지 않습니다.',
     '받는 서버가 쿼리의 +를 공백으로 읽는지는 서버가 정합니다.',
     '예제 2의 show 함수는 이어진 공백을 보이려고 공백을 _로 바꾸는 도구입니다.',

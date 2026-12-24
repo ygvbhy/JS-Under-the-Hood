@@ -110,6 +110,7 @@ export const NUMBER_STRING_CONVERSION_PATH = '/concepts/number-string-conversion
 export const STRING_SYMBOL_DELEGATION_PATH = '/concepts/string-symbol-delegation'
 export const DOCUMENT_ALL_PATH = '/concepts/document-all'
 export const FORM_NAMED_ACCESS_PATH = '/concepts/form-named-access'
+export const FORM_DATA_PATH = '/concepts/form-data'
 export const DOM_EXCEPTION_PATH = '/concepts/dom-exception'
 export const NUMBER_LIMITS_PATH = '/concepts/number-limits'
 export const NUMBER_PITFALLS_PATH = '/concepts/number-pitfalls'

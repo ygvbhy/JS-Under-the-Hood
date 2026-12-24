@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<form id="f">
+<input type="checkbox" name="tag" value="js" checked>
+<input type="checkbox" name="tag" value="css" checked>
+</form>
+<script>
+const data = new FormData(document.getElementById('f'));
+console.log(data.get('tag'), JSON.stringify(data.getAll('tag')));
+console.log(JSON.stringify(data), JSON.stringify(Object.fromEntries(data)));
+</script>
+</body>
+</html>

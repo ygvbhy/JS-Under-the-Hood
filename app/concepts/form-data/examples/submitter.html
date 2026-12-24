@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<form id="f">
+<input name="q" value="책">
+<button name="act" value="find">찾기</button>
+<button name="act" value="save">저장</button>
+<button type="button" name="act" value="etc">기타</button>
+</form>
+<script>
+const form = document.getElementById('f');
+const [find, save, etc] = form.querySelectorAll('button');
+function show(submitter) {
+  try {
+    return [...new FormData(form, submitter)].map(([name, value]) => name + '=' + value).join(' ');
+  } catch (e) {
+    return e.name;
+  }
+}
+console.log(show());
+console.log(show(save));
+console.log(show(etc));
+</script>
+</body>
+</html>

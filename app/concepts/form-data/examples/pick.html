@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<form id="f">
+<input name="title" value="제목">
+<input name="code" value="A1" disabled>
+<input name="memo" value="메모" readonly>
+<input id="nick" value="kim">
+<input type="checkbox" name="agree">
+<input type="checkbox" name="news" checked>
+</form>
+<script>
+const data = new FormData(document.getElementById('f'));
+console.log([...data].map(([name, value]) => name + '=' + value).join(' '));
+console.log(data.get('code'), data.has('agree'), data.get('news'));
+</script>
+</body>
+</html>

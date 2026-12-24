@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"></head>
+<body>
+<form id="f">
+<fieldset disabled>
+<legend><input name="same" value="1"></legend>
+<input name="addr" value="서울">
+</fieldset>
+<input name="who" value="kim">
+</form>
+<script>
+const form = document.getElementById('f');
+const addr = document.querySelector('input[name="addr"]');
+const names = () => [...new FormData(form).keys()].join(' ');
+console.log(addr.disabled, addr.matches(':disabled'));
+console.log(names());
+document.querySelector('fieldset').disabled = false;
+console.log(names());
+</script>
+</body>
+</html>

@@ -1,0 +1,360 @@
+import { controlRows, resultRows } from './tables'
+
+`new FormData(form)`은 `form`의 값을 이름과 값의 목록으로 모읍니다. 예제 1의 `form`에는 입력칸이 여섯 개 있는데 목록에는 셋만 들어갑니다. 표준은 화면에 보이는지를 따지지 않습니다. 컨트롤이 `disabled`인지, `name`이 있는지, 체크하거나 골랐는지를 봅니다. 버튼에는 조건이 하나 더 있으며, 조건 전부는 아래 "동작 원리"에서 다룹니다.
+
+이 페이지에서 "입력칸"은 텍스트 입력이나 체크박스처럼 사용자가 값을 채우는 것을 말하고, "컨트롤"은 버튼과 `select`까지 포함한 말입니다. 예제 여섯 개와 표로 어떤 컨트롤이 목록에 들어가는지, 들어간 값을 어떻게 꺼내는지 확인합니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 `http://example.test/` 문서를 열고 실행한 코드입니다.
+
+### form의 컨트롤을 돌며 항목을 만든다
+
+이름과 값의 쌍 하나를 항목(entry)이라고 하고, 항목을 순서대로 담은 것을 항목 목록(entry list)이라고 합니다. `FormData`는 항목 목록 하나를 가집니다. `new FormData(form)`을 부르면 HTML 표준의 절차가 `form`에 속한 컨트롤(`input`, `select`, `textarea`, `button` 등)을 문서에 놓인 순서대로 돌며 항목 목록을 만듭니다. 인수 없이 `new FormData()`를 부르면 빈 목록으로 시작합니다. 확인용 코드에서 `form` 자리에 `null`이나 `form`이 아닌 요소를 주면 `TypeError`였습니다.
+
+절차는 컨트롤 하나를 살펴볼 때 먼저 다음 조건을 봅니다.
+
+> `If any of the following are true:`
+>
+> - `field has a datalist element ancestor;`
+> - `field is disabled;`
+> - `field is a button but it is not submitter;`
+> - `field is an input element whose type attribute is in the Checkbox state and whose checkedness is false; or`
+> - `field is an input element whose type attribute is in the Radio Button state and whose checkedness is false,`
+>
+> `then continue.`
+
+`field`는 지금 살펴보는 컨트롤이고, `submitter`는 둘째 인수로 준 버튼이며, checkedness는 체크된 상태인지를 나타내는 값입니다. 조건 하나라도 맞으면 그 컨트롤을 건너뛰고 다음 컨트롤로 넘어갑니다. 첫 조건의 `datalist`는 입력의 추천 목록을 만드는 요소입니다. 표준은 `datalist` 안의 컨트롤을 건너뛰지만, 확인용 코드를 실행한 Chromium 156과 Chrome 159는 `datalist` 안의 입력을 항목에 넣었습니다.
+
+이 조건에 걸리지 않아도 `name` 어트리뷰트가 없거나 빈 문자열이면 건너뜁니다(image button과 form-associated 사용자 정의 요소는 이 페이지에서 다루지 않습니다). `id`는 항목의 이름이 되지 않습니다. `form.nick`처럼 컨트롤에 닿을 때는 `id`도 쓰이지만([form 컨트롤의 이름 접근](/concepts/form-named-access)), 항목의 이름은 `name` 어트리뷰트뿐입니다.
+
+컨트롤이 `form` 요소 안에 있어야만 하는 것은 아닙니다. 바깥에 있어도 `form` 어트리뷰트로 그 `form`의 `id`를 가리키면 그 `form`에 속합니다(아래 표의 마지막 행).
+
+### 보이는지가 아니라 상태로 고른다
+
+아래 표는 행마다 적은 컨트롤로 `form`을 하나씩 만들고 `new FormData(form)`을 부른 결과입니다. "항목" 열은 `이름 = 값`으로 적었습니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="항목이 되는 컨트롤 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'컨트롤'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'항목'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {controlRows.map((row) => (
+        <tr key={row.label}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.label}
+          </th>
+          <td className="border-border border px-3 py-2">{row.entries}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`readonly`이거나 화면에서 숨겼다는 이유만으로는 빠지지 않습니다. `display: none`으로 숨긴 입력도, `type="hidden"`인 입력도 들어갑니다. 확인용 코드에서 `hidden` 어트리뷰트를 준 입력과 닫힌 `details` 안의 입력도 들어갔습니다. `display: none`으로 숨긴 체크박스도 체크하지 않았으면 빠지는데, 원인은 숨김이 아니라 체크 상태입니다.
+
+`select`는 선택되었고 `disabled`가 아닌 `option`마다 항목 하나를 만듭니다. 그래서 `multiple`인 `select`는 고른 개수만큼 항목이 생기고, 그런 `option`이 하나도 없으면 항목이 없습니다. `multiple`도 `size`도 없는 `select`는 선택해 둔 `option`이 없으면 `disabled`가 아닌 첫 `option`이 선택된 상태가 됩니다. 그래서 사용자가 건드리지 않아도 항목이 생깁니다. 체크한 체크박스와 고른 라디오 버튼은 `value` 어트리뷰트의 값을 쓰고, 어트리뷰트가 없으면 `"on"`을 씁니다. 파일 입력은 파일을 고르지 않아도 항목이 하나 생기며, 값은 이름이 빈 문자열이고 크기가 0인 `File`입니다.
+
+### fieldset이 disabled면 안의 컨트롤도 빠진다
+
+컨트롤이 `disabled`인 상태가 되는 길은 두 가지입니다. 자신에게 `disabled` 어트리뷰트가 있거나, `disabled`인 `fieldset` 안에 있는 것입니다. 뒤의 경우에는 컨트롤에 어트리뷰트가 생기지 않으므로 `disabled` 프로퍼티는 `false`입니다. 프로퍼티가 어트리뷰트를 반영하는 것은 [HTML 어트리뷰트와 DOM 프로퍼티](/concepts/html-attribute-dom-property)에서 다룹니다. 반면 `:disabled` 선택자는 두 경우 모두에 맞습니다. 그래서 예제 3의 `addr`는 `addr.disabled`가 `false`, `addr.matches(':disabled')`가 `true`이고 항목에서 빠집니다.
+
+`fieldset`의 제목 요소인 `legend` 가운데 첫 번째 `legend` 자식 안에 둔 컨트롤은 그 `fieldset` 때문에는 `disabled`가 되지 않습니다. 둘째 `legend`에는 이 예외가 없어 안의 컨트롤이 빠집니다. 또 예외는 그 `fieldset`에만 적용되므로, 바깥에 `disabled`인 `fieldset`이 하나 더 있으면 첫 `legend` 안의 컨트롤도 빠집니다. 둘 다 확인용 코드의 결과입니다.
+
+### 버튼은 둘째 인수로 준 제출 버튼만 들어간다
+
+`new FormData(form)`에는 버튼이 하나도 들어가지 않습니다. 눌린 버튼을 알리려면 둘째 인수 `submitter`에 그 버튼을 줍니다. 그러면 버튼 가운데 그것만 들어갈 수 있습니다. 둘째 인수는 그 `form`의 제출 버튼이어야 합니다. 예제 2에서 `type`을 적지 않은 '찾기'와 '저장' 버튼은 제출 버튼이고, `type="button"`인 '기타' 버튼은 아닙니다. `type`이 없다고 늘 제출 버튼인 것은 아닙니다. `command`나 `commandfor` 어트리뷰트가 있으면 `type="submit"`을 적어야 제출 버튼이고, 확인용 코드에서 `type` 없이 둘째 인수로 주면 `TypeError`였습니다.
+
+- 제출 버튼이 아닌 것을 주면 `TypeError`입니다.
+- 다른 `form`의 제출 버튼을 주면 `name`이 `NotFoundError`인 `DOMException`이 던져집니다.
+- 둘째 인수에 `null`을 주면 주지 않은 것과 같습니다.
+
+둘째 인수로 준 버튼에도 `name`과 `disabled` 조건이 적용됩니다. `name`이 없거나 `disabled`인 제출 버튼을 주면 오류 없이 그 버튼만 빠집니다. 예제 2는 오류를 [try/catch](/concepts/error-handling)로 받아 `name`을 적습니다.
+
+`submit` 리스너가 받는 이벤트 `e`에서는 `e.submitter`가 제출을 일으킨 버튼입니다. 확인용 코드에서 인수 없이 `form.requestSubmit()`을 부른 경우처럼 버튼 없이 제출이 시작되면 `null`입니다. 확인용 코드의 `form`에는 값이 `a`인 입력 `q`와 `name`이 `act`, `value`가 `save`인 버튼이 있습니다. 그 버튼을 눌렀을 때 리스너에서 `e.preventDefault()`로 [제출을 취소하고](/concepts/prevent-default-stop-propagation) `new FormData(form, e.submitter)`를 불렀고, 항목은 `q=a`와 `act=save`였습니다. 중복 제출을 막으려고 버튼을 `disabled`로 만든다면 `FormData`를 먼저 만듭니다. 확인용 코드에서 리스너가 `e.submitter.disabled = true`를 실행한 뒤에 만들면 버튼의 항목이 빠졌습니다.
+
+### 만든 때의 값을 담는다
+
+항목 목록은 `FormData`를 만들 때 한 번 채워집니다. 텍스트 입력의 값과 체크 여부는 `value`·`checked` 어트리뷰트가 아니라 그때의 상태를 따릅니다. 확인용 코드에서 `checked` 어트리뷰트가 있는 체크박스를 `checked = false`로 바꾸고 텍스트 입력의 `value`에 `'b'`를 대입한 뒤 만들면 체크박스는 빠지고 텍스트 입력의 값은 `b`였습니다. 그때도 `checked` 어트리뷰트는 그대로 남아 있었습니다. 사용자나 코드가 바꾼 적이 없으면 이 상태는 어트리뷰트를 따라갑니다([HTML 어트리뷰트와 DOM 프로퍼티](/concepts/html-attribute-dom-property)). 그래서 확인용 코드에서 손대지 않은 텍스트 입력의 `value` 어트리뷰트를 바꾼 뒤에 만들면 바뀐 값이 들어갔습니다.
+
+체크박스와 라디오 버튼의 값, `type="hidden"`인 입력의 값은 `value` 어트리뷰트에서 옵니다. 이 컨트롤에서는 `value` 프로퍼티에 대입해도 어트리뷰트가 바뀝니다. 그래서 어느 쪽으로 바꾸든 그 뒤에 만든 `FormData`에는 바뀐 값이 들어갑니다.
+
+만든 뒤에는 입력칸과 이어져 있지 않습니다. 입력칸을 고쳐도 `FormData`의 값은 그대로이고, `FormData`의 `set`도 입력칸을 바꾸지 않습니다(예제 4). 지금 값이 필요하면 다시 만듭니다.
+
+### 이름 하나에 값이 여러 개일 수 있다
+
+항목 목록에는 같은 이름의 항목이 여러 개 있을 수 있습니다.
+
+- `get(이름)`은 그 이름의 첫 항목의 값이고, 없으면 `null`입니다.
+- `getAll(이름)`은 그 이름의 모든 값을 순서대로 담은 배열이며, 없으면 빈 배열입니다.
+- `has(이름)`은 그 이름의 항목이 있는지 알려 줍니다.
+- `append(이름, 값)`은 목록 끝에 항목을 더합니다.
+- `set(이름, 값)`은 그 이름의 첫 항목을 바꾸고 나머지를 지웁니다. 그 이름이 없으면 끝에 더합니다.
+- `delete(이름)`은 그 이름의 항목을 모두 지웁니다.
+
+항목은 `FormData`의 프로퍼티가 아닙니다. 확인용 코드에서 `name="a"`인 입력을 담아 만든 `d`의 `d.a`는 `undefined`였고, `Reflect.ownKeys(d)`는 비어 있었습니다. 그래서 `JSON.stringify(d)`는 `{}`입니다. 같은 이름 때문이 아니므로 이름이 겹치지 않아도 `{}`입니다. 확인용 코드에서 이름이 `a`, `b`인 항목을 담아도 `{}`였습니다. `JSON.stringify`가 무엇을 직렬화하는지는 [JSON](/concepts/json)에서 다룹니다.
+
+`Object.fromEntries(data)`는 항목을 차례로 읽어 일반 객체를 만들기 때문에 같은 이름은 뒤의 값이 앞의 값을 덮어 마지막 값만 남습니다(예제 5). 이렇게 읽을 수 있는 것은 `FormData`가 [이터러블](/concepts/iterable-for-of)이기 때문입니다. 모든 값을 남기려면 `[...data]`로 이름과 값의 쌍을 그대로 가져오거나 `getAll`을 씁니다.
+
+`FormData`는 `new URLSearchParams(data)`처럼 [URLSearchParams](/concepts/url-search-params)에 넘길 수도 있습니다. 이때 값은 문자열이 됩니다. 확인용 코드에서 값이 `a b+c`인 입력과 파일을 고르지 않은 파일 입력을 담아 문자열로 만들면 `q=a+b%2Bc&z=%5Bobject+File%5D`였습니다. `File`은 내용 대신 `[object File]`이라는 글자가 됩니다.
+
+### 값은 문자열이거나 File이다
+
+항목의 값은 문자열이거나 `File`입니다. `type="number"`인 입력의 값도 문자열입니다.
+
+`append`와 `set`으로 넣는 값도 `Blob`이 아니면 문자열이 됩니다. 숫자 `1`은 `1`, 배열 `[1, 2]`는 `1,2`, `null`은 `null`이라는 문자열입니다(예제 6). 확인용 코드에서 `undefined`는 `undefined`라는 문자열, `{ a: 1 }`은 `[object Object]`가 되었고, 심벌은 `TypeError`였습니다. 값이 문자열인데 셋째 인수로 파일 이름을 줘도 `TypeError`였습니다.
+
+`File`이 아닌 `Blob`은 `File`이 되어 담깁니다. 파일 이름을 주지 않으면 이름은 `blob`이고(예제 6), 셋째 인수로 이름을 정할 수 있습니다. 확인용 코드에서 `File`을 이름 인수 없이 넣으면 `get`은 그 객체를 그대로 돌려주었습니다.
+
+### 이 페이지가 다루지 않는 것
+
+- `fetch`로 보내기와 multipart 형식.
+- form을 실제로 제출하는 과정.
+- `formdata` 이벤트.
+- image button의 좌표.
+- `dirname`과 `_charset_`.
+- form-associated 사용자 정의 요소.
+- 짝 없는 서로게이트와 줄바꿈의 정규화.
+- 순회하면서 항목을 바꾸는 경우.
+- `required` 같은 제약 검증.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>`마다 첫 줄에 `"use strict";`를 붙여도 출력이 같습니다. `FormData`, `File`, `Blob`, `console.log`는 호스트 API입니다. 예제는 `form`을 제출하지 않으므로 페이지가 이동하지 않습니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: 어떤 입력칸이 들어가나
+
+```html file=./examples/pick.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'title=제목 code=A1 memo=메모 news=on / A1 false on',
+    'title=제목 news=on / null false on',
+    'title=제목 memo=메모 news=on / null false on',
+    'title=제목 memo=메모 nick=kim news=on / null false on',
+    'title=제목 memo=메모 agree= news=on / null true on',
+  ]}
+  answer={2}
+  explanation="disabled인 입력칸, name이 없는 입력칸, 체크하지 않은 체크박스는 빠지고, readonly라는 이유로는 빠지지 않습니다. 첫 번째 선택지는 disabled인 입력칸도 들어간다고 생각할 때, 두 번째는 readonly인 입력칸도 빠진다고 생각할 때, 네 번째는 name이 없으면 id를 이름으로 쓴다고 생각할 때, 다섯 번째는 체크하지 않은 체크박스가 빈 문자열로 들어간다고 생각할 때 나옵니다."
+/>
+
+### 예제 2: 버튼은 둘째 인수로 준 것만 들어간다
+
+```html file=./examples/submitter.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'q=책 act=find act=save act=etc / q=책 act=find act=save act=etc / q=책 act=find act=save act=etc',
+    'q=책 act=find / q=책 act=save / TypeError',
+    'q=책 / q=책 / q=책',
+    'q=책 / q=책 act=save / TypeError',
+    'q=책 / q=책 act=save / q=책 act=etc',
+  ]}
+  answer={3}
+  explanation="버튼 가운데 들어갈 수 있는 것은 둘째 인수로 준 제출 버튼뿐이고, 제출 버튼이 아닌 것을 주면 TypeError입니다. 첫 번째 선택지는 둘째 인수와 관계없이 버튼도 모두 들어간다고 생각할 때, 두 번째는 둘째 인수가 없으면 첫 제출 버튼이 들어간다고 생각할 때, 세 번째는 둘째 인수를 줘도 버튼이 들어가지 않는다고 생각할 때, 다섯 번째는 제출 버튼이 아니어도 둘째 인수로 줄 수 있다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: disabled인 fieldset
+
+```html file=./examples/fieldset.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'false true / same who / same addr who',
+    'false false / same addr who / same addr who',
+    'false true / who / same addr who',
+    'true true / same who / same addr who',
+  ]}
+  answer={0}
+  explanation="fieldset이 disabled면 그 안에서 첫 legend 밖에 있는 컨트롤이 빠지고, 컨트롤의 disabled 프로퍼티는 그대로입니다. 두 번째 선택지는 fieldset의 disabled가 안의 입력칸과 관계없다고 생각할 때, 세 번째는 첫 legend 안의 입력칸도 빠진다고 생각할 때, 네 번째는 fieldset이 disabled면 안의 입력칸의 disabled 프로퍼티도 true라고 생각할 때 나옵니다."
+/>
+
+### 예제 4: 만든 때의 값
+
+```html file=./examples/snapshot.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '바꿈 바꿈 처음 / 사본 바꿈',
+    '처음 바꿈 처음 / 사본 바꿈',
+    '처음 처음 처음 / 사본 바꿈',
+    '처음 바꿈 처음 / 사본 사본',
+  ]}
+  answer={1}
+  explanation="FormData는 만든 때의 값을 담고, 입력칸과 이어져 있지 않습니다. 첫 번째 선택지는 FormData가 입력칸의 지금 값을 보여 준다고 생각할 때, 세 번째는 FormData가 텍스트 입력의 value 어트리뷰트를 읽는다고 생각할 때, 네 번째는 FormData의 값을 바꾸면 입력칸도 바뀐다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 같은 이름의 여러 값과 JSON
+
+```html file=./examples/same-name.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '["js","css"] ["js","css"] / {} {"tag":"css"}',
+    'js ["js","css"] / {"tag":["js","css"]} {"tag":"css"}',
+    'js ["js","css"] / {} {"tag":["js","css"]}',
+    'js ["js","css"] / {} {"tag":"js"}',
+    'js ["js","css"] / {} {"tag":"css"}',
+  ]}
+  answer={4}
+  explanation="get은 첫 값을 돌려주고, 항목은 프로퍼티가 아니며, Object.fromEntries는 같은 이름의 마지막 값을 남깁니다. 첫 번째 선택지는 get이 값이 여럿이면 배열을 준다고 생각할 때, 두 번째는 JSON.stringify가 항목을 보여 준다고 생각할 때, 세 번째는 Object.fromEntries가 같은 이름을 배열로 묶는다고 생각할 때, 네 번째는 Object.fromEntries가 첫 값을 남긴다고 생각할 때 나옵니다."
+/>
+
+### 예제 6: 값은 문자열이거나 File이다
+
+```html file=./examples/values.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '[1,[1,2],null] / false undefined 2',
+    '["1","1,2",null] / true blob 2',
+    '["1","1,2","null"] / true blob 2',
+    '["1","1,2","null"] / false undefined 2',
+  ]}
+  answer={2}
+  explanation="Blob이 아닌 값은 문자열이 되고, 파일 이름 없이 넣은, File이 아닌 Blob은 이름이 blob인 File이 됩니다. 첫 번째 선택지는 넣은 값의 타입이 그대로 남는다고 생각할 때, 두 번째는 null을 넣으면 null로 읽힌다고 생각할 때, 네 번째는 Blob이 넣은 그대로 나온다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 줄로 배제합니다. "배제됩니다"는 표준과 Chromium에 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 15행입니다. 6행의 `title`은 조건에 걸리지 않습니다. 7행의 `code`는 `disabled`라서 빠지고, 8행의 `memo`는 `readonly`여도 들어갑니다. 9행의 입력은 `id`만 있고 `name`이 없어 빠집니다. 10행의 `agree`는 체크하지 않아 빠지고, 11행의 `news`는 체크했고 `value` 어트리뷰트가 없어 값이 `on`입니다. 출력 2번째 줄은 16행입니다. `code` 항목이 없으므로 `get`은 `null`, `agree` 항목이 없으므로 `has`는 `false`입니다.
+
+- `disabled`인 입력칸도 들어간다는 모델은 출력 1번째 줄이 `title=제목 code=A1 memo=메모 news=on`이므로 배제됩니다.
+- `readonly`인 입력칸도 빠진다는 모델은 출력 1번째 줄이 `title=제목 news=on`이므로 배제됩니다.
+- `name`이 없으면 `id`를 이름으로 쓴다는 모델은 출력 1번째 줄이 `title=제목 memo=메모 nick=kim news=on`이므로 배제됩니다.
+- 체크하지 않은 체크박스는 빈 문자열로 들어간다는 모델은 출력 1번째 줄이 `title=제목 memo=메모 agree= news=on`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 21행입니다. 둘째 인수가 없어 버튼이 모두 빠지고 `q`만 남습니다. 출력 2번째 줄은 22행입니다. 8행의 '저장' 버튼을 주었으므로 `act=save`가 들어갑니다. '찾기' 버튼은 `name`이 같아도 둘째 인수로 주지 않아서 빠집니다. 출력 3번째 줄은 23행입니다. 9행의 '기타' 버튼은 `type="button"`이라 제출 버튼이 아니므로 16행의 `new FormData`가 `TypeError`를 던지고, 18행이 오류의 `name`을 돌려줍니다.
+
+- 둘째 인수와 관계없이 버튼도 모두 들어간다는 모델은 출력 1번째 줄이 `q=책 act=find act=save act=etc`이므로 배제됩니다.
+- 둘째 인수가 없으면 첫 제출 버튼이 들어간다는 모델은 출력 1번째 줄이 `q=책 act=find`이므로 배제됩니다.
+- 둘째 인수를 줘도 버튼은 들어가지 않는다는 모델은 출력 2번째 줄이 `q=책`이므로 배제됩니다.
+- 제출 버튼이 아니어도 둘째 인수로 줄 수 있다는 모델은 출력 3번째 줄이 `q=책 act=etc`이므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 16행입니다. 6행의 `fieldset`만 `disabled`이고 8행의 `addr`에는 어트리뷰트가 없어 `disabled` 프로퍼티는 `false`이지만, `:disabled`에는 맞습니다. 출력 2번째 줄은 17행입니다. `addr`는 빠지고, 7행의 `same`은 첫 `legend` 안에 있어 남으며, `fieldset` 밖의 `who`도 남습니다. 출력 3번째 줄은 19행입니다. 18행에서 `fieldset`의 `disabled`를 `false`로 바꾸자 `addr`가 다시 들어갑니다.
+
+- `fieldset`의 `disabled`는 안의 입력칸과 관계없다는 모델은 출력 1번째 줄이 `false false`이므로 배제됩니다.
+- 첫 `legend` 안의 입력칸도 빠진다는 모델은 출력 2번째 줄이 `who`이므로 배제됩니다.
+- `fieldset`이 `disabled`면 안의 입력칸의 `disabled` 프로퍼티도 `true`라는 모델은 출력 1번째 줄이 `true true`이므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄은 11행입니다. 9행에서 만든 `before`는 10행의 대입 뒤에도 `처음`을 갖고 있고, 11행에서 새로 만든 것은 `바꿈`을 담습니다. `value` 어트리뷰트는 `처음` 그대로입니다. 출력 2번째 줄은 13행입니다. 12행의 `set`은 `before`의 항목만 바꿔서 입력칸의 값은 `바꿈`입니다.
+
+- `FormData`는 입력칸의 지금 값을 보여 준다는 모델은 출력 1번째 줄이 `바꿈 바꿈 처음`이므로 배제됩니다.
+- `FormData`는 텍스트 입력의 `value` 어트리뷰트를 읽는다는 모델은 출력 1번째 줄이 `처음 처음 처음`이므로 배제됩니다.
+- `FormData`의 값을 바꾸면 입력칸도 바뀐다는 모델은 출력 2번째 줄이 `사본 사본`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄은 11행입니다. 6행과 7행의 체크박스는 이름이 모두 `tag`라서 항목이 두 개입니다. `get`은 첫 값 `js`, `getAll`은 두 값을 담은 배열입니다. 출력 2번째 줄은 12행입니다. 항목이 프로퍼티가 아니라서 `JSON.stringify(data)`는 `{}`이고, `Object.fromEntries`는 마지막 값 `css`를 남깁니다.
+
+- `get`은 값이 여럿이면 배열을 준다는 모델은 출력 1번째 줄이 `["js","css"] ["js","css"]`이므로 배제됩니다.
+- `JSON.stringify`는 항목을 보여 준다는 모델은 출력 2번째 줄이 `{"tag":["js","css"]} {"tag":"css"}`이므로 배제됩니다.
+- `Object.fromEntries`는 같은 이름을 배열로 묶는다는 모델은 출력 2번째 줄이 `{} {"tag":["js","css"]}`이므로 배제됩니다.
+- `Object.fromEntries`는 첫 값을 남긴다는 모델은 출력 2번째 줄이 `{} {"tag":"js"}`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 11행입니다. 7행부터 9행까지 넣은 숫자, 배열, `null`은 모두 문자열이 되어 `"1"`, `"1,2"`, `"null"`입니다. 출력 2번째 줄은 13행입니다. 10행에서 넣은 `Blob`은 `File`이 되어 `instanceof File`이 `true`이고, 이름은 `blob`, 크기는 `hi` 두 바이트입니다.
+
+- 넣은 값의 타입이 그대로 남는다는 모델은 출력 1번째 줄이 `[1,[1,2],null]`이므로 배제됩니다.
+- `null`을 넣으면 `null`로 읽힌다는 모델은 출력 1번째 줄이 `["1","1,2",null]`이므로 배제됩니다.
+- `Blob`은 넣은 그대로 나온다는 모델은 출력 2번째 줄이 `false undefined 2`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="화면에 보이지 않는 입력칸은 FormData에 들어가지 않는다">
+
+숨겼다는 이유만으로는 빠지지 않습니다. `display: none`으로 숨긴 입력도, `type="hidden"`인 입력도 들어갑니다(위의 컨트롤 표).
+
+</Callout>
+
+<Callout type="misconception" title="입력칸의 disabled가 false면 들어간다">
+
+`disabled`인 `fieldset` 안에 있으면 컨트롤 자신의 `disabled`가 `false`여도 빠질 수 있습니다(예제 3).
+
+</Callout>
+
+<Callout type="misconception" title="FormData는 입력칸과 이어져 있다">
+
+`FormData`는 만든 때의 값을 담습니다. 지금 값이 필요하면 다시 만듭니다(예제 4).
+
+</Callout>
+
+<Callout type="misconception" title="FormData를 JSON.stringify하면 항목이 나온다">
+
+항목은 프로퍼티가 아니라서 이름이 겹치지 않아도 `{}`입니다. `Object.fromEntries`로 먼저 바꾸면 항목이 나오지만 같은 이름은 마지막 값만 남고(예제 5), `File`인 값은 `{}`가 됩니다.
+
+</Callout>
