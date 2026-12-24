@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+#outer { width: 400px; }
+#box { width: 50%; }
+</style>
+</head>
+<body>
+<div id="outer"><div id="box">상자</div></div>
+<script>
+const outer = document.getElementById('outer');
+const box = document.getElementById('box');
+const style = getComputedStyle(box);
+const before = style.width;
+box.style.width = '25%';
+console.log(before, style.width);
+outer.style.width = '800px';
+console.log(before, style.width);
+</script>
+</body>
+</html>

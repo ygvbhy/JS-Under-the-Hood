@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+#box { color: blue; }
+#box::before { content: '★'; color: red; }
+</style>
+</head>
+<body>
+<div id="box">상자</div>
+<script>
+const box = document.getElementById('box');
+const before = getComputedStyle(box, '::before');
+const after = getComputedStyle(box, '::after');
+console.log([before.content, before.color].join('|'));
+console.log([after.content, after.color].join('|'));
+console.log(getComputedStyle(box).color, box.textContent);
+</script>
+</body>
+</html>

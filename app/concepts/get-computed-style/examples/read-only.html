@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+#box { color: red; }
+</style>
+</head>
+<body>
+<div id="box">상자</div>
+<script>
+const box = document.getElementById('box');
+const style = getComputedStyle(box);
+try {
+  style.color = 'blue';
+  console.log('대입됨');
+} catch (e) {
+  console.log(e.name);
+}
+console.log(style.color);
+box.style.color = 'blue';
+console.log(style.color);
+</script>
+</body>
+</html>

@@ -28,7 +28,7 @@
 | - | - | - | - | - | - | - |
 | 1 | RegExp.escape: `RegExp.escape('a.b')`는 왜 `a`까지 바꿔 `\x61\.b`일까 | 31장 RegExp(+ 책 범위 밖 ES2025) | `'1+1'`은 `\x31\+1`, `'.a'`는 `\.a`, `'_a'`와 `'한글'`은 그대로. `'(a)\\1' + '0'`은 `'aa0'`에 매치하지 않고 `'(a)\\1' + RegExp.escape('0')`은 매치. 숫자를 넘기면 TypeError | ecmascript | 298 (`regexp-word-boundary` 297과 `symbol` 300 사이) | 완료 |
 | 2 | FormData: 화면에 있는 입력칸인데 왜 값이 빠질까 | 책 범위 밖(40장 이벤트, 43장 Ajax 전제) | `disabled`, 체크 안 한 체크박스, `name` 없는 칸(`id`만 있는 칸 포함)과 버튼이 빠지고 `readonly`는 들어감. 버튼은 둘째 인수로 주면 들어감. `JSON.stringify`는 `{}`, `Object.fromEntries`는 같은 이름의 마지막 값만 | browser | 373 (`form-named-access` 372와 `classlist-style` 375 사이) | 완료 |
-| 3 | getComputedStyle: 먼저 받아 둔 객체의 `width`는 왜 나중에 바뀔까 | 39장 DOM(스타일) | 너비 50%를 25%로 바꾸면 같은 객체의 `width`가 `200px`에서 `100px`로. `display: none`이면 `25%`, 문서에서 빼면 `''`. 대입하면 `NoModificationAllowedError` | browser | 376 (`classlist-style` 375와 `dom-manipulation` 377 사이) | 대기 |
+| 3 | getComputedStyle: 먼저 받아 둔 객체의 `width`는 왜 나중에 바뀔까 | 39장 DOM(스타일) | 너비 50%를 25%로 바꾸면 같은 객체의 `width`가 `200px`에서 `100px`로. `display: none`이면 `25%`, 문서에서 빼면 `''`. 대입하면 `NoModificationAllowedError` | browser | 376 (`classlist-style` 375와 `dom-manipulation` 377 사이) | 완료 |
 | 4 | Web Worker: 워커가 받은 객체를 바꿨는데 왜 원래 객체는 그대로일까 | 책 범위 밖(42장 비동기 전제) | 워커에서 `typeof window`와 `typeof document`는 `'undefined'`, 받은 객체를 바꿔도 보낸 쪽은 그대로. 워커가 400ms 반복문을 도는 동안 창의 50ms 타이머는 제때 실행 | browser | 411 (`event-loop` 410과 `json` 420 사이) | 대기 |
 | 5 | document.cookie: 대입했는데 왜 앞의 쿠키가 지워지지 않을까 | 책 범위 밖 | `a=1`과 `b=2`를 차례로 대입하면 `a=1; b=2`. `a=9; c=3`을 대입하면 `c`는 저장되지 않음. `Path=/deep`과 `HttpOnly`로 넣은 것은 읽히지 않음 | browser | 449 (`local-storage` 448과 `generator` 450 사이) | 대기 |
 
@@ -60,3 +60,4 @@
 - 2026-12-23: 로드맵 15 확정. 다음은 1번 RegExp.escape의 계획(시작 전 사용자 확인).
 - 2026-12-24: 1번 RegExp.escape 완료(계획: `regexp-escape.md`). 런타임은 `match-all` 테스트가 이미 Node 24를 전제하므로 `ecmascript`로 정했다. 뒤에 수량자를 붙이는 경우, 직접 만든 함수와의 차이, 두 번 바꾸기, `replace`의 바꿀 문자열, 빈 문자열과 이모지를 범위에 더했다. 다음은 2번 FormData(시작 전 사용자 확인).
 - 2026-12-24: 2번 FormData 완료(계획: `form-data.md`). disabled인 `fieldset`, 만든 때의 값, 값의 타입(문자열과 `File`)을 범위에 더했다. `datalist` 안의 입력은 표준과 달리 두 Chromium 버전이 넣어서 표에 두지 않고 한 문장으로 밝혔다. 다음은 3번 getComputedStyle(시작 전 사용자 확인).
+- 2026-12-24: 3번 getComputedStyle 완료(계획: `get-computed-style.md`). 값의 형식, 문자열이라 어긋나는 계산, 가상 요소를 범위에 더했다. 표준과 다르거나 표준이 분명하지 않은 Chromium 결과는 표에 두지 않고 본문과 `simplifications`로 밝혔다. 다음은 4번 Web Worker(시작 전 사용자 확인).

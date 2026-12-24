@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+#outer { width: 400px; }
+#a { width: 25%; color: red; }
+</style>
+</head>
+<body>
+<div id="outer"><div id="a">가</div><div id="b">나</div></div>
+<script>
+const a = document.getElementById('a');
+const b = document.getElementById('b');
+const styleA = getComputedStyle(a);
+const styleB = getComputedStyle(b);
+console.log(JSON.stringify([styleA.width, styleB.width, styleA.color]));
+a.style.display = 'none';
+b.style.display = 'none';
+console.log(JSON.stringify([styleA.width, styleB.width, styleA.color]));
+</script>
+</body>
+</html>

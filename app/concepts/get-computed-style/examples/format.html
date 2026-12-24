@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+#outer { width: 400px; }
+#box { font-size: 20px; margin-left: 2em; max-width: 50%; color: red; }
+</style>
+</head>
+<body>
+<div id="outer"><div id="box">상자</div></div>
+<script>
+const style = getComputedStyle(document.getElementById('box'));
+console.log(style.marginLeft, style.maxWidth, style.color);
+console.log(typeof style.marginLeft, style.marginLeft + 10, parseFloat(style.marginLeft) + 10);
+</script>
+</body>
+</html>

@@ -99,6 +99,7 @@ import {
   DOCUMENT_ALL_PATH,
   FORM_NAMED_ACCESS_PATH,
   FORM_DATA_PATH,
+  GET_COMPUTED_STYLE_PATH,
   DOM_EXCEPTION_PATH,
   NUMBER_LIMITS_PATH,
   CLASS_COMPUTED_KEYS_PATH,
@@ -2531,6 +2532,21 @@ test(`${FORM_DATA_PATH}: FormData 가로 스크롤이 없다`, async ({ page }) 
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${GET_COMPUTED_STYLE_PATH}: getComputedStyle 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(GET_COMPUTED_STYLE_PATH)
+  await waitForHydration(page)
+  for (const name of ['적은 값과 읽은 값 표', '예제 결과 표']) {
+    await expect(
+      page.getByRole('region', { name: `${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)` }),
+    ).toBeVisible()
+  }
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${DOM_EXCEPTION_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(DOM_EXCEPTION_PATH)
   await waitForHydration(page)
@@ -2709,7 +2725,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(130)
+  await expect(page.getByRole('article')).toHaveCount(131)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,

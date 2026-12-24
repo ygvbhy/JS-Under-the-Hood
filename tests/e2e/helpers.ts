@@ -111,6 +111,7 @@ export const STRING_SYMBOL_DELEGATION_PATH = '/concepts/string-symbol-delegation
 export const DOCUMENT_ALL_PATH = '/concepts/document-all'
 export const FORM_NAMED_ACCESS_PATH = '/concepts/form-named-access'
 export const FORM_DATA_PATH = '/concepts/form-data'
+export const GET_COMPUTED_STYLE_PATH = '/concepts/get-computed-style'
 export const DOM_EXCEPTION_PATH = '/concepts/dom-exception'
 export const NUMBER_LIMITS_PATH = '/concepts/number-limits'
 export const NUMBER_PITFALLS_PATH = '/concepts/number-pitfalls'

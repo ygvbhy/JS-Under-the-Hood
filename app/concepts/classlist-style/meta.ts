@@ -34,6 +34,7 @@ export const concept = {
     'dom-tree-nodes',
     'error-handling',
     'dom-exception',
+    'get-computed-style',
   ],
   examples: [
     {
@@ -94,7 +95,7 @@ export const concept = {
   simplifications: [
     '예제의 실행 결과는 Chromium에서 실행한 값이고, 다른 브라우저는 확인하지 않았습니다. CSSOM은 선언을 이름: 값; 형태로 쓰고 선언 사이를 공백 하나로 잇는다고 정하지만, 값 부분의 직렬화 규칙(rgb(…), 0px 같은 형식)은 속성마다 달라 다루지 않습니다. 본문의 rgb(…)와 0px 같은 형식은 Chromium에서 실행한 값입니다.',
     '캐스케이드와 명시도의 규칙 자체, 사용자 정의 속성(--x), !important는 다루지 않습니다. 요소에 직접 붙은 선언은 중요도가 같은 선언끼리 비교할 때 선택자로 연결된 선언보다 우선한다는 CSS Cascade 5의 기준 하나만 인용합니다. 정렬 기준의 나머지(출처, 컨텍스트, 레이어, 명시도, 등장 순서)는 다루지 않습니다. 스타일시트의 !important 선언은 !important가 없는 style 어트리뷰트의 선언을 이깁니다.',
-    'getComputedStyle은 스타일시트로 적용된 값을 읽는 대비로만 씁니다. 이 메서드가 돌려주는 값은 CSSOM 용어로 resolved value인데(color는 used value, 그 밖의 대부분 속성은 computed value), 이 페이지는 구분하지 않고 계산된 값이라고 부릅니다. 값의 형식(색이 rgb(…)로 나오는 이유), 의사 요소, 읽기 전용이라는 성질은 다루지 않습니다.',
+    'getComputedStyle은 스타일시트로 적용된 값을 읽는 대비로만 씁니다. 이 메서드가 돌려주는 값은 CSSOM 용어로 resolved value인데(color는 used value, 그 밖의 대부분 속성은 computed value), 이 페이지는 구분하지 않고 계산된 값이라고 부릅니다. 값의 형식(색이 rgb(…)로 나오는 이유), 가상 요소, 읽기 전용이라는 성질은 getComputedStyle 개념에서 다룹니다.',
     '축약 속성(margin 같은)이 여러 선언으로 나뉘는 규칙은 다루지 않습니다.',
     '현재 CSSOM 초안은 el.style의 타입을 CSSStyleProperties로 적지만, Chromium에서 Object.prototype.toString으로 확인한 이름은 CSSStyleDeclaration입니다. 본문은 타입 이름 대신 CSS 선언 블록을 나타내는 객체라고 씁니다. cssText와 el.style에 문자열을 대입하는 동작(PutForwards)은 다루지 않습니다.',
     "className 설명은 HTML 요소 기준입니다. SVG 요소의 className은 Chromium에서 문자열이 아니라 SVGAnimatedString 객체이고 문자열을 대입해도 class 어트리뷰트가 바뀌지 않으므로, SVG 요소에서는 classList나 getAttribute('class')를 씁니다.",
