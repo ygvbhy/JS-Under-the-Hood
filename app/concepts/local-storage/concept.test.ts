@@ -282,7 +282,7 @@ describe('메타 조건', () => {
     expect(concept.summary.length).toBeLessThanOrEqual(160)
   })
 
-  it('related가 정한 6개이고 본문이 그 6개를 모두, 그것만 링크한다', () => {
+  it('related가 정한 7개이고 본문이 그 7개를 모두, 그것만 링크한다', () => {
     expect(concept.related).toEqual([
       'event-loop',
       'json',
@@ -290,6 +290,7 @@ describe('메타 조건', () => {
       'type-coercion',
       'error-handling',
       'dom-exception',
+      'document-cookie',
     ])
     const links = [...mdx.matchAll(/\]\(\/concepts\/([a-z0-9-]+)\)/g)].map((x) => x[1])
     expect([...new Set(links)].sort()).toEqual([...concept.related].sort())

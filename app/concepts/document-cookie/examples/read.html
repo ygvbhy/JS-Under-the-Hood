@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const get = (name) => {
+  for (const cookie of document.cookie.split('; ')) {
+    if (cookie.startsWith(name + '=')) return decodeURIComponent(cookie.slice(name.length + 1));
+  }
+  return null;
+};
+document.cookie = 'memo=a;b=c';
+console.log(document.cookie);
+document.cookie = 'memo=' + encodeURIComponent('a;b=c');
+console.log(document.cookie);
+console.log(get('memo'), get('me'));
+</script>
+</body>
+</html>

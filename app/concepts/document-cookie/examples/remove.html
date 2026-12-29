@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const show = () => console.log('[' + document.cookie + ']');
+document.cookie = 'lang=ko';
+document.cookie = 'theme=dark';
+document.cookie = '';
+show();
+document.cookie = 'theme=';
+show();
+document.cookie = 'theme=; Max-Age=0';
+show();
+</script>
+</body>
+</html>

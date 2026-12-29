@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const show = () => console.log('[' + document.cookie + ']');
+document.cookie = 'lang=ko; Domain=example.test';
+document.cookie = 'lang=en';
+show();
+document.cookie = 'lang=; Max-Age=0';
+show();
+document.cookie = 'lang=; Max-Age=0';
+show();
+document.cookie = 'lang=; Max-Age=0; Domain=example.test';
+show();
+</script>
+</body>
+</html>
