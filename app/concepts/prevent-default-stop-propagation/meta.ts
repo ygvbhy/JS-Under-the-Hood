@@ -37,6 +37,7 @@ export const concept = {
     'uncaught-exceptions',
     'event-handler-scope',
     'abort-controller',
+    'shadow-dom',
   ],
   examples: [
     {
@@ -147,7 +148,7 @@ export const concept = {
     'touchstart, touchmove, wheel 같은 이벤트를 window, document, html, body에 등록할 때 passive 기본값이 true가 되는 규칙은 한 줄만 언급하고 따로 확인하지 않았습니다.',
     'handleEvent 메서드를 가진 객체 리스너, returnValue와 cancelBubble의 setter는 다루지 않습니다. signal 옵션은 AbortController 개념에서 다룹니다.',
     '전역 error 이벤트 핸들러의 반환값 예외는 잡히지 않은 예외 개념에서 다룹니다. beforeunload의 반환값 예외는 다루지 않습니다. 이벤트 핸들러 어트리뷰트의 스코프는 이벤트 핸들러 어트리뷰트의 스코프 개념에서 다룹니다.',
-    'Shadow DOM과 composed는 다루지 않습니다.',
+    'Shadow DOM과 composed는 Shadow DOM 개념에서 다룹니다.',
     'dispatchEvent의 반환값으로 흉내 낸 기본 동작(예: 메모 패널 닫기)은 브라우저의 기본 동작이 아니라 코드가 반환값을 보고 정한 동작입니다.',
     '예제의 console은 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<div id="host"></div>
+<script>
+const host = document.getElementById('host');
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = '<p>안</p>';
+const inner = root.querySelector('p');
+console.log(document.querySelectorAll('p').length, host.children.length);
+console.log(host.contains(inner), inner.isConnected);
+console.log(host.shadowRoot.querySelector('p') === inner);
+</script>
+</body>
+</html>

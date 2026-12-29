@@ -48,6 +48,7 @@ import {
   URL_SEARCH_PARAMS_PATH,
   LOCAL_STORAGE_PATH,
   DOCUMENT_COOKIE_PATH,
+  SHADOW_DOM_PATH,
   GLOBAL_OBJECT_PATH,
   IIFE_MODULE_PATTERN_PATH,
   CLASS_BASICS_PATH,
@@ -937,6 +938,25 @@ test(`${DOCUMENT_COOKIE_PATH}: document.cookie 가로 스크롤이 없다`, asyn
   await page.goto(DOCUMENT_COOKIE_PATH)
   await waitForHydration(page)
   for (const name of ['대입한 문자열과 읽은 값 표', '예제 결과 표']) {
+    await expect(
+      page.getByRole('region', { name: `${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)` }),
+    ).toBeVisible()
+  }
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
+test(`${SHADOW_DOM_PATH}: Shadow DOM 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(SHADOW_DOM_PATH)
+  await waitForHydration(page)
+  for (const name of [
+    '문서의 규칙과 안쪽 요소의 값 표',
+    '안쪽 요소를 찾는 코드와 값 표',
+    '예제 결과 표',
+  ]) {
     await expect(
       page.getByRole('region', { name: `${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)` }),
     ).toBeVisible()
@@ -2757,7 +2777,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(133)
+  await expect(page.getByRole('article')).toHaveCount(134)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,

@@ -1,0 +1,387 @@
+import { findRows, resultRows, styleRows } from './tables'
+
+문서에 `p { color: red; }`가 있는데 shadow 안의 `p`는 검은색입니다(예제 1). 문서의 `p` 규칙은 문서의 트리에서만 `p`를 찾고, shadow 안의 `p`는 문서와 따로 있는 트리에 있기 때문입니다. Shadow DOM은 요소 하나에 문서와 따로 있는 트리를 붙이는 기능입니다.
+
+이 페이지는 [DOM 트리와 노드 종류](/concepts/dom-tree-nodes)의 노드와 트리, 이벤트가 트리를 지나는 순서, 사용자 정의 요소를 이미 본 것을 전제로 합니다. 스타일, 요소 찾기, 이벤트가 어떻게 나뉘는지를 예제 여섯 개와 표 세 개로 확인합니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 `body`가 빈 문서를 열어 실행한 것입니다. 확인용 코드의 선택자 `#h`는 호스트를 가리킵니다.
+
+### shadow root는 따로 있는 트리의 뿌리다
+
+`host.attachShadow({ mode: 'open' })`은 요소에 shadow root를 붙이고 그 shadow root를 돌려줍니다. shadow root가 붙은 요소를 호스트(host)라고 하고, shadow root를 뿌리로 하는 트리를 shadow tree(그림자 트리)라고 합니다. shadow root는 호스트의 자식이 아니라 따로 있는 트리의 뿌리입니다. 그래서 `root.parentNode`는 `null`이고, 호스트는 `root.host`로 얻습니다.
+
+`mode`는 `open`이나 `closed`입니다. `open`이면 `host.shadowRoot`로 shadow root를 얻고, `closed`면 `host.shadowRoot`가 `null`입니다. 확인용 코드에서 `closed`로 붙인 뒤 `host.shadowRoot`는 `null`이었지만, `attachShadow`가 돌려준 값으로는 안쪽 `p`의 글 `안`을 읽었습니다. `closed`여도 돌려받은 값을 가진 코드는 안을 계속 읽고 바꿀 수 있습니다.
+
+아무 요소에나 붙일 수 있는 것은 아닙니다. 붙일 수 있는 HTML 요소는 사용자 정의 요소로 쓸 수 있는 이름을 가진 요소(등록하지 않아도 됩니다)와 `article`, `aside`, `blockquote`, `body`, `div`, `footer`, `h1`부터 `h6`, `header`, `main`, `nav`, `p`, `section`, `span`입니다. 그 밖의 요소에 붙이면 이름이 `NotSupportedError`인 오류가 납니다. 확인용 코드에서 `div`, `p`, `span`, `section`과 등록하지 않은 사용자 정의 요소 이름인 `x-none`에는 붙었고, `input`, `img`, `a`, `button`, `ul`, `li`에서는 `NotSupportedError`였습니다. 이미 붙인 요소에 `attachShadow`를 다시 불러도 `NotSupportedError`입니다. HTML에 적어 만든 선언적 shadow root에는 예외가 있지만, 이 페이지에서는 다루지 않습니다. 이 오류는 `DOMException`이고, 종류를 `name`으로 가리는 방법은 [DOMException](/concepts/dom-exception)에서 다룹니다.
+
+[사용자 정의 요소](/concepts/custom-elements)는 생성자에서 `attachShadow`를 부를 수 있습니다. 확인용 코드에서 생성자가 shadow root를 붙이고 `<p>카드</p>`를 넣는 `x-card`를 `document.createElement`로 만들면, 등록한 클래스의 인스턴스였고 `shadowRoot.textContent`는 `카드`, `childNodes.length`는 `0`이었습니다. `createElement`는 생성자 뒤에 요소의 어트리뷰트와 자식을 검사하는데, shadow tree에 넣은 노드는 호스트의 자식이 아니라서 이 검사에 걸리지 않습니다. 다만 클래스의 `static disabledFeatures`에 `shadow`를 적으면 그 요소에는 붙일 수 없고, 확인용 코드에서 `NotSupportedError`였습니다.
+
+shadow root 안에는 노드를 평소처럼 넣습니다. 확인용 코드에서 [template 요소](/concepts/template-element)의 `content.cloneNode(true)`를 shadow root에 `append`하면 `shadowRoot.innerHTML`은 `<p>복제</p>`였습니다.
+
+### 보통 선택자는 자기 트리 안에서 찾는다
+
+`p`나 `.a` 같은 보통 선택자는 자기가 속한 트리 하나에서 요소를 찾습니다. 문서의 스타일시트는 문서의 트리에서, shadow root 안의 `<style>`은 그 shadow tree에서 찾습니다. 예제 1에서 문서의 `color: red`는 안쪽 `p`에 걸리지 않고, 안에 적은 `background-color: yellow`는 바깥 `p`에 걸리지 않습니다. shadow 안에서 바깥의 호스트나 slot에 들어온 요소를 가리키는 전용 선택자(`:host`, `::slotted()`)는 따로 있고 뒤에서 다룹니다.
+
+`querySelector`도 시작한 곳의 트리 안에서 찾습니다. 문서나 호스트에서 시작한 검색은 shadow tree로 들어가지 않습니다. 예제 3에서 `open`이면 `host.shadowRoot`에서 시작해 안쪽 `p`를 찾습니다. 아래 표는 `<div id="host">`에 `open`으로 붙인 shadow root `root`에 `<p id="inner">안</p>`을 넣고 `inner = root.querySelector('p')`로 둔 뒤 각 코드를 계산한 값입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="안쪽 요소를 찾는 코드와 값 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'코드'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'값'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {findRows.map((row) => (
+        <tr key={row.code}>
+          <th scope="row" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{row.code}</code>
+          </th>
+          <td className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{row.value}</code>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`contains`와 `closest`는 부모를 따라 이어지는 관계를 보는데, `root.parentNode`가 `null`이라 안쪽 `p`에서 올라가도 호스트에 닿지 않습니다. `getRootNode()`는 그 노드가 속한 트리의 뿌리를 돌려주고, `{ composed: true }`를 주면 shadow를 넘어 올라간 뿌리를 돌려줍니다. `isConnected`도 shadow를 넘어 올라간 뿌리가 문서인지를 봅니다. 그래서 호스트가 문서에 없으면 `false`입니다. 확인용 코드에서 문서에 넣지 않은 호스트의 안쪽 `p`는 `false`였고, 호스트를 `body`에 넣은 뒤에는 `true`였습니다.
+
+`id`는 트리마다 따로 찾습니다. 확인용 코드에서 문서의 `div`와 shadow 안의 `p`에 같은 `id="x"`를 주면, `document.getElementById('x')`는 문서의 `div`였고 `root.getElementById('x')`는 태그 이름이 `P`인 안쪽 요소였습니다. 문서에서 요소를 찾는 메서드는 [HTMLCollection은 살아 있다](/concepts/live-html-collection)에서 다룹니다.
+
+### 상속되는 값은 안으로 전해질 수 있다
+
+`color` 같은 속성은 요소에 그 값을 정하는 규칙이 없으면 부모의 값을 씁니다. 이것이 상속(inheritance)입니다. `border`처럼 상속되지 않는 속성은 부모에서 오지 않습니다. 상속은 shadow를 펼친 트리(flat tree)로 계산합니다. 펼친 트리는 호스트의 원래 자식 대신 shadow tree의 내용을 호스트 아래에 넣은 트리이고, 이 트리에서 shadow tree 맨 위 요소의 부모는 호스트입니다. 그래서 맨 위의 `p`에 `color`를 정하는 규칙이 없으면 호스트의 `color`가 전해집니다(예제 2). 호스트와 `p` 사이에 다른 요소가 있으면 그 요소의 값이 먼저입니다. 확인용 코드에서 호스트가 빨간색일 때 shadow 안의 `div`에 `color: blue`를 주고 그 안에 `p`를 두면 `p`의 글자색은 `rgb(0, 0, 255)`였습니다. 가까운 부모인 `div`의 값을 상속하기 때문입니다.
+
+아래 표는 문서의 `<style>`에 규칙 하나만 두고, `<div id="host">`의 shadow 안에 있는 `<p id="inner">안</p>`의 값을 읽은 것입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="문서의 규칙과 안쪽 요소의 값 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'문서의 규칙'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'color'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+          {'border-top-width'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {styleRows.map((row) => (
+        <tr key={row.rule}>
+          <th scope="row" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{row.rule}</code>
+          </th>
+          <td className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{row.color}</code>
+          </td>
+          <td className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{row.border}</code>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`p`와 `#host p`는 문서의 트리에서만 요소를 찾으므로 `!important`를 붙여도 안쪽 `p`에 걸리지 않습니다. `#host`, `body`, `*`의 `color`는 다릅니다. 이 규칙들은 문서의 요소에 걸리고, 그 값이 상속을 거쳐 안쪽까지 옵니다. `*`도 안쪽 `p`를 고르는 것이 아니라 호스트에 걸립니다. `* { border: 1px solid; }`에서 안쪽 `p`의 테두리 폭이 `0px`인 것이 그 증거입니다. 바깥 규칙이 안쪽에 영향을 줄 수 있는 이유가 여기에 있습니다.
+
+안쪽 요소에 그 속성을 정하는 규칙이 있으면 상속값 대신 그 규칙의 값을 씁니다. 브라우저가 기본으로 넣는 스타일 규칙도 마찬가지입니다. 확인용 코드에서 호스트를 빨간색으로 하고 shadow 안에 `p`, `button`, 주소가 있는 `a`, `i { color: blue }` 규칙을 적용한 `i`를 두었더니, 글자색은 `p`가 `rgb(255, 0, 0)`, `button`이 `rgb(0, 0, 0)`, `a`가 `rgb(0, 0, 238)`, `i`가 `rgb(0, 0, 255)`였습니다. 버튼과 링크는 브라우저의 기본 스타일이 있어 호스트의 색을 받지 않습니다. 이 색 값은 Chromium의 것입니다. shadow 안에 `button { color: inherit; }`처럼 부모의 값을 쓰라는 규칙을 적으면 버튼도 받습니다. 확인용 코드에서 이 버튼의 글자색은 `rgb(255, 0, 0)`이었습니다.
+
+사용자 정의 속성(`--c` 같은 CSS 변수)도 `@property`로 `inherits: false`라고 등록하지 않았으면 전해집니다. 확인용 코드에서 문서의 `#h { --c: rgb(1, 2, 3); }`을 안쪽의 `p { color: var(--c); }`가 읽어 글자색이 `rgb(1, 2, 3)`이었습니다. 반대로 `@property --c { syntax: "*"; inherits: false; }`로 초깃값 없이 등록하고 `#h`에 `--c`와 `--d`를 주면, 안쪽 `p`에서 `--c`의 값은 빈 문자열이었고 등록하지 않은 `--d`의 값은 `red`였습니다. 적용된 값을 읽는 방법은 [getComputedStyle](/concepts/get-computed-style)에서 다룹니다.
+
+shadow 안의 `<style>`은 `:host`로 호스트를 가리킬 수 있습니다. 확인용 코드에서 `:host { color: blue; }`를 적으면 호스트와 안쪽 `p`의 글자색이 모두 `rgb(0, 0, 255)`였습니다. 호스트에는 문서의 규칙도 걸릴 수 있습니다. 작성자가 적은 선언끼리 겹치면, 이 페이지에 나오는 기준은 `!important`인지, 어느 트리의 선언인지, 명시도(specificity, 선택자가 얼마나 구체적인지) 순서로 비교합니다. 한쪽만 `!important`면 `!important`가 이깁니다. 둘 다 `!important`가 없으면 바깥이 이기고, 둘 다 `!important`면 안쪽이 이깁니다. 명시도는 같은 트리의 선언끼리 비교할 때 봅니다. 확인용 코드에서 `#h { color: red }`와 `:host { color: blue }`를 함께 두고 호스트의 색을 읽었습니다. 양쪽 모두 `!important`가 없으면 `rgb(255, 0, 0)`, 양쪽 모두 `!important`면 `rgb(0, 0, 255)`, 바깥만 `!important`면 `rgb(255, 0, 0)`, 안쪽만 `!important`면 `rgb(0, 0, 255)`였습니다. `:host(#h)`는 `id`가 `h`인 호스트만 고릅니다. 문서의 `div { color: red }`는 `:host(#h) { color: blue }`보다 명시도가 낮지만 이때도 `rgb(255, 0, 0)`이었습니다.
+
+### slot에 들어가도 호스트의 자식이다
+
+shadow root를 붙이면 호스트의 원래 자식은 slot이 있어야 보입니다. 확인용 코드에서 `<b>글</b>`이 든 `div`는 `attachShadow` 전에 `b`의 `offsetWidth > 0`이 `true`였다가 뒤에 `false`가 되었고, `innerHTML`은 `<b>글</b>` 그대로였습니다. 화면에서만 사라지고 DOM에는 남습니다.
+
+`slot` 요소는 shadow tree 안에서 호스트의 자식을 보일 자리입니다. 어느 자식이 어느 자리에 보일지 정해지는 것을 배정이라고 합니다. `<slot name="title">`처럼 이름 있는 slot은 `slot="title"`인 자식을 받습니다. 이름 없는 `<slot>`은 `slot` 어트리뷰트가 없거나 빈 자식과 텍스트 노드를 받습니다. 이름이 같은 slot이 여럿이면 트리 순서로 첫 slot만 받습니다. 확인용 코드에서 이름 없는 slot 두 개의 `assignedNodes().length`는 `1,0`이었습니다.
+
+배정되어도 DOM에서 그 요소의 부모는 그대로 호스트입니다. 문서의 트리에 있는 요소이므로 문서의 규칙이 걸리고, shadow 안의 `b { … }`처럼 shadow tree에서 찾는 보통 선택자는 걸리지 않습니다(예제 4). 반면 shadow 안에서 slot에 들어온 요소를 가리키는 `::slotted()`는 걸립니다. 확인용 코드에서 `::slotted(b) { color: blue }`만 있을 때 글자색은 `rgb(0, 0, 255)`였고, 문서에 `b { color: red }`를 더하면 `rgb(255, 0, 0)`이었습니다. `::slotted()`도 `:host`처럼 `!important`가 없는 선언끼리 겹치면 바깥이 이깁니다.
+
+상속은 펼친 트리를 따르고, 펼친 트리에서 배정된 요소의 부모는 slot입니다. 그래서 요소에 그 속성을 정하는 규칙이 없으면 slot의 값을 상속합니다. 확인용 코드에서 shadow 안의 `div`에 `color: blue`를 주고 그 안에 slot을 두면, slot이 `div`의 색을 상속하고 배정된 `b`가 slot의 색을 상속해 글자색이 `rgb(0, 0, 255)`였습니다.
+
+slot의 자식은 배정된 것이 없을 때 보이는 기본 내용입니다. 확인용 코드에서 `<slot><i>기본</i></slot>`의 `i`는 처음에는 보였고(`true`), 호스트에 `<b>글</b>`을 넣은 뒤에는 보이지 않았습니다(`false`). 이름 없는 slot은 호스트 안에 줄바꿈 하나만 있어도 텍스트 노드가 배정되어 기본 내용이 보이지 않았습니다(`false`). 이름 있는 slot에는 줄바꿈이 배정되지 않아 기본 내용이 보였습니다(`true`).
+
+slot이 없어 배정되지 않은 자식은 펼친 트리에 없습니다. 확인용 코드에서 slot 없는 shadow root를 붙인 호스트의 `b`를 `getComputedStyle`로 읽으면 `color`는 빈 문자열이었습니다.
+
+### 바깥 리스너에는 target이 호스트로 보인다
+
+안쪽 버튼을 누르면 shadow 안의 리스너에는 `event.target`이 버튼이지만, shadow 밖의 리스너(호스트에 단 것 포함)에는 호스트입니다(예제 5). 리스너가 있는 트리에서 볼 수 있는 요소로 `target`을 바꾸는 이 규칙을 리타기팅(retargeting)이라고 합니다. 이벤트가 밖으로 나오면서 한 번 바뀌는 것이 아니라 리스너가 달린 노드(`currentTarget`)마다 정해지므로, 같은 노드에 단 리스너들은 같은 `target`을 받습니다. 확인용 코드에서 문서의 캡처 리스너(`addEventListener`의 셋째 인수가 `true`)는 안쪽 리스너보다 먼저 불렸지만 `target`의 `id`는 호스트의 `h`였고, 안쪽 리스너에서는 버튼의 `s`였습니다.
+
+`composedPath()`는 이벤트 경로 가운데 그 리스너가 볼 수 있는 항목의 배열이고, 확인용 코드에서 마지막 항목은 `window`였습니다. `open`이면 바깥 리스너에서도 첫 항목이 안쪽 버튼입니다(예제 5). `closed`면 바깥에서는 호스트부터 보입니다. 확인용 코드에서 `closed`로 붙이고 호스트의 리스너에서 `composedPath()[0]`이 호스트인지 비교하면 `true`였습니다.
+
+문서에 단 위임 리스너도 바깥 리스너입니다. 확인용 코드에서 안쪽 버튼을 누른 뒤 문서 리스너의 `e.target.closest('button')`은 `null`이었고, 그때 `composedPath()[0].tagName`은 `BUTTON`이었습니다. 위임과 `closest`는 [이벤트 전파와 위임](/concepts/event-propagation-delegation)에서 다룹니다.
+
+### shadow 안에서 보낸 이벤트는 composed가 아니면 밖으로 나오지 않는다
+
+`composed`는 이벤트를 만들 때 정하는 표시이고, DOM 표준은 shadow root에서 다음 노드를 정하는 방법을 이렇게 적습니다.
+
+> `A shadow root's get the parent algorithm, given event, returns null if event's composed flag is unset and shadow root is the root of event's path's first event path item's invocation target; otherwise shadow root's host.`
+
+shadow 안의 요소에서 보낸 이벤트는 `composed`가 꺼져 있으면 shadow root에서 경로가 끝나고, 켜져 있으면 호스트로 이어집니다. 다만 `focusin`이나 `mouseover`처럼 상대 요소(`relatedTarget`)가 있는 이벤트는, 그 요소가 같은 shadow tree 안에 있거나 호스트 자신이면 `composed`가 켜져 있어도 shadow root에서 끝납니다. 확인용 코드에서 shadow 안의 입력칸 `a`에 이어 `b`에 포커스를 주면, `focusin`의 `composed`는 두 번 모두 `true`였지만 호스트의 리스너는 `a` 때만 불렸습니다. 안쪽 요소에서 `relatedTarget`이 호스트인 `mouseover`를 보내도 호스트의 리스너는 불리지 않았고, `relatedTarget`이 `body`이면 불렸습니다.
+
+상대 요소가 없는 예제 6의 이벤트에서 `composed`는 경로가 shadow 밖까지 이어지는지를 정하고, `bubbles`는 버블 순회에서 조상의 리스너를 부르는지를 정합니다. 예제 6의 `c`는 `composed`만 켠 이벤트입니다. 경로가 문서까지 이어지므로 문서의 캡처 리스너가 불리고, 호스트는 타깃이라 리스너가 불리며, 문서의 버블 리스너만 빠집니다. 호스트가 타깃인 것은 리타기팅한 `target`이 호스트이기 때문입니다. 확인용 코드에서 `composed`만 켠 이벤트를 받은 호스트 리스너의 `eventPhase`는 타깃 단계를 뜻하는 `2`였습니다.
+
+배정된 요소는 문서의 트리에 있지만, 거기서 보낸 이벤트의 경로는 shadow tree를 거칩니다. 배정된 요소의 다음 항목이 부모인 호스트가 아니라 배정된 slot이기 때문입니다. 확인용 코드에서 배정된 `b`에서 보낸 이벤트의 `composedPath()`는 `b`, `slot`, shadow root, 호스트, `body`, `html`, 문서, `window` 순서였습니다. 이 shadow root는 이벤트를 보낸 요소가 속한 트리의 뿌리가 아니므로, 위에 인용한 문장의 조건에 맞지 않아 `composed`가 꺼져 있어도 경로가 호스트와 문서까지 이어집니다.
+
+확인용 코드에서 배정된 `b`(`id`는 `light`)에서 `bubbles`만 켠 이벤트를 보내면 shadow root, 호스트, 문서의 리스너가 `안 light`, `호스트 light`, `문서 light`를 차례로 남겼습니다. `bubbles`도 켜지 않으면 문서의 캡처 리스너만 불렸고, 호스트와 문서의 버블 리스너는 불리지 않았습니다.
+
+브라우저가 만드는 이벤트도 `composed`가 다를 수 있습니다. 확인용 코드에서 shadow 안 체크박스에 `click()`을 부르면 `click`과 `input`의 `composed`는 `true`, `change`는 `false`였습니다. 그래서 이 체크박스의 `change`는 문서에 단 리스너에 오지 않습니다.
+
+디스패치가 끝난 뒤의 `target`도 다릅니다. 확인용 코드에서 밖으로 나오지 않은 이벤트의 `target`은 끝난 뒤 `null`이었고, 밖으로 나온 이벤트의 `target`은 호스트였습니다. shadow tree가 없을 때 디스패치가 끝난 이벤트의 `target`이 남는 것은 [이벤트 전파와 위임](/concepts/event-propagation-delegation)에서 다룹니다.
+
+### 이 페이지가 다루지 않는 것
+
+- 선언적 Shadow DOM(`shadowrootmode`).
+- 스타일시트를 함께 쓰는 `adoptedStyleSheets`.
+- `::part`와 `:host-context()`.
+- slot을 코드로 배정하는 방법과 `slotchange` 이벤트.
+- 포커스와 `delegatesFocus`.
+- 폼과 접근성.
+- `<input>`처럼 브라우저가 가진 내부 shadow tree.
+- shadow root의 복제와 직렬화.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>` 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. 색은 `getComputedStyle`이 돌려주는 `rgb()`, `rgba()` 형식으로 읽힙니다. `click()`은 사용자가 누르는 대신 코드로 누르는 것입니다. `console.log`와 `getComputedStyle`은 브라우저가 제공하는 API입니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: 서로 다른 트리의 p 규칙
+
+```html file=./examples/style.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '밖 rgb(255, 0, 0) rgba(0, 0, 0, 0) / 안 rgb(255, 0, 0) rgb(255, 255, 0)',
+    '밖 rgb(255, 0, 0) rgb(255, 255, 0) / 안 rgb(0, 0, 0) rgb(255, 255, 0)',
+    '밖 rgb(255, 0, 0) rgba(0, 0, 0, 0) / 안 rgb(0, 0, 0) rgb(255, 255, 0)',
+    '밖 rgb(255, 0, 0) rgb(255, 255, 0) / 안 rgb(255, 0, 0) rgb(255, 255, 0)',
+  ]}
+  answer={2}
+  explanation="문서의 p 규칙과 shadow 안의 p 규칙은 각자 자기 트리의 p만 찾습니다. 첫 번째 선택지는 문서의 스타일이 shadow 안에도 적용된다고 생각할 때, 두 번째는 shadow 안의 스타일이 밖에도 적용된다고 생각할 때, 네 번째는 shadow 안이 문서의 일부라 스타일이 서로 섞인다고 생각할 때 나옵니다."
+/>
+
+### 예제 2: 호스트에 준 색과 테두리
+
+```html file=./examples/inherit.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={['rgb(0, 0, 0) 0px', 'rgb(0, 128, 0) 0px', 'rgb(0, 128, 0) 1px']}
+  answer={1}
+  explanation="color는 상속되는 속성이라 규칙이 없는 안쪽 p에 호스트의 값이 전해지고, border는 상속되지 않습니다. 첫 번째 선택지는 바깥 스타일은 아무것도 전해지지 않는다고 생각할 때, 세 번째는 호스트에 준 스타일이 모두 전해진다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: 바깥에서 안쪽 요소 찾기
+
+```html file=./examples/find.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '1 1 / true true / true',
+    '0 0 / false false / true',
+    '0 0 / true true / true',
+    '0 0 / false true / true',
+  ]}
+  answer={3}
+  explanation="문서의 검색과 contains는 shadow tree 안을 보지 않지만, 호스트가 문서에 있으므로 안쪽 p는 연결되어 있습니다. 첫 번째 선택지는 안쪽 요소가 호스트의 자식이라고 생각할 때, 두 번째는 안쪽 요소가 문서에 연결되지 않는다고 생각할 때, 세 번째는 문서에서는 찾을 수 없어도 호스트는 안쪽 요소를 포함한다고 생각할 때 나옵니다."
+/>
+
+### 예제 4: slot에 들어간 자식
+
+```html file=./examples/slot.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '안 rgb(0, 0, 255) rgb(255, 255, 0) / 이름 rgb(255, 0, 0) rgba(0, 0, 0, 0) / true true false',
+    '안 rgb(0, 0, 255) rgb(255, 255, 0) / 이름 rgb(0, 0, 255) rgb(255, 255, 0) / false true false',
+    '안 rgb(0, 0, 255) rgb(255, 255, 0) / 이름 rgb(0, 0, 255) rgb(255, 255, 0) / true true false',
+    '안 rgb(0, 0, 255) rgb(255, 255, 0) / 이름 rgb(255, 0, 0) rgb(255, 255, 0) / true true false',
+  ]}
+  answer={0}
+  explanation="slot에 들어간 b는 여전히 호스트의 자식이라 문서의 b 규칙만 받고, 자리가 없는 i는 보이지 않습니다. 두 번째 선택지는 slot에 들어간 요소가 shadow 안으로 옮겨진다고 생각할 때, 세 번째는 shadow 안의 b 규칙이 slot에 들어간 요소에도 걸려 문서의 규칙을 이긴다고 생각할 때, 네 번째는 shadow 안의 b 규칙도 걸리지만 겹치는 속성만 문서의 규칙에 진다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 안쪽 버튼을 누르면
+
+```html file=./examples/target.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '안 save save / 호스트 save save / 문서 save save',
+    '안 save save',
+    '안 save save / 호스트 host save / 문서 host save',
+    '안 host save / 호스트 host save / 문서 host save',
+  ]}
+  answer={2}
+  explanation="target은 리스너가 있는 트리에서 볼 수 있는 요소라 안에서는 버튼, 밖에서는 호스트입니다. composedPath()는 open이라 어디서나 버튼부터 보입니다. 첫 번째 선택지는 target이 어디서나 실제로 누른 요소라고 생각할 때, 두 번째는 클릭이 shadow 밖으로 나오지 않는다고 생각할 때, 네 번째는 안에서도 target이 호스트라고 생각할 때 나옵니다."
+/>
+
+### 예제 6: 직접 만든 이벤트 세 가지
+
+`호스트`와 `문서` 줄은 버블 리스너가 출력하고, `문서 캡처` 줄은 캡처 리스너가 출력합니다.
+
+```html file=./examples/composed.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'a 문서 캡처 / a 호스트 / a 문서 / b 문서 캡처 / b 호스트 / b 문서 / 끝',
+    'b 문서 캡처 / b 호스트 / b 문서 / c 문서 캡처 / c 호스트 / 끝',
+    'b 문서 캡처 / b 호스트 / b 문서 / c 문서 캡처 / c 호스트 / c 문서 / 끝',
+    'b 문서 캡처 / b 호스트 / b 문서 / c 호스트 / 끝',
+  ]}
+  answer={1}
+  explanation="a는 composed가 없어 shadow 밖으로 나오지 않고, c는 bubbles가 없어 문서의 버블 리스너만 빠집니다. 첫 번째 선택지는 bubbles면 밖으로 나온다고 생각할 때, 세 번째는 composed면 문서까지 버블링한다고 생각할 때, 네 번째는 composed여도 bubbles가 없으면 경로가 호스트에서 끝난다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 줄로 배제합니다. "배제됩니다"는 그 규칙이 여기서 본 실제 동작과 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 20행입니다. 바깥 `p`는 6행의 문서 규칙을 받아 빨간색이고, 15행에서 shadow 안에 적은 `background-color`는 걸리지 않아 배경은 투명을 뜻하는 `rgba(0, 0, 0, 0)`입니다. 출력 2번째 줄은 21행입니다. 안쪽 `p`는 15행의 규칙으로 배경이 노란색이고, 6행의 규칙은 걸리지 않습니다. 글자색을 정한 규칙이 없고 호스트의 색도 정하지 않았으므로 상속받은 값은 검은색입니다.
+
+- 문서의 스타일이 shadow 안에도 적용된다는 모델은 출력 2번째 줄이 `안 rgb(255, 0, 0) rgb(255, 255, 0)`이므로 배제됩니다.
+- shadow 안의 스타일이 밖에도 적용된다는 모델은 출력 1번째 줄이 `밖 rgb(255, 0, 0) rgb(255, 255, 0)`이므로 배제됩니다.
+- shadow 안이 문서의 일부라 스타일이 서로 섞인다는 모델은 출력 1번째 줄이 `밖 rgb(255, 0, 0) rgb(255, 255, 0)`이고 2번째 줄이 `안 rgb(255, 0, 0) rgb(255, 255, 0)`이므로 배제됩니다.
+- shadow 안에는 `style` 요소도 적용되지 않는다는 모델은 출력 2번째 줄이 `안 rgb(0, 0, 0) rgba(0, 0, 0, 0)`이므로 배제됩니다.
+
+### 예제 2
+
+출력 1번째 줄은 16행입니다. 6행이 호스트에 초록색과 테두리를 줍니다. 14행의 안쪽 `p`에는 `color`를 정하는 규칙이 없어 펼친 트리의 부모인 호스트에서 `rgb(0, 128, 0)`을 받고, 상속되지 않는 `border`는 받지 않아 폭이 `0px`입니다.
+
+- 바깥 스타일은 아무것도 전해지지 않는다는 모델은 출력 1번째 줄이 `rgb(0, 0, 0) 0px`이므로 배제됩니다.
+- 호스트에 준 스타일이 모두 전해진다는 모델은 출력 1번째 줄이 `rgb(0, 128, 0) 1px`이므로 배제됩니다.
+
+### 예제 3
+
+출력 1번째 줄은 13행입니다. 문서의 검색은 shadow tree에 들어가지 않아 `p`가 `0`개이고, shadow root에 넣은 `p`는 호스트의 자식이 아니라 `host.children.length`도 `0`입니다. 출력 2번째 줄은 14행입니다. `contains`는 `false`이지만 `isConnected`는 shadow를 넘어 문서까지 올라가 `true`입니다. 출력 3번째 줄은 15행으로, `open`이라 `host.shadowRoot`에서 시작하면 같은 `p`를 찾습니다.
+
+- shadow 안의 요소가 호스트의 자식이라는 모델은 출력 1번째 줄이 `1 1`이고 2번째 줄이 `true true`이므로 배제됩니다.
+- shadow 안의 요소는 문서에 연결되지 않는다는 모델은 출력 2번째 줄이 `false false`이므로 배제됩니다.
+- 문서에서 찾을 수 없어도 호스트는 안쪽 요소를 포함한다는 모델은 출력 2번째 줄이 `true true`이므로 배제됩니다.
+
+### 예제 4
+
+출력 1번째 줄은 21행입니다. 안쪽 `b`는 16행에 적은 shadow 안의 규칙을 받아 파란 글자와 노란 배경이고, 6행의 문서 규칙은 걸리지 않습니다. 출력 2번째 줄은 22행입니다. `title`은 15행에서 `slot="title"`이 되어 16행의 slot에 배정되지만 문서의 트리에 있는 요소이므로 6행의 `b` 규칙만 받아 빨간 글자이고, shadow 안의 규칙에는 걸리지 않아 배경이 투명합니다. 출력 3번째 줄은 23행입니다. `title`의 부모는 여전히 호스트이고 slot에 배정되어 보입니다. `memo`는 이름 없는 slot이 없어 배정되지 않으므로 보이지 않습니다.
+
+- slot에 들어간 요소가 shadow 안으로 옮겨진다는 모델은 출력 2번째 줄이 `이름 rgb(0, 0, 255) rgb(255, 255, 0)`이고 3번째 줄이 `false true false`이므로 배제됩니다.
+- shadow 안의 `b` 규칙이 slot에 들어간 요소에도 걸려 문서의 규칙을 이긴다는 모델은 출력 2번째 줄이 `이름 rgb(0, 0, 255) rgb(255, 255, 0)`이므로 배제됩니다.
+- slot이 없어도 호스트의 자식은 모두 보인다는 모델은 출력 3번째 줄이 `true true true`이므로 배제됩니다.
+- shadow 안의 `b` 규칙도 걸리지만 겹치는 속성만 문서의 규칙에 진다는 모델은 출력 2번째 줄이 `이름 rgb(255, 0, 0) rgb(255, 255, 0)`이므로 배제됩니다.
+
+### 예제 5
+
+출력 1번째 줄부터 3번째 줄까지는 18행의 클릭을 15행, 16행, 17행에 단 리스너가 받아 13행에서 출력한 것입니다. 15행의 리스너는 shadow root에 있어 `target`이 버튼 `save`입니다. 16행과 17행의 리스너는 shadow 밖에 있어 `target`이 호스트 `host`입니다. `composedPath()[0]`은 `open`이라 세 줄 모두 `save`입니다.
+
+- `target`은 어디서나 실제로 누른 요소라는 모델은 출력 2번째 줄이 `호스트 save save`이고 3번째 줄이 `문서 save save`이므로 배제됩니다.
+- 클릭은 shadow 밖으로 나오지 않는다는 모델은 출력 1번째 줄 `안 save save` 뒤의 2번째, 3번째 줄이 없으므로 배제됩니다.
+- 안에서도 `target`이 호스트라는 모델은 출력 1번째 줄이 `안 host save`이므로 배제됩니다.
+
+### 예제 6
+
+리스너는 13행부터 17행까지 호스트와 문서에만 답니다. 18행의 `a`는 `composed`가 없어 경로가 shadow root에서 끝나므로 아무것도 출력하지 않습니다. 출력 1번째 줄부터 3번째 줄까지는 19행의 `b`입니다. 문서의 캡처 리스너가 먼저 불리고, 타깃 단계의 호스트, 버블 순회의 문서가 뒤를 잇습니다. 출력 4번째 줄과 5번째 줄은 20행의 `c`입니다. `bubbles`가 없어 문서의 버블 리스너는 불리지 않습니다. 출력 6번째 줄은 21행의 `끝`입니다.
+
+- `bubbles`면 밖으로 나온다는 모델은 `a`의 줄이 더해지고 `c`의 줄이 없어지며, 출력 1번째 줄이 `a 문서 캡처`이므로 배제됩니다.
+- `composed`면 문서까지 버블링한다는 모델은 출력이 7줄이 되고 6번째 줄이 `c 문서`이므로 배제됩니다.
+- `bubbles`가 없으면 밖의 리스너는 하나도 불리지 않는다는 모델은 `c`의 두 줄이 없어져 출력 4번째 줄이 `끝`이므로 배제됩니다.
+- `composed`여도 `bubbles`가 없으면 경로가 호스트에서 끝난다는 모델은 `c 문서 캡처` 줄이 없어져 출력 4번째 줄이 `c 호스트`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="바깥 스타일은 shadow 안에 아무 영향도 주지 않는다">
+
+문서의 `p` 규칙은 걸리지 않지만, 안쪽 요소와 그 사이의 조상에 그 속성을 정하는 규칙이 없으면 호스트의 상속되는 값이 전해집니다(예제 2, 규칙 표).
+
+</Callout>
+
+<Callout type="misconception" title="slot에 들어간 요소는 shadow 안의 요소가 된다">
+
+여전히 호스트의 자식이고 문서의 규칙이 걸립니다(예제 4).
+
+</Callout>
+
+<Callout type="misconception" title="bubbles를 켜면 이벤트가 문서까지 올라간다">
+
+shadow 안의 요소에서 보낸 이벤트는 `composed`도 켜야 밖으로 나옵니다(예제 6).
+
+</Callout>
+
+<Callout type="misconception" title="closed로 만들면 아무도 안을 볼 수 없다">
+
+`host.shadowRoot`가 `null`이 되고 바깥 리스너의 `composedPath()`에서 안쪽이 빠지지만, `attachShadow`가 돌려준 값을 가진 코드는 안을 읽고 바꿀 수 있습니다.
+
+</Callout>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<div id="host"></div>
+<script>
+const host = document.getElementById('host');
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = '<button id="save">저장</button>';
+const show = (where) => (e) => {
+  console.log(where, e.target.id, e.composedPath()[0].id);
+};
+root.addEventListener('click', show('안'));
+host.addEventListener('click', show('호스트'));
+document.addEventListener('click', show('문서'));
+root.querySelector('button').click();
+</script>
+</body>
+</html>

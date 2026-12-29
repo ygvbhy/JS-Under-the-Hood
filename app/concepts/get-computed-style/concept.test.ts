@@ -437,12 +437,13 @@ describe('메타 조건', () => {
     expect(concept.summary.length).toBeLessThanOrEqual(160)
   })
 
-  it('related가 정한 4개이고 본문이 그 4개를 모두, 그것만 링크한다', () => {
+  it('related가 정한 5개이고 본문이 그 5개를 모두, 그것만 링크한다', () => {
     expect(concept.related).toEqual([
       'classlist-style',
       'live-html-collection',
       'error-handling',
       'dom-exception',
+      'shadow-dom',
     ])
     expect(linksOf(mdx).sort()).toEqual([...concept.related].sort())
   })

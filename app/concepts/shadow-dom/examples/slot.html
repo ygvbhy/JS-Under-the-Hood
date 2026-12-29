@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+b { color: red; }
+</style>
+</head>
+<body>
+<div id="host"><b>이름</b><i>메모</i></div>
+<script>
+const host = document.getElementById('host');
+const root = host.attachShadow({ mode: 'open' });
+const [title, memo] = host.children;
+title.slot = 'title';
+root.innerHTML = '<style>b { color: blue; background-color: yellow; }</style><b>안</b><slot name="title"></slot>';
+const show = (b) => {
+  const { color, backgroundColor } = getComputedStyle(b);
+  console.log(b.textContent, color, backgroundColor);
+};
+show(root.querySelector('b'));
+show(title);
+console.log(title.parentNode === host, title.offsetWidth > 0, memo.offsetWidth > 0);
+</script>
+</body>
+</html>

@@ -32,7 +32,13 @@ export const concept = {
     { label: 'classList와 style', slug: 'classlist-style' },
     { label: 'HTMLCollection은 살아 있다', slug: 'live-html-collection' },
   ],
-  related: ['classlist-style', 'live-html-collection', 'error-handling', 'dom-exception'],
+  related: [
+    'classlist-style',
+    'live-html-collection',
+    'error-handling',
+    'dom-exception',
+    'shadow-dom',
+  ],
   examples: [
     {
       id: 'live',
@@ -73,11 +79,12 @@ export const concept = {
   ],
   simplifications: [
     '예제, 표, 확인용 코드의 결과는 Chromium 156과 Chrome 159에서 실행한 값이고, 설명의 근거는 2026-12-24에 받은 CSSOM, CSS Cascade 5, CSS Color 4, CSS Sizing 3, CSS Box 4 초안입니다. 다른 브라우저는 확인하지 않았습니다.',
-    'getBoundingClientRect와 offsetWidth로 크기를 재는 방법, 전환과 애니메이션이 도는 동안의 값, :visited인 링크의 색, 사용자 정의 속성(--x), 축약 속성을 읽는 규칙, iframe과 shadow DOM 안의 요소, left와 right가 충돌할 때의 값, 값을 읽을 때 배치를 다시 계산하는 비용, 소수 px의 자릿수는 다루지 않습니다.',
+    'getBoundingClientRect와 offsetWidth로 크기를 재는 방법, 전환과 애니메이션이 도는 동안의 값, :visited인 링크의 색, 사용자 정의 속성(--x), 축약 속성을 읽는 규칙, iframe 안의 요소, left와 right가 충돌할 때의 값, 값을 읽을 때 배치를 다시 계산하는 비용, 소수 px의 자릿수는 다루지 않습니다.',
     '표준 문장과 다르거나 표준이 분명하지 않은 Chromium 결과 가운데 세 가지를 본문에서 밝힙니다. 부모가 display: none인 요소의 width, 인라인 span에 %로 적은 여백, 콜론 없이 적은 가상 요소 이름입니다. 표 칸(td)에 %로 적은 margin처럼 이 밖에도 다른 곳이 있습니다.',
     'transform과 grid-template-columns처럼 다른 명세가 따로 정한 속성은 이름만 듭니다.',
     'CSSOM 초안은 돌려주는 객체의 타입을 CSSStyleProperties로 적지만, Chromium에서 Object.prototype.toString으로 확인한 이름은 CSSStyleDeclaration입니다.',
     'try...catch는 try/catch/finally 개념에서, DOMException은 DOMException 개념에서 다룹니다.',
+    'shadow tree 안의 요소에서 읽은 값은 Shadow DOM 개념에서 다룹니다.',
     'getComputedStyle과 console은 ECMAScript가 아니라 호스트(브라우저)가 제공하는 API이고, 예제는 <!doctype html>로 시작하는 문서에서 실행합니다.',
   ],
   references: [

@@ -42,6 +42,7 @@ export const concept = {
     'error-handling',
     'dom-exception',
     'template-element',
+    'shadow-dom',
   ],
   examples: [
     {
@@ -108,7 +109,7 @@ export const concept = {
   simplifications: [
     '예제의 실행 결과는 Chromium에서 실행한 값이고, 다른 브라우저는 확인하지 않았습니다. 표준 문장은 2026-11-17에 내려받은 WHATWG HTML·DOM 표준의 판에서 인용했습니다. 두 표준은 계속 바뀌는 문서이고, HTML 표준의 innerHTML 절은 최근 판에서 바뀌었으므로 예전 판이나 번역 문서의 설명과 다를 수 있습니다.',
     'innerHTML setter의 첫 단계인 Trusted Types 검사, Sanitizer API(setHTML, setHTMLUnsafe)와 runScripts 옵션, outerHTML, createContextualFragment는 다루지 않습니다. 본문은 setter가 trusted type 검사를 마친 뒤 부르는 "filter and set HTML" 단계부터 설명합니다.',
-    'template 요소에서는 innerHTML 대입이 자식이 아니라 template contents를 바꾼다고 표준이 정하며, insertAdjacentHTML에는 이런 특별 처리가 없다고 표준이 적습니다. template은 template 요소 개념에서 다룹니다. Shadow DOM과 XML 문서는 다루지 않고 예제는 HTML 문서의 일반 요소만 씁니다.',
+    'template 요소에서는 innerHTML 대입이 자식이 아니라 template contents를 바꾼다고 표준이 정하며, insertAdjacentHTML에는 이런 특별 처리가 없다고 표준이 적습니다. template은 template 요소 개념에서 다룹니다. Shadow DOM은 Shadow DOM 개념에서 다룹니다. XML 문서는 다루지 않고 예제는 HTML 문서의 일반 요소만 씁니다.',
     '표준에는 이름이 move인 다른 연산(moveBefore와 "To move a node")이 있습니다. appendChild, append, insertBefore는 그 move가 아니라 adopt의 remove 단계 뒤에 insert를 하는 것입니다. 본문의 "옮겨진다"는 결과를 가리키는 말입니다. removeChild, replaceChild, replaceWith, before, after, replaceChildren, moveBefore, adoptNode(다른 문서)는 다루지 않습니다. importNode는 template 요소 개념에서 다룹니다.',
     'append의 인수가 문자열이면 텍스트 노드가 되고 인수가 둘 이상이면 DocumentFragment를 거쳐 넣는다는 것(표준의 convert nodes into a node)은 표준 문장으로만 서술하며 예제로 실행하지 않았습니다. 예제 4의 frag.append(b, c)는 프래그먼트에 노드를 모으는 도구로만 씁니다.',
     '파서가 요소에 따라 다르게 동작하는 규칙은 예제 5의 입력에 한정합니다. div 문맥에서 tr·td 시작 태그가 무시되는 것, table 문맥에서 tbody가 만들어지는 것, 대문자 태그와 닫히지 않은 태그입니다. 삽입 모드 전체와 다른 입력은 다루지 않습니다. 직렬화 규칙도 예제에 나온 것(큰따옴표 어트리뷰트, 끝 태그가 없는 요소, 텍스트의 이스케이프)만 다루고, U+00A0의 이스케이프와 script·style 같은 요소의 자식 텍스트를 이스케이프하지 않는 규칙은 표준 문장으로만 적습니다. 또 표준이 적은 대로 직렬화한 문자열을 다시 파싱해도 원래 트리가 나온다는 보장은 없다는 점만 언급합니다.',

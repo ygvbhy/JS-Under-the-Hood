@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<div id="host"></div>
+<script>
+const host = document.getElementById('host');
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = '<button>고르기</button>';
+const button = root.querySelector('button');
+for (const type of ['a', 'b', 'c']) {
+  host.addEventListener(type, () => console.log(type, '호스트'));
+  document.addEventListener(type, () => console.log(type, '문서'));
+  document.addEventListener(type, () => console.log(type, '문서 캡처'), true);
+}
+button.dispatchEvent(new CustomEvent('a', { bubbles: true }));
+button.dispatchEvent(new CustomEvent('b', { bubbles: true, composed: true }));
+button.dispatchEvent(new CustomEvent('c', { composed: true }));
+console.log('끝');
+</script>
+</body>
+</html>

@@ -43,6 +43,7 @@ export const concept = {
     'template-element',
     'uncaught-exceptions',
     'dom-exception',
+    'shadow-dom',
   ],
   examples: [
     {
@@ -111,12 +112,13 @@ export const concept = {
     '이 페이지의 "등록 목록"은 표준의 custom element registry를, "등록"은 customElements.define으로 이름과 클래스를 그 목록에 넣는 것을 풀어 쓴 말입니다.',
     '이 페이지의 "페이지의 HTML 파서"는 페이지를 불러오며 문서를 읽는 파서(document.write로 넣은 글자를 읽는 것 포함)를 가리킵니다. innerHTML이 쓰는 파서는 포함하지 않습니다.',
     '이름 규칙은 줄여서 적었습니다. 표준은 요소 이름으로 쓸 수 있는 문자열이어야 한다는 조건도 두며, 예약된 이름은 annotation-xml, font-face처럼 예만 들었습니다.',
-    '기존 태그를 확장하는 방식(extends 옵션과 is), Shadow DOM, 폼 연결 요소와 ElementInternals, adoptedCallback, connectedMoveCallback과 moveBefore, whenDefined, new CustomElementRegistry()와 customelementregistry 어트리뷰트, 생성자가 던진 오류로 업그레이드가 실패한 요소, 접근성은 다루지 않습니다.',
+    '기존 태그를 확장하는 방식(extends 옵션과 is), 폼 연결 요소와 ElementInternals, adoptedCallback, connectedMoveCallback과 moveBefore, whenDefined, new CustomElementRegistry()와 customelementregistry 어트리뷰트, 생성자가 던진 오류로 업그레이드가 실패한 요소, 접근성은 다루지 않습니다.',
     '예제는 문서 하나와 그 문서의 등록 목록(customElements)만 씁니다.',
     '전역 error 리스너, preventDefault(), e.name은 결과를 보이는 도구로만 쓰며, 잡히지 않은 예외 개념과 DOMException 개념에서 다룹니다.',
     'createElement와 페이지의 HTML 파서가 하는 결과 검사는 어트리뷰트, 자식, 부모만 적었습니다. 표준은 노드 문서(node document)와 local name도 검사하고, 생성자가 던진 예외도 호출한 쪽에 던지지 않고 보고한 뒤 HTMLUnknownElement를 만듭니다.',
     '콜백이 불리는 시점은 본문에 적은 DOM API와 HTML 파서에 한정합니다. 사용자가 편집해 바뀐 경우처럼 다른 경로는 다루지 않습니다.',
     'new.target과 super()는 클래스 상속과 super 개념에서 다룹니다.',
+    'Shadow DOM은 Shadow DOM 개념에서 다룹니다.',
     '예제의 console과 이 페이지의 DOM API는 ECMAScript가 아니라 호스트(브라우저)가 제공하는 API입니다.',
   ],
   references: [
