@@ -44,6 +44,7 @@ export const concept = {
     'array-like-objects',
     'array-subclass',
     'error-handling',
+    'web-worker',
   ],
   examples: [
     {
@@ -82,7 +83,7 @@ export const concept = {
     "console.log는 값을 출력하는 호스트 API이고 ECMAScript 언어의 일부가 아닙니다. 예제는 Node의 vm에서 스크립트로 실행한 결과이고, 5개 모두 파일 첫 줄에 'use strict';를 붙여도 출력이 같습니다.",
     'TypedArray와 ArrayBuffer는 이 사이트가 따르는 책의 범위 밖이어서, 이 페이지는 대입 변환·범위 밖 인덱스·버퍼 공유·배열과의 차이로 범위를 좁혔습니다.',
     'ES2024판에 추가된 resizable ArrayBuffer와 transfer, ES2025판에 추가된 Float16Array, ES2026판에 추가된 Uint8Array.fromBase64 등은 다루지 않습니다. resizable 버퍼를 보는 길이 추적 TypedArray는 버퍼 크기에 따라 length가 바뀝니다. 이 페이지의 예제는 모두 고정 길이 ArrayBuffer를 봅니다.',
-    'SharedArrayBuffer, Atomics, DataView, detached 버퍼는 다루지 않습니다.',
+    '버퍼를 postMessage로 옮겨 detach되는 경우는 Web Worker 개념에서 다룹니다. SharedArrayBuffer, Atomics, DataView는 다루지 않습니다.',
     '여러 바이트 요소의 바이트 순서는 구현이 정하므로 다루지 않습니다. 예제는 모두 1바이트 요소 뷰로 바이트 공유를 보입니다.',
     'length 대입, 이터레이터, 서브클래싱, Symbol.toStringTag는 다루지 않습니다. TypedArray 생성자에 배열이나 이터러블을 넘기는 형태도 다루지 않습니다.',
     '프로퍼티 키 목록의 순서는 다루지 않습니다. 예제 3의 Object.keys는 범위 밖 인덱스가 프로퍼티로 생기지 않았다는 것을 보이는 데만 씁니다.',

@@ -1314,6 +1314,21 @@ describe('시뮬레이터 프리렌더 (event-loop)', () => {
   })
 })
 
+// web-worker: 페이지와 워커의 전역 표·예제 결과 표 region과 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (web-worker)', () => {
+  const html = read('concepts/web-worker/index.html')
+
+  it('표 region 2개가 HTML에 있다', () => {
+    for (const name of ['페이지와 워커에 있는 것 표', '예제 결과 표']) {
+      expect(html).toContain(`aria-label="${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)"`)
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 7개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(7)
+  })
+})
+
 // 43~48장 로드맵 1번(json): 값마다 JSON 결과를 보인 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (json)', () => {
   const html = read('concepts/json/index.html')

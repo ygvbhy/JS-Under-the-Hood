@@ -35,6 +35,7 @@ export const concept = {
     'microtask-queue',
     'promise',
     'request-animation-frame',
+    'web-worker',
   ],
   examples: [
     {
@@ -85,7 +86,7 @@ export const concept = {
     '실제 사용자 입력은 만들지 않습니다. 입력 이벤트가 사용자 상호작용 태스크 소스의 태스크로 들어온다는 것은 표준 서술을 근거로만 설명하며 실행으로 확인하지 않았습니다.',
     '예제 6에서 message m이 타이머 1과 타이머 2 사이에 실행되는 것은 Chromium에서 관찰한 결과입니다. 표준이 보장하는 것은 같은 태스크 소스 안의 순서(타이머 1이 타이머 2보다 먼저)뿐입니다.',
     '정확한 밀리초 값은 주장하지 않고, "50ms 이상 붙잡았다" 같은 하한과 실행 순서만 확인합니다.',
-    '워커와 여러 창이 이벤트 루프를 공유하는 경우는 다루지 않습니다.',
+    '워커의 이벤트 루프는 Web Worker 개념에서 다룹니다. 여러 창이 이벤트 루프를 공유하는 경우는 다루지 않습니다.',
     '예제의 실행 결과는 Chromium에서 실행한 값입니다. 다른 브라우저는 이 페이지에서 확인하지 않았습니다. 예제의 setTimeout, console, performance, postMessage는 ECMAScript 언어가 아니라 호스트가 제공하는 API입니다.',
   ],
   references: [

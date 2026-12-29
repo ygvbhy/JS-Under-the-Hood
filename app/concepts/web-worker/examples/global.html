@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+var count = 5;
+const worker = new Worker('/global-worker.js');
+worker.addEventListener('message', (e) => {
+  console.log(e.data);
+  console.log(typeof total, count);
+});
+</script>
+</body>
+</html>

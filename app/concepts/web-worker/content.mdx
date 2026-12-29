@@ -1,0 +1,411 @@
+import { globalRows, resultRows } from './tables'
+
+페이지가 `{ items: ['사과'] }`를 워커에 보냅니다. 워커는 받은 객체의 배열에 `'배'`를 더해 다시 돌려보냅니다. 돌려받은 배열의 길이는 `2`인데 원래 객체 `cart`의 배열은 길이가 `1` 그대로입니다(예제 1). 워커(worker)는 페이지와 따로 실행되는 스크립트입니다.
+
+이유는 `postMessage`가 값을 직렬화하고, 워커는 그 기록으로 새 객체를 만들기 때문입니다. 직렬화(serialization)는 값의 내용을 다른 곳에서 다시 만들 수 있는 기록으로 바꾸는 것입니다. 이 페이지는 이 규칙과 워커의 전역, 이벤트 루프, 예외를 예제 일곱 개와 표로 확인합니다. `Worker`와 `postMessage`는 ECMAScript 언어가 아니라 호스트(브라우저)가 제공하는 API입니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 `http://example.test/` 문서를 열고 실행한 코드입니다.
+
+### 워커는 파일 하나를 따로 실행한다
+
+이 페이지의 워커는 모두 `new Worker(url)`로 만든 전용 워커(dedicated worker)입니다. `new Worker(url)`은 워커 객체를 바로 돌려주고, 파일을 받아 실행하는 일은 페이지의 코드와 나란히 합니다. 그래서 파일을 받기 전에 `postMessage`를 부를 수 있습니다. 워커는 파일을 실행한 뒤에야 메시지를 꺼내기 시작합니다.
+
+Chromium에서는 파일이 처음 실행되면서 바로 등록한 리스너가 그 전에 보낸 메시지도 받았습니다. macOS의 WebKit에서도 같았습니다. 표준의 단계를 글자대로 따르면 파일을 받기 전에는 페이지와 워커가 아직 이어지지 않아, 그때 보낸 메시지는 전달되지 않습니다. 하지만 표준에는 워커를 만든 바로 다음 줄에서 `postMessage`를 부르는 예제가 있습니다. 그래서 Chromium만의 동작이라기보다 표준 문구의 빈틈으로 보입니다. 확인용 코드에서 워커가 100ms 동안 반복문을 돈 뒤에 리스너를 등록해도, 먼저 보낸 `'일찍'`을 받았습니다. 하지만 타이머가 끝난 뒤나 `fetch` 결과를 `await`로 기다린 뒤에 리스너를 등록하면 그 전에 온 메시지를 놓칠 수 있습니다. 확인용 코드에서 50ms 뒤에 `onmessage`를 정한 워커는 먼저 보낸 `'일찍'`에는 답하지 않고, 그 뒤에 보낸 `'늦게'`에 답했습니다.
+
+페이지와 출처가 다른 `http` 또는 `https` 주소로는 워커를 만들 수 없습니다. 출처(origin)는 주소의 스킴, 호스트, 포트를 합한 것입니다. 표준대로면 `error` 이벤트가 와야 하지만, Chromium은 `new Worker`에서 `SecurityError`를 던집니다. `file:`로 연 페이지에서도 Chromium에서는 옆의 파일로 워커를 만들 수 없으므로 서버로 열어야 합니다.
+
+파일을 받지 못하면 `new Worker`는 오류를 던지지 않고, 나중에 `Worker` 객체에 `error` 이벤트가 옵니다. 확인용 코드에서 없는 파일의 이벤트는 `ErrorEvent`가 아닌 `Event`여서 `message`가 `undefined`였습니다. 파일에 문법 오류가 있을 때도 `error` 이벤트가 옵니다. 표준은 이때도 `Event`를 보내라고 정하지만, Chromium은 `ErrorEvent`를 보냅니다.
+
+### 전역이 따로다
+
+워커마다 새 realm이 만들어집니다. realm은 전역 객체와 내장 객체를 묶은 실행 환경 한 벌입니다. 워커의 전역 객체는 `DedicatedWorkerGlobalScope`이고, `self`가 그 객체를 가리킵니다. 확인용 코드에서 `self === globalThis`는 `true`였고 `Object.prototype.toString.call(self)`는 `[object DedicatedWorkerGlobalScope]`였습니다.
+
+`var`로 만든 전역 변수는 자기 [전역 객체](/concepts/global-object)에만 생깁니다. 그래서 예제 3에서 페이지의 `count`는 워커에서 보이지 않고, 워커의 `total`은 페이지에서 보이지 않습니다. iframe처럼 한 페이지에 realm이 여러 개 있는 경우는 [realm](/concepts/realm)에서 다룹니다.
+
+브라우저가 주는 API도 모두 있는 것은 아닙니다. 페이지의 `Window`에만 노출되는 `document`, `localStorage`, `HTMLElement` 같은 것은 워커에 없습니다. 타이머와 `fetch`는 있습니다. 아래 표는 페이지와 워커에서 각각 `typeof`를 적용한 결과입니다.
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="페이지와 워커에 있는 것 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'이름'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'페이지의 typeof'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'워커의 typeof'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {globalRows.map((row) => (
+        <tr key={row.name}>
+          <th scope="row" className="border-border border px-3 py-2">
+            {row.name}
+          </th>
+          <td className="border-border border px-3 py-2">{row.page}</td>
+          <td className="border-border border px-3 py-2">{row.worker}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+`typeof`가 같아도 같은 것은 아닙니다. 페이지의 `postMessage`는 창에 메시지를 보내는 `window.postMessage`이고, 워커의 `postMessage`는 그 워커를 만든 쪽에 메시지를 보냅니다. 워커의 `location`과 `navigator`는 `WorkerLocation`과 `WorkerNavigator` 객체이고, 페이지에 있는 멤버가 모두 있지는 않습니다. 확인용 코드에서 `typeof location.reload`는 페이지에서 `function`, 워커에서 `undefined`였습니다.
+
+워커에는 `document`가 없어 DOM 요소를 직접 바꿀 수 없습니다. 그래서 워커는 결과를 메시지로 보내고, 페이지가 그 결과로 요소를 바꿉니다.
+
+### 메시지는 보내는 순간에 직렬화된다
+
+HTML 표준은 메시지를 보내는 단계에 다음 문장을 둡니다.
+
+> `Let serializeWithTransferResult be StructuredSerializeWithTransfer(message, transfer). Rethrow any exceptions.`
+
+`postMessage`를 부른 자리에서 메시지를 직렬화하고, 여기서 난 예외는 부른 쪽에 다시 던지라는 뜻입니다. 받는 쪽은 태스크에서 그 기록으로 자기 realm의 값을 만들어 `e.data`로 줍니다. 태스크는 [이벤트 루프](/concepts/event-loop)가 하나씩 꺼내 실행하는 작업 단위입니다.
+
+그래서 워커가 받은 객체는 보낸 객체와 다른 객체이고, 워커가 안쪽 배열을 바꿔도 원래 객체는 그대로입니다(예제 1). 돌려보낼 때도 같은 단계를 거치므로 페이지가 돌려받은 것도 원래 객체가 아닙니다. 내용은 보내는 순간에 정해지므로 보낸 뒤의 변경은 워커가 받는 값에 반영되지 않습니다(예제 2). 같은 워커에 보낸 메시지는 보낸 순서대로 옵니다. 확인용 코드에서 `0`부터 `4`까지 보내고 그대로 돌려받으니 `0 1 2 3 4` 순서였습니다.
+
+직렬화할 수 없는 값을 보내면 `postMessage`가 그 자리에서 `DataCloneError`를 던집니다. 확인용 코드에서 메서드를 가진 객체 `{ f() {} }`와 `document.body`가 그랬고, 그 뒤에 보낸 메시지는 정상으로 갔습니다. `Map`과 `Date`는 받는 쪽에서도 `Map`과 `Date`입니다. 직접 만든 클래스의 인스턴스는 프로토타입에 있는 메서드를 잃습니다. 화살표 함수 필드처럼 객체가 직접 가진 함수가 있으면 `DataCloneError`입니다. 값의 종류마다의 자세한 규칙은 [structuredClone](/concepts/structured-clone)에서 다룹니다.
+
+### ArrayBuffer는 복사하지 않고 옮길 수 있다
+
+`ArrayBuffer`는 바이트를 담는 버퍼입니다. `postMessage`의 둘째 인수에 버퍼 목록을 주거나 `{ transfer: [...] }`를 주면, 목록에 넣은 버퍼는 옮겨집니다. 버퍼의 데이터는 받는 쪽의 새 버퍼로 넘어가고, 원래 버퍼는 떼어집니다(detach). 목록에 넣은 버퍼만 옮깁니다(예제 6).
+
+떼어진 원래 버퍼는 `byteLength`가 `0`이고 다시 쓸 수 없습니다. 확인용 코드에서 그 버퍼로 `Uint8Array`를 만들면 `TypeError`였고, 다시 옮기려 하면 `DataCloneError`였습니다.
+
+목록에는 뷰가 아니라 버퍼를 넣습니다. 뷰는 `Uint8Array`처럼 버퍼의 바이트를 읽고 쓰는 객체이고, 뷰의 `buffer` 프로퍼티가 그 버퍼입니다. 확인용 코드에서 뷰 자체를 목록에 넣으면 `DataCloneError`였습니다. `u.buffer`를 옮기면 `u.length`도 `0`이 되고 워커는 `1,2`를 받았습니다. 뷰와 버퍼의 관계는 [TypedArray](/concepts/typed-array)에서 다룹니다.
+
+### 이벤트 루프도 따로다
+
+HTML 표준은 다음과 같이 적습니다.
+
+> `Each agent has an associated event loop, which is unique to that agent.`
+
+agent는 코드를 하나씩 차례로 실행하는 단위입니다. agent마다 자기 이벤트 루프가 하나씩 있다는 뜻입니다. 워커도 자기 이벤트 루프로 받은 메시지를 태스크로 처리합니다.
+
+다만 표준의 참고(note)는 이벤트 루프가 꼭 구현의 스레드 하나에 대응하지는 않는다고 적습니다. 스레드(thread)는 코드를 실제로 실행하는 흐름입니다. 여러 루프가 스레드 하나를 함께 쓸 수도 있으므로, 루프가 따로라는 것만으로는 워커의 작업이 페이지를 막지 않는다고 할 수 없습니다.
+
+워커의 작업이 페이지를 막지 않는다는 근거는 ECMAScript 명세에 있습니다. 명세는 여러 agent가 실행 스레드 하나를 함께 쓸 수 있다고 하면서 다음 조건을 붙입니다.
+
+> `provided none of the agents sharing the thread have an Agent Record whose [[CanBlock]] field is true.`
+
+`[[CanBlock]]`은 agent가 멈춰 기다릴 수 있는지를 나타내는 값이고, 이 값이 `true`인 agent는 스레드를 다른 agent와 함께 쓸 수 없다는 뜻입니다. 전용 워커는 페이지와 다른 agent이고, HTML 표준은 전용 워커의 agent를 `[[CanBlock]]`이 `true`가 되게 만듭니다. 그래서 워커는 페이지와 스레드를 함께 쓰지 않습니다.
+
+명세는 또 멈춰 기다리는 중이 아닌 agent가 스레드를 혼자 쓰면 결국 실행을 이어 가고, 스레드를 함께 쓰는 agent들은 그중 하나가 결국 실행을 이어 가도록 구현이 보장해야 한다고 정합니다. 페이지가 스레드를 다른 agent와 함께 쓰더라도 그중에 워커는 없으므로, 워커가 반복문을 돈다고 해서 페이지가 멈추지는 않습니다. 다만 이 규칙은 "결국"까지만 보장하고, 두 코드가 같은 순간에 실행된다고 보장하지는 않습니다. 예제 4에서는 워커가 반복문을 도는 동안에도 페이지의 타이머가 실행됩니다. 타이머는 [타이머](/concepts/timers)에서 다룹니다.
+
+하지만 워커의 반복문은 워커 자신의 다음 메시지를 막습니다. 워커는 지금 도는 코드를 끝낸 뒤에야 다음 메시지를 처리합니다(예제 5). 중간에 멈추게 하려면 작업을 타이머로 쪼개 그 사이에 메시지를 처리하게 합니다. 확인용 코드에서 작업을 `setTimeout`으로 쪼갠 워커는 중간에 온 `'중지'`를 받고 멈췄습니다.
+
+`terminate()`는 워커를 더 쓰지 않을 때 부릅니다. `terminate()`를 부르면 그 워커의 메시지는 페이지에 더 오지 않습니다. 표준은 워커에서 도는 스크립트를 중단하라고 정하지만, 이 단계를 워커의 실행과 나란히(in parallel) 하라고 정합니다. 그래서 `terminate()`를 부른 순간에 멈춘다는 보장은 없습니다. Chromium에서는 돌던 코드가 잠시 더 실행됐습니다. 확인용 코드에서 400ms 동안 도는 반복문 중에 `terminate()`를 불렀더니, 반복문이 끝까지 돌고 그 뒤의 코드까지 실행됐습니다. 끝이 없는 반복문도 `terminate()` 뒤에 바로 멈추지 않고, 더 돌다가 3초 안에 끝났습니다. 그러니 저장이나 요청 같은 일이 `terminate()`를 부른 순간 멈춘다고 기대하면 안 됩니다.
+
+### 잡히지 않은 예외는 Worker 객체의 error 이벤트가 된다
+
+`postMessage`는 워커의 처리를 기다리지 않고 돌아옵니다. 워커에서 잡히지 않은 예외는 먼저 워커에서 보고되고, 페이지에는 나중에 `error` 이벤트를 보내는 태스크로 옵니다. 그래서 `postMessage`를 `try...catch`로 감싸도 워커에서 난 예외는 잡히지 않습니다(예제 7). [try...catch](/concepts/error-handling)는 그 페이지에서 다룹니다.
+
+워커에서 [잡히지 않은 예외](/concepts/uncaught-exceptions)는 다음 순서로 전해집니다.
+
+1. 워커 전역의 `error` 이벤트가 됩니다.
+2. 여기서 취소되지 않으면 페이지의 `Worker` 객체에 `error` 이벤트가 옵니다.
+3. 여기서도 취소되지 않으면 페이지 전역의 `error`로 보고됩니다.
+
+확인용 코드에서 워커 전역의 `onerror`가 `true`를 돌려주자 `Worker` 객체에는 오지 않았습니다. `Worker` 객체의 리스너가 `preventDefault()`를 부르면 페이지 전역의 `error`에도 가지 않았습니다. `Worker` 객체의 `onerror`에서 반환값으로 취소하려면 `true`가 아니라 `false`를 돌려줘야 합니다. 전역의 `onerror`와 반대입니다. 확인용 코드에서 `worker.onerror`가 `true`를 돌려주자 페이지 전역의 `error`에도 갔고, `false`를 돌려주자 가지 않았습니다. 워커에서 잡히지 않은 예외로 `Worker` 객체에 오는 이벤트는 `ErrorEvent`여서 `message`, `filename`, `lineno`가 있지만 `error`는 `null`입니다.
+
+예외가 나도 워커는 끝나지 않습니다. 확인용 코드에서 파일 끝에서 예외를 던진 워커도 다음 메시지에 답했습니다. 프로미스 거부는 이 순서로 전해지지 않습니다. `async` 함수 안에서 던진 예외도 거부가 됩니다. 처리되지 않은 거부는 워커의 `unhandledrejection`이 되고 `Worker` 객체에는 오지 않습니다.
+
+### 이 페이지가 다루지 않는 것
+
+- 공유 워커와 서비스 워커.
+- 모듈 워커와 `importScripts`.
+- 워커 안에서 만든 워커.
+- `SharedArrayBuffer`와 `Atomics`.
+- `ArrayBuffer`가 아닌 옮길 수 있는 객체(`OffscreenCanvas` 등).
+- `MessageChannel`과 `BroadcastChannel`.
+- `messageerror` 이벤트.
+- 워커의 수와 만드는 비용.
+- `blob:`·`data:` 주소와 번들러로 워커를 만드는 방법.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제마다 페이지 파일과 워커 파일이 있습니다. 페이지의 `<script>`와 워커 파일의 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. 워커의 결과는 메시지로 받아 페이지에서 `console.log`로 출력합니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "페이지 N행"과 "워커 N행"은 각 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `/`로 잇습니다.
+
+### 예제 1: 워커가 받은 객체를 바꾸면
+
+```html file=./examples/copy.html
+
+```
+
+```js file=./examples/copy-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={['2 2 / true', '2 2 / false', '2 1 / false', '1 1 / false']}
+  answer={2}
+  explanation="워커는 직렬화한 기록에서 만든 새 객체를 받습니다. 돌려받은 것도 새 객체입니다. 첫 번째 선택지는 같은 객체를 함께 쓴다고 생각할 때, 두 번째는 겉만 복사하고 안의 배열은 함께 쓴다고 생각할 때, 네 번째는 워커에서는 받은 객체를 바꿀 수 없어 변경이 무시된다고 생각할 때 나옵니다."
+/>
+
+### 예제 2: 보낸 뒤에 바꾸면
+
+```html file=./examples/timing.html
+
+```
+
+```js file=./examples/timing-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '받은 id 3 지금 id 3 / 받은 id 3 지금 id 3',
+    '받은 id 1 지금 id 3 / 받은 id 2 지금 id 3',
+    '(출력 없음)',
+    '받은 id 2 지금 id 3',
+  ]}
+  answer={1}
+  explanation="postMessage를 부를 때의 값이 직렬화되고, 페이지의 task.id는 나중에 읽으므로 3입니다. 첫 번째 선택지는 워커가 읽을 때의 값이 간다고 생각할 때, 세 번째는 워커 파일을 받기 전에 보낸 메시지는 사라진다고 생각할 때, 네 번째는 이어서 보내면 마지막 메시지만 간다고 생각할 때 나옵니다."
+/>
+
+### 예제 3: 워커의 전역
+
+```html file=./examples/global.html
+
+```
+
+```js file=./examples/global-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'object object number function / number 5',
+    'undefined undefined number function / number 5',
+    'object undefined undefined function / undefined 5',
+    'undefined undefined undefined function / undefined 5',
+    'undefined undefined undefined undefined / undefined 5',
+  ]}
+  answer={3}
+  explanation="워커의 전역에는 window와 document가 없고 페이지의 count도 없지만 setTimeout은 있습니다. 첫 번째 선택지는 페이지와 전역을 함께 쓴다고 생각할 때, 두 번째는 DOM만 없고 전역 변수는 함께 쓴다고 생각할 때, 세 번째는 window는 있고 document만 없다고 생각할 때, 다섯 번째는 브라우저가 주는 API가 하나도 없다고 생각할 때 나옵니다."
+/>
+
+### 예제 4: 긴 반복문이 도는 동안
+
+```html file=./examples/busy.html
+
+```
+
+```js file=./examples/busy-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '워커가 도는 동안 false / 페이지가 도는 동안 false',
+    '워커가 도는 동안 true / 페이지가 도는 동안 true',
+    '워커가 도는 동안 false / 페이지가 도는 동안 true',
+    '워커가 도는 동안 true / 페이지가 도는 동안 false',
+  ]}
+  answer={3}
+  explanation="워커의 반복문은 페이지의 타이머를 막지 않지만 페이지 자신의 반복문은 막습니다. 첫 번째 선택지는 워커의 반복문도 페이지의 타이머를 막는다고 생각할 때, 두 번째는 페이지의 반복문도 타이머를 막지 않는다고 생각할 때, 세 번째는 워커의 반복문만 페이지의 타이머를 막는다고 생각할 때 나옵니다."
+/>
+
+### 예제 5: 도는 중에 보낸 중지
+
+```html file=./examples/stop.html
+
+```
+
+```js file=./examples/stop-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '시작 / 중지 받음 / 중간에 멈춤',
+    '시작 / 끝까지 돎 / 중지 받음',
+    '시작 / 끝까지 돎',
+    '시작 / 중지 받음 / 끝까지 돎',
+  ]}
+  answer={1}
+  explanation="워커는 지금 도는 코드를 끝낸 뒤에 다음 메시지를 처리합니다. 첫 번째 선택지는 새 메시지가 도는 코드를 끊고 먼저 처리된다고 생각할 때, 세 번째는 도는 동안 온 메시지는 버려진다고 생각할 때, 네 번째는 메시지마다 변수까지 따로 가지고 동시에 처리된다고 생각할 때 나옵니다."
+/>
+
+### 예제 6: 복사와 옮기기
+
+```html file=./examples/transfer.html
+
+```
+
+```js file=./examples/transfer-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '복사한 뒤 8 / 옮긴 뒤 8 / 워커가 받은 크기 8 / 워커가 받은 크기 8',
+    '복사한 뒤 0 / 옮긴 뒤 0 / 워커가 받은 크기 8 / 워커가 받은 크기 8',
+    '복사한 뒤 8 / 옮긴 뒤 0 / 워커가 받은 크기 8 / 워커가 받은 크기 8',
+    '복사한 뒤 8 / 옮긴 뒤 0 / 워커가 받은 크기 8 / 워커가 받은 크기 0',
+  ]}
+  answer={2}
+  explanation="둘째 인수의 목록에 넣은 버퍼만 옮겨져 보낸 쪽이 0이 되고, 받는 쪽은 두 번 모두 8바이트입니다. 첫 번째 선택지는 둘째 인수를 주어도 원래 버퍼가 그대로라고 생각할 때, 두 번째는 둘째 인수가 없어도 옮긴다고 생각할 때, 네 번째는 옮기면 받는 쪽도 빈 버퍼를 받는다고 생각할 때 나옵니다."
+/>
+
+### 예제 7: 워커에서 던진 예외
+
+```html file=./examples/error.html
+
+```
+
+```js file=./examples/error-worker.js
+
+```
+
+<PredictQuiz
+  question="예제 7의 출력 줄을 ' / '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'postMessage 끝 / error 이벤트 true true / 답 2',
+    'catch',
+    'postMessage 끝 / error 이벤트 true false / 답 2',
+    'postMessage 끝 / error 이벤트 true true',
+    'postMessage 끝',
+  ]}
+  answer={0}
+  explanation="postMessage는 워커의 처리를 기다리지 않고 돌아오고, 워커에서 잡히지 않은 예외는 Worker 객체의 error 이벤트가 되며, 워커는 계속 메시지를 받습니다. 두 번째 선택지는 postMessage가 워커의 예외를 던진다고 생각할 때, 세 번째는 error 이벤트에 예외 객체가 들어 있다고 생각할 때, 네 번째는 예외가 나면 워커가 끝난다고 생각할 때, 다섯 번째는 예외는 워커 안에만 남고 페이지는 모른다고 생각할 때 나옵니다."
+/>
+
+## 결과와 이유
+
+각 "모델"은 실제와 다른 규칙을 가정한 것입니다. 모델의 값은 그 규칙대로 동작하게 예제를 고쳐 Chromium에서 실행한 결과이고, 실제 출력과 달라지는 것으로 배제합니다. "배제됩니다"는 Chromium의 결과에 맞지 않는다는 뜻입니다.
+
+### 결과 표
+
+<div
+  className="my-6 overflow-x-auto"
+  tabIndex={0}
+  role="region"
+  aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+>
+  <table className="w-full border-collapse text-left">
+    <thead>
+      <tr>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'예제'}
+        </th>
+        <th scope="col" className="border-border border px-3 py-2">
+          {'결과'}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {resultRows.map((row) => (
+        <tr key={row.example}>
+          <td className="border-border border px-3 py-2">{row.example}</td>
+          <td className="border-border border px-3 py-2 whitespace-pre-wrap">{row.output}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+### 예제 1
+
+출력 1번째 줄은 페이지 11행입니다. 페이지 14행에서 `cart`를 직렬화해 보냅니다. 워커 2행은 그 기록에서 만든 새 객체의 배열에 `'배'`를 더하고, 워커 3행이 이 객체를 다시 직렬화해 보냅니다. 페이지의 `e.data.items.length`는 `2`, `cart.items.length`는 `1`입니다. 출력 2번째 줄은 페이지 12행입니다. 돌려받은 `e.data`는 `cart`와 다른 객체이므로 `false`입니다.
+
+- 같은 객체를 함께 쓴다는 모델은 출력이 `2 2 / true`이므로 배제됩니다.
+- 겉만 복사하고 안의 배열은 함께 쓴다는 모델은 출력이 `2 2 / false`이므로 배제됩니다.
+- 워커에서는 받은 객체를 바꿀 수 없다는 모델은 출력이 `1 1 / false`이므로 배제됩니다.
+
+### 예제 2
+
+페이지 13행은 `id`가 `1`일 때, 페이지 15행은 `id`가 `2`일 때 `task`를 직렬화합니다. 그 뒤의 페이지 14행과 16행의 대입은 이미 만든 기록을 바꾸지 않습니다. 워커 2행은 100ms 뒤에 받은 객체의 `id`를 돌려보냅니다. 두 출력 줄은 모두 페이지 11행입니다. 출력 1번째 줄은 `받은 id 1`, 2번째 줄은 `받은 id 2`이고, `task.id`는 출력할 때 읽으므로 둘 다 `3`입니다.
+
+- 워커가 읽을 때의 값이 간다는 모델은 출력이 `받은 id 3 지금 id 3 / 받은 id 3 지금 id 3`이므로 배제됩니다.
+- 워커 파일을 받기 전에 보낸 메시지는 사라진다는 모델은 아무것도 출력되지 않으므로 배제됩니다.
+- 이어서 보내면 마지막 메시지만 간다는 모델은 출력이 `받은 id 2 지금 id 3`이므로 배제됩니다.
+
+메시지가 사라진다는 모델은 표준의 단계를 글자대로 따른 결과와 같습니다. 하지만 표준의 예제도 워커를 만든 직후에 메시지를 보내고, 실제 출력에서도 메시지는 사라지지 않았습니다.
+
+### 예제 3
+
+워커 1행의 `var total`은 워커의 전역에, 페이지 8행의 `var count`는 페이지의 전역에 생깁니다. 출력 1번째 줄은 페이지 11행이 워커 2행의 결과를 출력한 것입니다. 워커에는 `window`와 `document`가 없고 페이지의 `count`도 없어 `undefined`이며, `setTimeout`은 있어 `function`입니다. 출력 2번째 줄은 페이지 12행입니다. 페이지에는 `total`이 없어 `undefined`이고 `count`는 `5`입니다.
+
+- 페이지와 전역을 함께 쓴다는 모델은 출력이 `object object number function / number 5`이므로 배제됩니다.
+- DOM만 없고 전역 변수는 함께 쓴다는 모델은 출력이 `undefined undefined number function / number 5`이므로 배제됩니다.
+- `window`는 있고 `document`만 없다는 모델은 출력이 `object undefined undefined function / undefined 5`이므로 배제됩니다.
+- 브라우저가 주는 API가 하나도 없다는 모델은 출력이 `undefined undefined undefined undefined / undefined 5`이므로 배제됩니다.
+
+### 예제 4
+
+워커 1행이 `'시작'`을 보내면 페이지 13행이 `ticks`를 `0`으로 되돌립니다. 그동안 워커 2행과 3행은 300ms 동안 반복문을 돕니다. 워커 4행의 `'끝'`을 받으면 출력 1번째 줄인 페이지 16행을 실행합니다. 워커가 도는 동안 페이지 10행의 타이머가 두 번 이상 실행되었으므로 `true`입니다. 두 번 이상인지 보는 이유는, 타이머가 막혀 있었더라도 반복문이 끝난 뒤에 밀린 콜백 하나가 먼저 실행될 수 있기 때문입니다. 출력 2번째 줄은 페이지 20행입니다. 페이지 17행에서 `ticks`를 `0`으로 만든 뒤 페이지 18행과 19행의 반복문이 직접 300ms를 도는 동안에는 타이머 콜백이 실행되지 못해 `false`입니다.
+
+- 워커의 반복문도 페이지의 타이머를 막는다는 모델은 출력이 `워커가 도는 동안 false / 페이지가 도는 동안 false`이므로 배제됩니다.
+- 페이지의 반복문도 타이머를 막지 않는다는 모델은 출력이 `워커가 도는 동안 true / 페이지가 도는 동안 true`이므로 배제됩니다.
+- 워커의 반복문만 페이지의 타이머를 막는다는 모델은 출력이 `워커가 도는 동안 false / 페이지가 도는 동안 true`이므로 배제됩니다.
+
+### 예제 5
+
+페이지 13행이 `'작업'`을 보냅니다. 워커는 워커 8행에서 `시작`을 보내고 워커 9행과 10행의 반복문을 돕니다. 페이지 11행은 `시작`을 받고 `'중지'`를 보냅니다. 이 메시지는 반복문이 끝날 때까지 처리를 기다리므로 `stopped`는 `false`인 채이고, 워커 11행이 `끝까지 돎`을 보냅니다. 그 뒤에 `'중지'`를 처리해 워커 5행이 `중지 받음`을 보냅니다. 세 출력 줄은 모두 페이지 10행입니다.
+
+- 새 메시지가 도는 코드를 끊고 먼저 처리된다는 모델은 출력이 `시작 / 중지 받음 / 중간에 멈춤`이므로 배제됩니다.
+- 도는 동안 온 메시지는 버려진다는 모델은 출력이 `시작 / 끝까지 돎`이므로 배제됩니다.
+- 메시지마다 변수까지 따로 가지고 동시에 처리된다는 모델은 출력이 `시작 / 중지 받음 / 끝까지 돎`이므로 배제됩니다.
+
+### 예제 6
+
+출력 1번째 줄은 페이지 14행입니다. 페이지 13행은 둘째 인수 없이 보냈으므로 `copied`는 `8`바이트 그대로입니다. 출력 2번째 줄은 페이지 17행입니다. 페이지 16행이 `moved`를 목록에 넣어 보냈으므로 `moved`는 떼어져 `0`입니다. 출력 3번째와 4번째 줄은 페이지 10행입니다. 워커 2행이 받은 버퍼의 크기를 보내며, 두 번 모두 `8`입니다.
+
+- 둘째 인수를 주어도 원래 버퍼가 그대로라는 모델은 출력이 `복사한 뒤 8 / 옮긴 뒤 8 / 워커가 받은 크기 8 / 워커가 받은 크기 8`이므로 배제됩니다.
+- 둘째 인수가 없어도 옮긴다는 모델은 출력이 `복사한 뒤 0 / 옮긴 뒤 0 / 워커가 받은 크기 8 / 워커가 받은 크기 8`이므로 배제됩니다.
+- 옮기면 받는 쪽도 빈 버퍼를 받는다는 모델은 출력이 `복사한 뒤 8 / 옮긴 뒤 0 / 워커가 받은 크기 8 / 워커가 받은 크기 0`이므로 배제됩니다.
+
+### 예제 7
+
+페이지 18행의 `postMessage`는 워커의 처리를 기다리지 않고 돌아옵니다. `error` 이벤트는 페이지에서 지금 도는 코드가 끝난 뒤의 태스크에서 오므로, 출력 1번째 줄은 페이지 19행의 `postMessage 끝`입니다. 빈 배열을 받은 워커는 워커 3행에서 `received`를 `1`로 늘리고 워커 4행에서 예외를 던집니다. 워커 전역에는 `error` 리스너가 없으므로 예외는 `Worker` 객체의 `error` 이벤트가 되고, 출력 2번째 줄인 페이지 14행이 실행됩니다. `message`에는 `빈 목록`이 들어 있고 `error`는 `null`이라 `true true`입니다. 페이지 13행이 이벤트를 취소하고 페이지 15행이 `['가']`를 다시 보냅니다. 출력 3번째 줄은 페이지 10행입니다. 워커가 끝나지 않았으므로 워커 3행에서 `received`가 `2`가 되어 `답 2`입니다.
+
+- `postMessage`가 워커의 예외를 던진다는 모델은 출력이 `catch`이므로 배제됩니다.
+- `error` 이벤트에 예외 객체가 들어 있다는 모델은 출력이 `postMessage 끝 / error 이벤트 true false / 답 2`이므로 배제됩니다.
+- 예외가 나면 워커가 끝난다는 모델은 출력이 `postMessage 끝 / error 이벤트 true true`이므로 배제됩니다.
+- 예외가 나면 워커가 처음부터 다시 시작된다는 모델은 `received`가 다시 세어져 출력이 `postMessage 끝 / error 이벤트 true true / 답 1`이므로 배제됩니다.
+- 예외는 워커 안에만 남고 페이지는 모른다는 모델은 출력이 `postMessage 끝`이므로 배제됩니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="워커와 페이지는 같은 객체를 함께 쓴다">
+
+보낸 객체와 받은 객체는 다른 객체입니다. 바뀐 값이 필요하면 돌려받은 값을 씁니다(예제 1).
+
+</Callout>
+
+<Callout type="misconception" title="중지 메시지를 보내면 도는 반복문이 멈춘다">
+
+워커는 지금 도는 코드를 끝내야 다음 메시지를 처리합니다(예제 5). 중간에 멈추게 하려면 작업을 타이머로 쪼개 그 사이에 메시지를 처리하게 합니다. `terminate()`를 불러도 도는 반복문이 바로 멈춘다는 보장은 없습니다.
+
+</Callout>
+
+<Callout type="misconception" title="postMessage를 try로 감싸면 워커의 예외를 잡는다">
+
+`postMessage`는 워커의 처리를 기다리지 않고 돌아옵니다. 워커에서 잡히지 않은 예외는 `Worker` 객체의 `error` 이벤트로 받습니다(예제 7). `try`로 잡히는 것은 보낼 수 없는 값의 `DataCloneError`처럼 `postMessage`를 부른 자리에서 난 예외입니다.
+
+</Callout>
+
+<Callout type="misconception" title="워커에서도 document로 요소를 바꿀 수 있다">
+
+워커의 전역에는 `document`가 없습니다. 결과를 메시지로 보내고 페이지가 바꿉니다(예제 3, 위의 전역 표).
+
+</Callout>

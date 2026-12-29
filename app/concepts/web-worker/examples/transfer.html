@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const worker = new Worker('/transfer-worker.js');
+worker.addEventListener('message', (e) => {
+  console.log('워커가 받은 크기', e.data);
+});
+const copied = new ArrayBuffer(8);
+worker.postMessage(copied);
+console.log('복사한 뒤', copied.byteLength);
+const moved = new ArrayBuffer(8);
+worker.postMessage(moved, [moved]);
+console.log('옮긴 뒤', moved.byteLength);
+</script>
+</body>
+</html>

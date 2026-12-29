@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const worker = new Worker('/error-worker.js');
+worker.addEventListener('message', (e) => {
+  console.log('답', e.data);
+});
+worker.addEventListener('error', (e) => {
+  e.preventDefault();
+  console.log('error 이벤트', e.message.includes('빈 목록'), e.error === null);
+  worker.postMessage(['가']);
+});
+try {
+  worker.postMessage([]);
+  console.log('postMessage 끝');
+} catch (e) {
+  console.log('catch');
+}
+</script>
+</body>
+</html>

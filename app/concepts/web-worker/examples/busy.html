@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const worker = new Worker('/busy-worker.js');
+let ticks = 0;
+const id = setInterval(() => { ticks++; }, 20);
+worker.addEventListener('message', (e) => {
+  if (e.data === '시작') {
+    ticks = 0;
+    return;
+  }
+  console.log('워커가 도는 동안', ticks > 1);
+  ticks = 0;
+  const end = performance.now() + 300;
+  while (performance.now() < end) {}
+  console.log('페이지가 도는 동안', ticks > 0);
+  clearInterval(id);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const worker = new Worker('/copy-worker.js');
+const cart = { items: ['사과'] };
+worker.addEventListener('message', (e) => {
+  console.log(e.data.items.length, cart.items.length);
+  console.log(e.data === cart);
+});
+worker.postMessage(cart);
+</script>
+</body>
+</html>

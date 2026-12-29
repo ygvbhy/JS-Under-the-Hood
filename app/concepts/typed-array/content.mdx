@@ -52,7 +52,7 @@ TypedArray와 ArrayBuffer는 이 사이트가 따르는 책의 범위 밖이어�
 
 ### TypedArray는 배열이 아니다
 
-`Array.isArray`는 명세의 IsArray를 따르는데, IsArray는 Array exotic object이면(Proxy이면 그 대상이 그러면) true이고, TypedArray는 Array exotic object가 아니므로 false입니다. 길이를 바꾸는 `push`·`pop`·`shift`·`unshift`·`splice`와 배열을 이어 붙이는 `concat`은 TypedArray의 프로토타입에 없고(예제 5의 `typeof v.push`가 `'undefined'`), `set`·`fill`·`copyWithin`·`reverse`·`sort`는 있지만 내용만 바꿉니다. TypedArray에 대입하거나 TypedArray 자신의 메서드를 불러서는 길이가 바뀌지 않습니다. 고정 길이 ArrayBuffer를 보는 TypedArray의 길이는 만들 때 정해집니다(버퍼가 detach되는 경우는 다루지 않습니다).
+`Array.isArray`는 명세의 IsArray를 따르는데, IsArray는 Array exotic object이면(Proxy이면 그 대상이 그러면) true이고, TypedArray는 Array exotic object가 아니므로 false입니다. 길이를 바꾸는 `push`·`pop`·`shift`·`unshift`·`splice`와 배열을 이어 붙이는 `concat`은 TypedArray의 프로토타입에 없고(예제 5의 `typeof v.push`가 `'undefined'`), `set`·`fill`·`copyWithin`·`reverse`·`sort`는 있지만 내용만 바꿉니다. TypedArray에 대입하거나 TypedArray 자신의 메서드를 불러서는 길이가 바뀌지 않습니다. 고정 길이 ArrayBuffer를 보는 TypedArray의 길이는 만들 때 정해집니다(버퍼를 옮겨 detach되는 경우는 [Web Worker](/concepts/web-worker)에서 다룹니다).
 
 `map`은 결과를 만들 생성자를 고르는 방식이 배열과 다릅니다. 결과를 만들 생성자를 `constructor`와 `Symbol.species`로 고르는 방식은 배열의 경우를 [내장 생성자 상속](/concepts/array-subclass)에서 보았습니다. TypedArray의 `map`은 같은 요소 타입을 기본값으로 하는 별도 연산(TypedArraySpeciesCreate)을 씁니다. 그래서 `constructor`와 `Symbol.species`를 바꾸지 않았다면 `Uint8Array`의 `map`은 `Uint8Array`를 돌려주고, 콜백이 돌려준 값은 결과에 대입되므로 위에서 본 변환이 적용됩니다. 예제 5의 둘째 줄이 그 결과입니다. `255 * 200`은 51000이지만 `Uint8Array`에 저장되면 56입니다. 반면 `Array.prototype.map.call(v, …)`은 `this`가 배열이 아니면 일반 배열을 만드는 ArraySpeciesCreate를 쓰므로(빌려 쓴 배열 메서드는 [유사 배열 객체](/concepts/array-like-objects)에서 보았습니다) 51000이 그대로 남은 배열이 됩니다(셋째 줄).
 
@@ -160,7 +160,7 @@ TypedArray와 ArrayBuffer는 이 사이트가 따르는 책의 범위 밖이어�
 
 ### 이 페이지가 다루지 않는 것
 
-resizable ArrayBuffer와 `transfer`(ES2024판), `Float16Array`(ES2025판), `Uint8Array.fromBase64` 같은 새 판의 기능은 다루지 않습니다. SharedArrayBuffer, Atomics, DataView, detached 버퍼, 여러 바이트 요소의 바이트 순서, `length` 대입, 이터레이터와 서브클래싱, 프로퍼티 키 목록의 순서도 다루지 않습니다.
+resizable ArrayBuffer와 `transfer`(ES2024판), `Float16Array`(ES2025판), `Uint8Array.fromBase64` 같은 새 판의 기능은 다루지 않습니다. SharedArrayBuffer, Atomics, DataView, 여러 바이트 요소의 바이트 순서, `length` 대입, 이터레이터와 서브클래싱, 프로퍼티 키 목록의 순서도 다루지 않습니다.
 
 ## 예제
 

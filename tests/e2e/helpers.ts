@@ -133,6 +133,7 @@ export const PREVENT_DEFAULT_STOP_PROPAGATION_PATH = '/concepts/prevent-default-
 export const TIMERS_PATH = '/concepts/timers'
 export const EVENT_LOOP_PATH = '/concepts/event-loop'
 export const EVENT_LOOP_SIMULATOR_NAME = '이벤트 루프 시뮬레이터'
+export const WEB_WORKER_PATH = '/concepts/web-worker'
 export const JSON_PATH = '/concepts/json'
 export const STRUCTURED_CLONE_PATH = '/concepts/structured-clone'
 export const PROMISE_PATH = '/concepts/promise'
