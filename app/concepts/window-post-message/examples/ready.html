@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+addEventListener('message', (e) => {
+  console.log(e.data);
+  if (e.data === '준비됨') e.source.postMessage('둘', e.origin);
+});
+</script>
+<iframe srcdoc="<script src='/child.js'></script>"></iframe>
+<script>
+const child = document.querySelector('iframe').contentWindow;
+child.postMessage('하나', '*');
+</script>
+</body>
+</html>

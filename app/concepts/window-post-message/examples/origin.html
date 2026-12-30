@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+addEventListener('message', (e) => {
+  const child = document.querySelector('iframe').contentWindow;
+  console.log(JSON.stringify(e.origin), e.origin === location.origin);
+  console.log(e.source === child, e.source === window);
+});
+</script>
+<iframe sandbox="allow-scripts" srcdoc="<script>
+  parent.postMessage('안녕', '*');
+</script>"></iframe>
+</body>
+</html>

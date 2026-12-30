@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const trusted = 'https://shop.test';
+const origins = ['https://shop.test', 'https://shop.test.evil.test', 'https://myshop.test'];
+for (const origin of origins) {
+  console.log(origin === trusted, origin.startsWith(trusted), origin.includes('shop.test'));
+}
+</script>
+</body>
+</html>

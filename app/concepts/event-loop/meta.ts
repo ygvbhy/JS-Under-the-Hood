@@ -36,6 +36,7 @@ export const concept = {
     'promise',
     'request-animation-frame',
     'web-worker',
+    'window-post-message',
   ],
   examples: [
     {

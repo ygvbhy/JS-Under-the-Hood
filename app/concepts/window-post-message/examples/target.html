@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const targets = ['http://example.test/any/path', 'https://example.test', 'example.test', '/', '*'];
+addEventListener('message', (e) => console.log('받음 ' + e.data));
+for (const target of targets) {
+  try {
+    window.postMessage(target, target);
+  } catch (e) {
+    console.log(target + ' ' + e.name);
+  }
+}
+</script>
+</body>
+</html>

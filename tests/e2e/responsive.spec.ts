@@ -132,6 +132,7 @@ import {
   WEB_WORKER_PATH,
   RELATIVE_URL_PATH,
   BTOA_TEXT_ENCODER_PATH,
+  WINDOW_POST_MESSAGE_PATH,
   JSON_PATH,
   STRUCTURED_CLONE_PATH,
   FETCH_PATH,
@@ -1575,6 +1576,21 @@ test(`${BTOA_TEXT_ENCODER_PATH}: btoa와 TextEncoder 가로 스크롤이 없다`
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${WINDOW_POST_MESSAGE_PATH}: window.postMessage 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(WINDOW_POST_MESSAGE_PATH)
+  await waitForHydration(page)
+  for (const name of ['둘째 인수와 결과 표', 'iframe과 출처 표', '예제 결과 표']) {
+    await expect(
+      page.getByRole('region', { name: `${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)` }),
+    ).toBeVisible()
+  }
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${JSON_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(JSON_PATH)
   await waitForHydration(page)
@@ -2818,7 +2834,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(136)
+  await expect(page.getByRole('article')).toHaveCount(137)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,

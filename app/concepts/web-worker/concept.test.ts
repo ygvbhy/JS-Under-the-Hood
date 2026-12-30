@@ -506,7 +506,7 @@ describe('메타 조건', () => {
     expect(concept.summary).not.toMatch(/처리하지 않은 예외/)
   })
 
-  it('related가 정한 8개이고 본문이 그 8개를 모두, 그것만 링크한다', () => {
+  it('related가 정한 9개이고 본문이 그 9개를 모두, 그것만 링크한다', () => {
     expect(concept.related).toEqual([
       'event-loop',
       'timers',
@@ -516,6 +516,7 @@ describe('메타 조건', () => {
       'structured-clone',
       'error-handling',
       'uncaught-exceptions',
+      'window-post-message',
     ])
     expect(linksOf(mdx).sort()).toEqual([...concept.related].sort())
     expect(concept.prerequisites.map((x) => x.slug)).toEqual(['event-loop', 'global-object'])

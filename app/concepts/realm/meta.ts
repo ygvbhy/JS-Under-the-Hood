@@ -51,6 +51,7 @@ export const concept = {
     'error-handling',
     'proxy-reflect',
     'event-propagation-delegation',
+    'window-post-message',
   ],
   examples: [
     {
@@ -109,6 +110,7 @@ export const concept = {
     'Error.isError는 명세가 [[ErrorData]] 슬롯만 보고 프록시를 다시 판정하지 않는다는 것까지만 적고 예제로 보이지 않습니다. 다루지 않는 것: worker·ShadowRealm·Node vm 같은 다른 realm, Function 생성자의 realm, 템플릿 객체의 realm별 [[TemplateMap]], private 요소, postMessage, 문서에서 뗀 iframe.',
     "예제의 addEventListener('load', …)는 iframe 스크립트가 실행된 뒤에 읽으려고만 쓰며, 이벤트 API는 이벤트 전파와 위임 개념에서, load 시점은 script의 async와 defer 개념에서 다룹니다. 예제 3의 try…catch는 오류를 보이려고만 쓰며 try/catch/finally 개념에서, new Error는 에러 객체 개념에서 다룹니다. 예제의 console.log는 호스트 API이고 부모 문서에서만 부릅니다.",
     '명세 링크는 현재 초안을 가리킵니다. 영어 인용은 초안과 ES2026판에서 같은 문장만 쓰고 알고리즘 단계는 풀어 썼습니다.',
+    '창 사이에 메시지를 보내는 postMessage는 window.postMessage 개념에서 다룹니다.',
   ],
   references: [
     { label: 'ECMAScript 명세 — Realms', url: `${SPEC}sec-code-realms` },

@@ -1368,6 +1368,21 @@ describe('프리렌더 (btoa-text-encoder)', () => {
   })
 })
 
+// window-post-message: 표 region 3개와 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (window-post-message)', () => {
+  const html = read('concepts/window-post-message/index.html')
+
+  it('표 region 3개가 HTML에 있다', () => {
+    for (const name of ['둘째 인수와 결과 표', 'iframe과 출처 표', '예제 결과 표']) {
+      expect(html).toContain(`aria-label="${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)"`)
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(6)
+  })
+})
+
 // 43~48장 로드맵 1번(json): 값마다 JSON 결과를 보인 표와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('프리렌더 (json)', () => {
   const html = read('concepts/json/index.html')

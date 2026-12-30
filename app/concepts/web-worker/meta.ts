@@ -40,6 +40,7 @@ export const concept = {
     'structured-clone',
     'error-handling',
     'uncaught-exceptions',
+    'window-post-message',
   ],
   examples: [
     {
