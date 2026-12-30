@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const base = 'http://example.test/a/b/c';
+for (const input of ['./d', '../d', '..', '../../../d']) {
+  console.log(new URL(input, base).pathname);
+}
+</script>
+</body>
+</html>

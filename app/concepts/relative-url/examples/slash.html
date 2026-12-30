@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const show = (input, base) => console.log(new URL(input, base).pathname);
+show('c', 'http://example.test/a/b');
+show('c', 'http://example.test/a/b/');
+show('c', 'http://example.test/a/b.html');
+</script>
+</body>
+</html>

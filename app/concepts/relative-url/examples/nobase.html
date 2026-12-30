@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const read = (...args) => {
+  try {
+    return new URL(...args).href;
+  } catch (e) {
+    return e.name;
+  }
+};
+console.log(read('/c'));
+console.log(read('c', '/a/b'));
+console.log(read('example.test/c'));
+console.log(read('example.test/c', 'http://example.test/a/b'));
+console.log(read('localhost:3000/c', 'http://example.test/a/b'));
+</script>
+</body>
+</html>

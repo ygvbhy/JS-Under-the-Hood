@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<base href="/x/y">
+</head>
+<body>
+<a id="page" href="c">문서</a>
+<a id="top" href="#top">위로</a>
+<script>
+const page = document.getElementById('page');
+const top1 = document.getElementById('top');
+console.log(location.href, document.baseURI);
+console.log(page.href, top1.href);
+console.log(new URL('c', location.href).href);
+console.log(new URL('c', document.baseURI).href);
+</script>
+</body>
+</html>

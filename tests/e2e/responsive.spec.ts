@@ -130,6 +130,7 @@ import {
   EVENT_LOOP_PATH,
   EVENT_LOOP_SIMULATOR_NAME,
   WEB_WORKER_PATH,
+  RELATIVE_URL_PATH,
   JSON_PATH,
   STRUCTURED_CLONE_PATH,
   FETCH_PATH,
@@ -1534,6 +1535,25 @@ test(`${WEB_WORKER_PATH}: Web Worker 가로 스크롤이 없다`, async ({ page 
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 })
 
+test(`${RELATIVE_URL_PATH}: 상대 주소 가로 스크롤이 없다`, async ({ page }) => {
+  await page.goto(RELATIVE_URL_PATH)
+  await waitForHydration(page)
+  for (const name of [
+    '입력과 두 기준의 주소 표',
+    'base 요소가 있을 때의 코드와 값 표',
+    '예제 결과 표',
+  ]) {
+    await expect(
+      page.getByRole('region', { name: `${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)` }),
+    ).toBeVisible()
+  }
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+})
+
 test(`${JSON_PATH}: 가로 스크롤이 없다`, async ({ page }) => {
   await page.goto(JSON_PATH)
   await waitForHydration(page)
@@ -2777,7 +2797,7 @@ test(`${YIELD_STAR_PATH}: yield* 가로 스크롤이 없다`, async ({ page }) =
 test('홈 학습 순서 보기: 가로 스크롤이 없다', async ({ page }) => {
   await page.goto('/?view=order')
   await waitForHydration(page)
-  await expect(page.getByRole('article')).toHaveCount(134)
+  await expect(page.getByRole('article')).toHaveCount(135)
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
