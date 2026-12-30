@@ -44,7 +44,7 @@ import { CodeUnitView } from './CodeUnitView'
 
 ### 짝 없는 서로게이트 검사: isWellFormed
 
-쌍을 쪼개면 짝 없는 서로게이트가 생기는데, 이런 문자열을 UTF-8 같은 다른 인코딩으로 바꾸거나 다른 시스템에 보내면 문제가 생길 수 있습니다. `isWellFormed`는 문자열에 짝 없는 서로게이트가 있으면 `false`, 없으면 `true`를 돌려줍니다. `toWellFormed`는 짝 없는 서로게이트를 대체 문자 U+FFFD(�)로 바꾼 새 문자열을 돌려줍니다. 두 메서드는 ES2024에 추가되었고 『모던 자바스크립트 Deep Dive』 출간 이후의 기능입니다.
+쌍을 쪼개면 짝 없는 서로게이트가 생기는데, 이런 문자열을 UTF-8 같은 다른 인코딩으로 바꾸거나 다른 시스템에 보내면 문제가 생길 수 있습니다. 문자열을 UTF-8 바이트로 바꾸는 방법은 [btoa와 TextEncoder](/concepts/btoa-text-encoder)에서 다룹니다. `isWellFormed`는 문자열에 짝 없는 서로게이트가 있으면 `false`, 없으면 `true`를 돌려줍니다. `toWellFormed`는 짝 없는 서로게이트를 대체 문자 U+FFFD(�)로 바꾼 새 문자열을 돌려줍니다. 두 메서드는 ES2024에 추가되었고 『모던 자바스크립트 Deep Dive』 출간 이후의 기능입니다.
 
 예제 7의 2번 줄에서 `half`는 😀의 상위 서로게이트 하나만 잘라 낸 문자열입니다. 3번 줄은 `true false`입니다. 4번 줄의 `toWellFormed()`는 그 서로게이트를 U+FFFD 하나로 바꿔 `"�"`, 길이 `1`이고, 5번 줄에서 그 코드 포인트는 `fffd`입니다.
 

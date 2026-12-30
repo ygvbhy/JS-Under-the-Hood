@@ -39,6 +39,7 @@ export const concept = {
     'type-coercion',
     'regexp-lastindex',
     'iterable-for-of',
+    'btoa-text-encoder',
   ],
   examples: [
     {

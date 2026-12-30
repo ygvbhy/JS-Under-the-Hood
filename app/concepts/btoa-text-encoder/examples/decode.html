@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const binary = atob('7ZWc6riA');
+console.log(binary.length, binary === '한글');
+const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+const text = new TextDecoder().decode(bytes);
+console.log(bytes.length, text === '한글');
+</script>
+</body>
+</html>

@@ -133,6 +133,7 @@ import {
   EVENT_LOOP_SIMULATOR_NAME,
   WEB_WORKER_PATH,
   RELATIVE_URL_PATH,
+  BTOA_TEXT_ENCODER_PATH,
   JSON_PATH,
   STRUCTURED_CLONE_PATH,
   FETCH_PATH,
@@ -1484,6 +1485,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('개념 페이지: 상대 주소', async ({ page }) => {
       await page.goto(RELATIVE_URL_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: btoa와 TextEncoder', async ({ page }) => {
+      await page.goto(BTOA_TEXT_ENCODER_PATH)
       await waitForHydration(page)
       await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const read = (base64) => {
+  try {
+    return atob(base64);
+  } catch (e) {
+    return e.name;
+  }
+};
+for (const base64 of ['YWE=', 'YQ', 'YQ=', 'Y Q', 'YWE_']) console.log(read(base64));
+</script>
+</body>
+</html>

@@ -1,0 +1,477 @@
+import { atobRows, byteRows, charRows, resultRows } from './tables'
+
+`btoa('한글')`은 `InvalidCharacterError`라는 오류를 냅니다. 확인용 코드에서 `btoa('한글')`, `btoa('abc한')`, `btoa(JSON.stringify({ name: '한' }))`은 모두 `InvalidCharacterError`였습니다. `btoa('é')`는 오류 없이 `6Q==`입니다(예제 1). `btoa`는 글자 하나를 바이트 하나로 적는데, U+00FF보다 큰 글자는 바이트 하나에 담을 수 없어 오류를 냅니다.
+
+이 페이지에서 글자는 코드 포인트(글자에 붙은 번호) 하나를 뜻합니다. `'e\u0301'`은 화면에서 `é`처럼 한 글자로 보이지만, `e`와 결합 문자 U+0301로 된 글자 둘입니다. 바이트는 0부터 255까지의 값 하나입니다. base64는 바이트를 영문자와 숫자 같은 글자로 적는 방법이고, UTF-8은 글자를 바이트로 바꾸는 방식의 하나입니다. 글자를 UTF-8 바이트로 바꾸는 것을 인코드, UTF-8 바이트를 글자로 읽는 것을 디코드라고 합니다. 바이트를 base64 글자로 바꾸는 것은 "base64로 적는다", 되돌리는 것은 "base64를 푼다"고 구별해 씁니다. 표준과 MDN은 base64로 적고 푸는 것도 encode와 decode라고 부르지만, 이 페이지는 UTF-8 변환과 구별하려고 나눠 씁니다. 글자 하나가 바이트 하나를 나타내고 코드 포인트가 모두 U+00FF 이하인 문자열을 바이너리 문자열(binary string)이라고 부릅니다.
+
+이 페이지는 [문자열 길이와 UTF-16](/concepts/string-utf16)과 [TypedArray](/concepts/typed-array)를 이미 본 것을 전제로 하고, `btoa`, `atob`, `TextEncoder`, `TextDecoder`를 예제 여섯 개와 표 세 개로 확인합니다.
+
+## 동작 원리
+
+이 절의 "확인용 코드"는 Chromium에서 실행한 것입니다.
+
+### base64는 바이트를 글자로 적는다
+
+base64는 바이트 3개를 6비트씩 넷으로 나눠 글자 4개로 적습니다. 쓰는 글자는 영문 대문자와 소문자, 숫자, `+`, `/`의 64가지입니다. 마지막 묶음의 바이트가 3개보다 적으면 모자란 자리를 `=`로 채웁니다. 이 `=`를 채움 글자(padding)라고 합니다. 그래서 바이트가 `n`개이면 결과의 길이는 `4 * Math.ceil(n / 3)`입니다. 확인용 코드에서 `M`, `Ma`, `Man`을 `btoa`에 넘긴 결과는 차례로 `TQ==`, `TWE=`, `TWFu`였고, `a` 3000개를 넘긴 결과의 길이는 `4000`이었습니다.
+
+base64는 암호화가 아닙니다. 정해진 방법으로 적은 것이라 누구나 되돌릴 수 있습니다. 확인용 코드에서 `btoa('password')`는 `cGFzc3dvcmQ=`였고, `atob('cGFzc3dvcmQ=')`는 `password`였습니다.
+
+### btoa는 글자 하나를 바이트 하나로 본다
+
+`btoa`는 넘겨받은 문자열의 n번째 코드 포인트를 그대로 n번째 바이트의 값으로 쓰고, 그 바이트들을 base64로 적습니다. UTF-8로 바꾸는 단계가 없습니다. 바이트 하나에 담기지 않는 글자는 HTML 표준이 이렇게 정합니다.
+
+> `The btoa(data) method must throw an "InvalidCharacterError" DOMException if data contains any character whose code point is greater than U+00FF.`
+
+`data`에 코드 포인트가 U+00FF보다 큰 글자가 하나라도 있으면 `btoa`는 `InvalidCharacterError`를 던져야 한다는 뜻입니다. 이 오류는 `DOMException`입니다([DOMException](/concepts/dom-exception)). 확인용 코드에서 `btoa('한')`이 던진 오류 `e`는 `name`이 `InvalidCharacterError`, `code`가 `5`였고, `e instanceof DOMException`은 `true`였습니다. 오류를 잡는 `try...catch`는 [try/catch/finally](/concepts/error-handling)에서 다룹니다. 문자열의 일부만 U+00FF보다 커도 결과는 없습니다. 앞에서 본 `btoa('abc한')`처럼 전체가 오류입니다.
+
+U+00FF 이하이면 오류가 없지만, 결과가 UTF-8 바이트를 적은 것과 같다는 뜻은 아닙니다. `é`(U+00E9)를 `btoa`에 넘기면 `6Q==`이고, `é`의 UTF-8 바이트를 base64로 적으면 `w6k=`입니다. `e`와 U+0301로 적은 `é`는 U+0301이 U+00FF보다 커서 오류입니다. 두 가지 `é`의 차이는 [문자열 길이와 UTF-16](/concepts/string-utf16)에서 다룹니다. 아래 표는 글자마다 `btoa`의 결과와, UTF-8 바이트를 base64로 적은 값을 비교한 것입니다. 글자 칸은 JavaScript 문자열 리터럴입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="글자와 두 가지 base64 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            {'글자'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            {'코드 포인트'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{'btoa(글자)'}</code>
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            {'UTF-8 바이트를 base64로'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {charRows.map((row) => (
+          <tr key={row.char}>
+            <th scope="row" className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.char}</code>
+            </th>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">{row.point}</td>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.btoa}</code>
+            </td>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.utf8}</code>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+문자열이 아닌 인수는 먼저 문자열로 바뀝니다. 확인용 코드에서 `btoa(null)`은 `"null"`을 적은 `bnVsbA==`였고, `btoa(new Uint8Array([72, 105]))`는 `NzIsMTA1`이었습니다. `atob('NzIsMTA1')`은 `72,105`였습니다. 바이트 72, 105가 아니라 배열을 문자열로 바꾼 글자가 적힌 것입니다.
+
+### 글자는 TextEncoder로 바이트를 만든 뒤 적는다
+
+한글을 base64로 적으려면 먼저 글자를 바이트로 바꿉니다. `new TextEncoder().encode(text)`는 `text`를 UTF-8 바이트가 담긴 `Uint8Array`([TypedArray](/concepts/typed-array))로 바꿉니다(예제 2). UTF-8은 코드 포인트마다 바이트를 1개에서 4개까지 씁니다. 문자열의 `length`는 바이트 수가 아니라 코드 유닛 수입니다. 확인용 코드에서 `A`, `é`, `한`, `😀`의 바이트 수는 차례로 `1`, `2`, `3`, `4`였고, `'한글'.normalize('NFD')`로 풀어 코드 포인트가 6개가 된 문자열은 `18`이었습니다. `TextEncoder`가 쓰는 인코딩은 UTF-8 하나이고, 확인용 코드에서 `encoding`은 `utf-8`이었습니다. 인수를 주지 않은 `encode()`는 빈 문자열을 인코드해 바이트 수가 `0`이었고, `encode(null)`은 문자열 `"null"`을 인코드해 `4`였습니다.
+
+`btoa`는 문자열을 받으므로 바이트를 다시 바이너리 문자열로 바꿔야 합니다. `String.fromCharCode(...bytes)`는 바이트를 인수로 펼쳐([스프레드](/concepts/spread-destructuring)) 값이 같은 글자를 이어 붙입니다. 그런데 바이트가 아주 많으면 인수가 너무 많아 `RangeError`가 납니다. 몇 개부터인지는 엔진과 호출 상황에 따라 다릅니다. 확인용 코드에서 원소가 100만 개인 `Uint8Array`를 펼쳐 넘기면 `RangeError`였습니다. 이럴 때는 원소마다 글자를 만들어 잇습니다. 확인용 코드에서 `Array.from(bytes, (b) => String.fromCharCode(b)).join('')`으로 이은 문자열은 길이가 `1000000`이었고, `btoa`로 적었다가 되돌린 바이트가 원래와 모두 같았습니다.
+
+`Array.from` 대신 `bytes.map((b) => String.fromCharCode(b))`을 쓰면 안 됩니다. `Uint8Array`의 `map`은 결과도 `Uint8Array`라서, 만든 글자를 다시 숫자로 바꿔 담습니다. 확인용 코드에서 바이트 72, 105에 이 `map`을 쓴 결과는 `Uint8Array`이고 원소는 `0,0`이었습니다.
+
+바이너리 문자열을 만들 때 `new TextDecoder('latin1')`을 쓰면 안 됩니다. `TextDecoder`에 주는 이름 `latin1`은 windows-1252를 가리킵니다. 확인용 코드에서 이 디코더의 `encoding`은 `windows-1252`였고, 바이트 128은 `€`로 읽혔습니다. `String.fromCharCode(128).charCodeAt(0)`은 `128`이지만, 디코더가 읽은 글자의 `charCodeAt(0)`은 `8364`였습니다.
+
+짝을 이루지 못한 서로게이트를 짝 없는 서로게이트라고 합니다([문자열 길이와 UTF-16](/concepts/string-utf16)). `encode`는 이것을 U+FFFD(대체 문자 �)의 바이트로 바꿉니다. 확인용 코드에서 `encode('\ud83d')`의 바이트는 `239 191 189`였고, `encode('\ufffd')`의 바이트도 `239 191 189`였습니다.
+
+### atob는 바이트까지만 되돌린다
+
+`atob`는 base64를 풀어 문자열을 돌려줍니다. 그 문자열의 글자 하나가 바이트 하나이고, 코드 포인트가 바이트의 값입니다. 곧 바이너리 문자열이며, UTF-8로 디코드한 글자가 아닙니다. 그래서 `atob('7ZWc6riA')`의 결과는 `'한글'`이 아닙니다(예제 3).
+
+UTF-8 바이트를 적은 base64라면, 바이트를 꺼내 디코드해 글자로 되돌립니다. `Uint8Array.from(문자열, 함수)`는 문자열의 글자마다 함수를 불러 그 결과를 요소로 넣습니다. 함수가 `ch.charCodeAt(0)`을 돌려주면 글자의 값, 곧 바이트가 담깁니다. 이 바이트를 `new TextDecoder().decode(bytes)`로 읽습니다. `btoa('é')`의 `6Q==`처럼 UTF-8이 아닌 바이트를 적은 것은 이 방법으로 되돌릴 수 없습니다. 확인용 코드에서 `6Q==`을 이렇게 읽은 결과는 `�`였고, `atob('6Q==')`는 `é`였습니다.
+
+적을 때는 글자 → `TextEncoder` → 바이트 → `String.fromCharCode` → 바이너리 문자열 → `btoa`의 순서이고, 되돌릴 때는 `atob` → 바이너리 문자열 → `charCodeAt` → 바이트 → `TextDecoder` → 글자의 순서입니다.
+
+### atob는 채움이 없어도 읽지만 아무 글자나 받지는 않는다
+
+`atob`는 다음 순서로 입력을 읽습니다(예제 4).
+
+1. 탭, LF, FF, CR, 스페이스를 지웁니다. 가운데 있어도 지웁니다. NBSP는 지우지 않습니다.
+2. 남은 길이가 4의 배수일 때만 끝의 `=` 하나나 둘을 뗍니다.
+3. 남은 길이를 4로 나눈 나머지가 1이면 오류입니다.
+4. 영문자, 숫자, `+`, `/`가 아닌 글자가 있으면 오류입니다.
+5. 6비트씩 읽어 바이트를 만들고, 8비트가 되지 않고 남는 비트는 버립니다.
+
+오류는 `InvalidCharacterError`입니다. 끝의 `=`을 뗄지는 1단계를 마친 뒤의 길이로 정해집니다. `YWE=`은 길이가 4라서 `=`을 떼고 읽습니다. `YQ=`은 길이가 3이라서 `=`을 떼지 못하고, 남은 `=`이 4단계에서 오류가 됩니다. `=`이 아예 없는 `YQ`는 읽습니다. `YQ==`과 `YR==`은 5단계에서 버리는 비트만 달라 결과가 같습니다. 길이가 4의 배수여도 떼는 `=`은 둘까지입니다. 확인용 코드에서 `YWJj====`, `Y===`, `====`은 모두 `InvalidCharacterError`였습니다.
+
+1단계에서 지우는 글자는 정해져 있습니다. 확인용 코드에서 탭, FF, CR을 끼운 `atob('Y\tQ\f=\r=')`는 `a`였고, 세로 탭을 끼운 `atob('Y\vQ')`는 `InvalidCharacterError`였습니다.
+
+`-`와 `_`는 base64url의 글자입니다. base64url은 주소와 파일 이름에 쓰려고 `+` 대신 `-`, `/` 대신 `_`를 쓰는 표기입니다. `atob`는 이 두 글자를 받지 않습니다. `atob`에 넘기려면 `+`와 `/`로 바꿉니다. 확인용 코드에서 `atob('YWE_'.replaceAll('-', '+').replaceAll('_', '/'))`의 결과는 `aa?`였습니다.
+
+base64 값을 주소의 쿼리에 그대로 붙이고 [URLSearchParams](/concepts/url-search-params)로 읽으면 `+`가 공백이 됩니다. 확인용 코드에서 `btoa('\u00fb\u00ff\u00fe')`의 값은 `+//+`였고, 이 값을 `http://example.test/?q=` 뒤에 붙인 주소의 `searchParams.get('q')`는 `" // "`였습니다. 같은 주소의 `search`는 `?q=+//+`로 `+`가 그대로였습니다. 공백이 든 `" // "`를 `atob`에 넘기면 공백을 지우므로 오류 없이 다른 바이트가 나옵니다. 결과 글자의 `charCodeAt(0)`을 이어 적으면 `255` 하나였고, 원래의 바이트 셋이 아닙니다. `new URLSearchParams({ q: v }).toString()`(`v`는 `+//+`)은 `q=%2B%2F%2F%2B`로 `+`를 퍼센트 표기로 적었습니다.
+
+아래 표는 입력마다 `atob`의 결과와 `Uint8Array.fromBase64`가 만든 바이트를 적은 것입니다. `fromBase64`는 아래 toBase64와 fromBase64 절에서 설명하는 새 메서드입니다. 입력 칸은 JavaScript 문자열 리터럴이고, `atob` 칸의 큰따옴표는 `JSON.stringify`가 붙인 것입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="입력과 되돌린 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            {'입력'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{'atob'}</code>
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{'Uint8Array.fromBase64'}</code>
+            {'의 바이트'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {atobRows.map((row) => (
+          <tr key={row.input}>
+            <th scope="row" className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.input}</code>
+            </th>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.atob}</code>
+            </td>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.bytes}</code>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+### 나뉜 바이트는 stream으로 이어 읽는다
+
+네트워크에서처럼 바이트를 나눠 받으면 글자 하나의 바이트가 두 조각에 걸칠 수 있습니다. `decode`를 옵션 없이 부르면 그 호출에서 읽기를 끝냅니다. 끝까지 완성되지 않은 바이트는 U+FFFD가 되고, 다음 호출은 새로 시작합니다. `decode(part, { stream: true })`는 끝나지 않은 바이트를 같은 `TextDecoder` 객체의 다음 호출로 넘깁니다. 다음 호출은 옵션이 없어도 넘겨받은 바이트부터 이어 읽습니다(예제 5). 확인용 코드에서 `ea`를 `stream: true`로 읽고 `b8 80`을 옵션 없이 읽은 두 결과는 `""`, `"글"`이었습니다. 거꾸로 `ea`를 옵션 없이 읽고 `b8 80`을 `stream: true`로 읽은 두 결과는 `"�"`, `"��"`였습니다.
+
+이어 읽으려면 같은 객체를 써야 합니다. 확인용 코드에서 `'한글'`의 바이트를 앞 4개와 뒤 2개로 나누고 조각마다 새 디코더를 만들어 `stream: true`로 읽은 결과는 `["한","��"]`였습니다. 앞 조각에 남은 바이트는 � 없이 사라졌습니다. 마지막 호출은 `stream` 없이 부릅니다. 그러지 않으면 끝에 남은 바이트가 결과에 나타나지 않습니다. 확인용 코드에서 바이트 `ed 95`를 `stream: true`로 읽은 뒤 `decode()`를 부른 두 결과는 `["","�"]`였습니다.
+
+`stream` 없이 읽은 예제 5의 세 조각은 �가 차례로 1개, 2개, 2개입니다. UTF-8에서 글자의 첫 바이트를 시작 바이트, 뒤따르는 바이트를 이어지는 바이트라고 합니다. 첫 조각 `ed 95`는 시작 바이트와 이어지는 바이트가 맞게 온 채로 입력이 끝나 1개입니다. 둘째 조각 `9c ea`는 글자의 시작이 될 수 없는 `9c`에 1개, 입력이 끝난 `ea`에 1개입니다. 셋째 조각 `b8 80`은 둘 다 시작이 될 수 없어 2개입니다. `stream: true`가 잇는 것은 끝나지 않은 바이트뿐이고, 원래 잘못된 바이트는 그대로 U+FFFD가 됩니다.
+
+### UTF-8로 읽을 수 없는 바이트는 디코드하면 되돌릴 수 없다
+
+이미지 파일에는 UTF-8 규칙에 맞지 않는 바이트가 흔히 들어 있습니다. 이런 바이트를 `TextDecoder`로 읽으면 그 자리가 U+FFFD가 됩니다. 다시 인코드하면 U+FFFD의 바이트 `239 191 189`가 나오고 원래 바이트는 알 수 없습니다(예제 6). U+FFFD의 개수는 잘린 자리마다 하나로도, 바이트마다 하나로도 정해지지 않습니다. 시작 바이트 뒤에 맞게 이어지다가 더 이어질 수 없게 되면 거기까지가 하나이고, 시작이 될 수 없는 바이트는 하나마다 하나입니다. 시작 바이트에 따라 바로 뒤에 올 수 있는 바이트의 범위가 다릅니다. `ed` 뒤에는 `80`부터 `9f`까지만 올 수 있어, `ed a0 bd`는 `ed`에서 끊기고 남은 `a0`과 `bd`가 하나씩이라 3개입니다. `c0`은 시작이 될 수 없는 바이트라 `c0 80`은 2개입니다. 아래 표는 바이트를 읽은 결과입니다. 바이트는 16진수이고, 글자 칸의 큰따옴표는 `JSON.stringify`가 붙인 것입니다.
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="바이트와 디코드한 글자 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            {'바이트(16진)'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{'decode'}</code>
+          </th>
+          <th scope="col" className="border-border border px-3 py-2 whitespace-nowrap">
+            <code>{'fatal: true'}</code>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {byteRows.map((row) => (
+          <tr key={row.bytes}>
+            <th scope="row" className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.bytes}</code>
+            </th>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.text}</code>
+            </td>
+            <td className="border-border border px-3 py-2 whitespace-nowrap">
+              <code>{row.fatal}</code>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+`new TextDecoder('utf-8', { fatal: true })`는 U+FFFD를 넣는 대신 `TypeError`를 던집니다. `stream: true`와 함께 쓰면 아직 끝나지 않은 바이트는 오류가 아닙니다. 끝나지 않은 채로 마지막 호출을 하면 `TypeError`입니다. 확인용 코드는 `fatal: true` 디코더 하나로 `'한'`의 앞 2바이트를 `stream: true`로, 남은 1바이트를 옵션 없이 읽고, 다시 앞 2바이트를 `stream: true`로 읽은 뒤 `decode()`를 불렀습니다. 결과는 차례로 `""`, `한`, `""`, `TypeError`였습니다.
+
+올바른 UTF-8이어도 디코드한 뒤 인코드한 바이트가 원래와 다를 수 있습니다. BOM은 파일 맨 앞에 붙어 인코딩을 알리는 글자 U+FEFF이고, UTF-8 바이트로는 `ef bb bf`입니다. `TextDecoder`는 맨 앞의 BOM을 기본으로 빼고, `ignoreBOM: true`를 주면 남깁니다. `fatal: true`도 BOM을 오류로 보지 않습니다. 확인용 코드는 바이트 `ef bb bf 41`을 디코드한 뒤 인코드했습니다. 옵션 없이는 `65`, `fatal: true`로도 `65`였고, `ignoreBOM: true`로는 `239 187 191 65`였습니다.
+
+`decode`는 버퍼나 뷰를 받습니다. 확인용 코드에서 `new TextDecoder().decode('YQ==')`처럼 문자열을 넘기면 `TypeError`였습니다.
+
+### toBase64와 fromBase64는 바이트를 바로 주고받는다
+
+ECMAScript 2026은 `Uint8Array.prototype.toBase64`와 `Uint8Array.fromBase64`를 추가했습니다. 바이트를 바로 base64로 적고 풀기 때문에 바이너리 문자열이 필요 없습니다. 글자를 바이트로 바꾸는 일은 여전히 `TextEncoder`가 합니다. 확인용 코드에서 `'한글'`을 인코드한 바이트의 `toBase64()`는 `7ZWc6riA`였고, `Uint8Array.fromBase64('7ZWc6riA')`를 디코드한 결과는 `한글`이었습니다.
+
+base64url은 옵션으로 고릅니다. 확인용 코드에서 바이트 251, 255를 담은 배열의 `toBase64()`는 `+/8=`였고, `alphabet: 'base64url'`을 주면 `-_8=`, `omitPadding: true`까지 주면 `-_8`이었습니다. `Uint8Array.fromBase64('-_8', { alphabet: 'base64url' })`의 바이트는 `251,255`였습니다.
+
+문자열을 넘기고 기본 옵션을 쓴 경우, 위 입력 표의 입력 15개 가운데 `fromBase64`와 `atob`가 받는 것은 같았습니다. 오류의 종류는 `SyntaxError`로 다릅니다. 문자열이 아닌 인수의 처리도 다릅니다. `fromBase64`는 문자열로 바꾸지 않고 `TypeError`를 던집니다. 확인용 코드에서 `Uint8Array.fromBase64(null)`은 `TypeError`였고, `atob(null)`은 `"null"`을 base64로 읽어 길이가 `3`인 문자열을 돌려주었습니다. 두 메서드는 Chrome과 Edge 140, Safari 18.2, Firefox 133, Node 25부터 있습니다(2026-12-30에 본 MDN의 호환성 표). 직접 실행한 Node 24.23에는 없었습니다.
+
+### 이 페이지가 다루지 않는 것
+
+- UTF-8이 아닌 인코딩으로 디코드하기.
+- `TextDecoderStream`과 `TextEncoderStream`.
+- `encodeInto`와 `setFromBase64`.
+- `data:` 주소.
+- Blob과 FileReader.
+- Node의 `Buffer`.
+- `unescape`를 쓰는 옛 방법.
+- JWT의 구조.
+
+## 예제
+
+예제의 출력은 Chromium에서 실행한 결과입니다. 예제의 `<script>` 첫 줄에 `'use strict';`를 붙여도 출력이 같습니다. `btoa`, `atob`, `TextEncoder`, `TextDecoder`, `console.log`는 브라우저가 제공하는 API입니다.
+
+이 페이지에서 "출력 N번째 줄"은 예제를 실행했을 때 N번째로 출력된 줄이고, "N행"은 예제 파일의 N번째 행입니다. 여러 출력 줄을 한 줄로 적을 때는 줄 사이를 `|`로 잇습니다.
+
+### 예제 1: btoa가 받는 글자
+
+`read`는 `btoa`의 결과를 돌려주고, 오류가 나면 오류의 `name`을 돌려줍니다.
+
+```html file=./examples/limit.html
+
+```
+
+<PredictQuiz
+  question="예제 1의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'QQ== | w6k= | 4oKs | 7ZWc',
+    'QQ== | 6Q== | InvalidCharacterError | InvalidCharacterError',
+    'QQ== | InvalidCharacterError | InvalidCharacterError | InvalidCharacterError',
+    'QQ== | 6Q== | rA== | XA==',
+  ]}
+  answer={1}
+  explanation="btoa는 글자의 코드 포인트를 그대로 바이트 값으로 씁니다. é는 U+00E9라서 바이트 하나에 담기고, U+00FF보다 큰 €와 한은 InvalidCharacterError입니다."
+/>
+
+### 예제 2: 한글을 UTF-8 바이트로
+
+`'한글'`을 바이트로 바꾼 뒤 바이너리 문자열을 거쳐 base64로 적습니다.
+
+```html file=./examples/utf8.html
+
+```
+
+<PredictQuiz
+  question="예제 2의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '2 4 | 92 213 0 174 | 4 XNUArg==',
+    '2 2 | 92 0 | 2 XAA=',
+    '6 6 | 237 149 156 234 184 128 | 6 7ZWc6riA',
+    '2 6 | 237 149 156 234 184 128 | 6 7ZWc6riA',
+  ]}
+  answer={3}
+  explanation="문자열의 length는 코드 유닛 수라서 2이고, UTF-8은 한글 한 글자에 바이트 3개를 써서 6바이트입니다. 바이트마다 글자 하나인 문자열의 길이도 6입니다."
+/>
+
+### 예제 3: atob로 되돌리기
+
+`7ZWc6riA`는 예제 2의 결과입니다. 풀린 문자열과 그것을 디코드한 글자를 `'한글'`과 비교합니다.
+
+```html file=./examples/decode.html
+
+```
+
+<PredictQuiz
+  question="예제 3의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={['6 false | 6 true', '2 true | 2 false', '6 false | 6 false', '3 false | 3 false']}
+  answer={0}
+  explanation="atob의 결과는 바이트 하나가 글자 하나인 6글자 문자열이라 '한글'과 다릅니다. 바이트를 꺼내 TextDecoder로 읽으면 '한글'이 됩니다."
+/>
+
+### 예제 4: atob가 받는 입력
+
+`read`는 `atob`의 결과를 돌려주고, 오류가 나면 오류의 `name`을 돌려줍니다.
+
+```html file=./examples/forgiving.html
+
+```
+
+<PredictQuiz
+  question="예제 4의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    'InvalidCharacterError | a | InvalidCharacterError | a | InvalidCharacterError',
+    'aa | a | InvalidCharacterError | a | aa?',
+    'aa | a | InvalidCharacterError | a | InvalidCharacterError',
+    'aa | a | a | a | InvalidCharacterError',
+  ]}
+  answer={2}
+  explanation="공백을 지운 길이가 4의 배수일 때만 끝의 =을 뗍니다. YQ=은 길이가 3이라 오류이고, _는 atob가 받는 글자가 아닙니다."
+/>
+
+### 예제 5: 나뉜 바이트
+
+`'한글'`의 6바이트를 2바이트씩 셋으로 나눠 두 가지 방법으로 읽습니다.
+
+```html file=./examples/stream.html
+
+```
+
+<PredictQuiz
+  question="예제 5의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '["��","��","��"] | ["","한","글"]',
+    '["�","��","��"] | ["","한","글"]',
+    '["�","�","�"] | ["","한","글"]',
+    '["�","��","��"] | ["�","��","��"]',
+  ]}
+  answer={1}
+  explanation="stream이 없으면 호출마다 읽기를 끝내므로 잘린 바이트가 U+FFFD가 됩니다. stream: true면 끝나지 않은 바이트를 같은 디코더의 다음 호출로 넘깁니다."
+/>
+
+### 예제 6: 글자가 아닌 바이트
+
+바이트 72, 105, 255를 글자를 거쳐 되돌리는 것과 base64를 거쳐 되돌리는 것을 비교합니다. 255는 UTF-8에 나올 수 없는 바이트입니다.
+
+```html file=./examples/binary.html
+
+```
+
+<PredictQuiz
+  question="예제 6의 출력 줄을 ' | '로 이어 적은 값은 무엇일까요?"
+  choices={[
+    '72 105 255 | 72 105 255 | TypeError',
+    '72 105 195 191 | 72 105 255 | TypeError',
+    '72 105 239 191 189 | 72 105 239 191 189 | TypeError',
+    '72 105 239 191 189 | 72 105 255 | TypeError',
+  ]}
+  answer={3}
+  explanation="255는 디코드하면 U+FFFD가 되고, 인코드하면 239 191 189입니다. base64는 바이트를 그대로 적어 255가 돌아옵니다. fatal: true 디코더는 TypeError를 던집니다."
+/>
+
+## 결과와 이유
+
+### 결과 표
+
+<Wide>
+  <div
+    className="my-6 overflow-x-auto"
+    tabIndex={0}
+    role="region"
+    aria-label="예제 결과 표(좁은 화면에서는 가로로 스크롤할 수 있습니다)"
+  >
+    <table className="w-full border-collapse text-left">
+      <thead>
+        <tr>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'예제'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'출력'}
+          </th>
+          <th scope="col" className="border-border border px-3 py-2">
+            {'이유'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {resultRows.map((row) => (
+          <tr key={row.example}>
+            <td className="border-border border px-3 py-2">{row.example}</td>
+            <td className="border-border border px-3 py-2">
+              <code>{row.output}</code>
+            </td>
+            <td className="border-border border px-3 py-2">{row.reason}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Wide>
+
+### 예제 1
+
+출력 네 줄은 15행에서 `'A'`, `'é'`, `'€'`, `'한'`을 차례로 `read`에 넘겨 출력한 것입니다. 1번째 줄의 `A`(U+0041)와 2번째 줄의 `é`(U+00E9)는 U+00FF 이하라 그 값의 바이트 하나를 적습니다. 3번째 줄의 `€`(U+20AC)와 4번째 줄의 `한`(U+D55C)은 U+00FF보다 커서 `InvalidCharacterError`입니다.
+
+- `btoa`가 글자를 UTF-8 바이트로 바꾼다고 생각하면 출력이 `QQ== | w6k= | 4oKs | 7ZWc`이어야 합니다. 실제 2번째 줄은 `6Q==`입니다.
+- `btoa`가 ASCII 글자만 받는다고 생각하면 출력이 `QQ== | InvalidCharacterError | InvalidCharacterError | InvalidCharacterError`이어야 합니다. 실제 2번째 줄은 `6Q==`입니다.
+- `btoa`가 windows-1252에 있는 글자를 받는다고 생각하면 출력이 `QQ== | 6Q== | gA== | InvalidCharacterError`이어야 합니다. 실제 3번째 줄은 `InvalidCharacterError`입니다.
+- `btoa`가 코드 유닛의 아래 8비트만 쓴다고 생각하면 출력이 `QQ== | 6Q== | rA== | XA==`이어야 합니다. 실제 3번째 줄은 `InvalidCharacterError`입니다.
+- `btoa`가 받을 수 없는 글자를 `?`로 바꾼다고 생각하면 출력이 `QQ== | 6Q== | Pw== | Pw==`이어야 합니다. 실제 3번째 줄은 `InvalidCharacterError`입니다.
+
+### 예제 2
+
+출력 1번째 줄은 10행입니다. `text.length`는 코드 유닛 수 `2`이고 `bytes.length`는 `6`입니다. 출력 2번째 줄은 11행입니다. `한`과 `글`의 UTF-8 바이트가 3개씩 나옵니다. 출력 3번째 줄은 13행입니다. 12행에서 바이트마다 글자 하나를 만들었으므로 길이는 `6`이고, 6바이트를 base64로 적으면 8글자입니다.
+
+- 코드 유닛 하나가 바이트 하나가 된다고 생각하면 출력이 `2 2 | 92 0 | 2 XAA=`이어야 합니다. 실제 1번째 줄은 `2 6`입니다.
+- `encode`가 UTF-16의 두 바이트를 돌려준다고 생각하면 출력이 `2 4 | 92 213 0 174 | 4 XNUArg==`이어야 합니다. 실제 1번째 줄은 `2 6`입니다.
+- 한글 한 글자가 두 바이트(EUC-KR)라고 생각하면 출력이 `2 4 | 199 209 177 219 | 4 x9Gx2w==`이어야 합니다. 실제 1번째 줄은 `2 6`입니다.
+- 문자열의 `length`가 바이트 수라고 생각하면 출력이 `6 6 | 237 149 156 234 184 128 | 6 7ZWc6riA`이어야 합니다. 실제 1번째 줄은 `2 6`입니다.
+
+### 예제 3
+
+출력 1번째 줄은 9행입니다. 8행의 `atob`가 돌려준 문자열은 바이트마다 글자 하나라 길이가 `6`이고 `'한글'`과 다릅니다. 출력 2번째 줄은 12행입니다. 10행에서 꺼낸 바이트는 `6`개이고, 11행에서 UTF-8로 디코드한 글자는 `'한글'`과 같습니다.
+
+- `atob`가 원래 글자까지 되돌린다고 생각하면 출력이 `2 true | 2 false`이어야 합니다. 실제 1번째 줄은 `6 false`입니다.
+- `atob`가 바이트 둘을 코드 유닛 하나로 합친다고 생각하면 출력이 `3 false | 3 false`이어야 합니다. 실제 1번째 줄은 `6 false`입니다.
+- `TextDecoder`가 바이트마다 글자 하나를 만든다고 생각하면 출력이 `6 false | 6 false`이어야 합니다. 실제 2번째 줄은 `6 true`입니다.
+
+### 예제 4
+
+출력 다섯 줄은 15행에서 입력 다섯 개를 차례로 `read`에 넘겨 출력한 것입니다. 1번째 줄의 `YWE=`은 길이가 4라 `=`을 떼고 `aa`가 됩니다. 2번째 줄의 `YQ`는 `=`이 없어도 `a`입니다. 3번째 줄의 `YQ=`은 길이가 3이라 `=`이 남아 `InvalidCharacterError`입니다. 4번째 줄의 `Y Q`는 스페이스를 지워 `a`입니다. 5번째 줄의 `YWE_`는 `_`가 있어 `InvalidCharacterError`입니다.
+
+- `atob`가 형식이 완전한 base64만 받는다고 생각하면 출력이 `aa | InvalidCharacterError | InvalidCharacterError | InvalidCharacterError | InvalidCharacterError`이어야 합니다. 실제 2번째 줄은 `a`입니다.
+- `atob`가 모르는 글자를 건너뛴다고 생각하면 출력이 `aa | a | InvalidCharacterError | a | aa`이어야 합니다. 실제 5번째 줄은 `InvalidCharacterError`입니다.
+- `atob`가 `-`와 `_`도 `+`와 `/`로 읽는다고 생각하면 출력이 `aa | a | InvalidCharacterError | a | aa?`이어야 합니다. 실제 5번째 줄은 `InvalidCharacterError`입니다.
+- `atob`가 공백을 받지 않는다고 생각하면 출력이 `aa | a | InvalidCharacterError | InvalidCharacterError | InvalidCharacterError`이어야 합니다. 실제 4번째 줄은 `a`입니다.
+- `atob`가 길이와 상관없이 `=`을 모두 뗀다고 생각하면 출력이 `aa | a | a | a | InvalidCharacterError`이어야 합니다. 실제 3번째 줄은 `InvalidCharacterError`입니다.
+- `atob`가 `=`이 하나면 받지 않는다고 생각하면 출력이 `InvalidCharacterError | a | InvalidCharacterError | a | InvalidCharacterError`이어야 합니다. 실제 1번째 줄은 `aa`입니다.
+
+### 예제 5
+
+출력 1번째 줄은 11행입니다. 9행에서 나눈 세 조각을 10행의 디코더로 옵션 없이 읽어, 조각마다 �가 1개, 2개, 2개입니다. 출력 2번째 줄은 18행입니다. 첫 조각의 `ed 95`는 14행의 호출에서 남고, 둘째 조각의 `9c`와 합쳐 `한`이 됩니다. 남은 `ea`는 셋째 조각의 `b8 80`과 합쳐 `글`이 됩니다.
+
+- 디코더가 `stream`이 없어도 앞 조각을 기억한다고 생각하면 출력이 `["","한","글"] | ["","한","글"]`이어야 합니다. 실제 1번째 줄은 `["�","��","��"]`입니다.
+- `stream: true`면 마지막 호출에서 한꺼번에 돌려준다고 생각하면 출력이 `["�","��","��"] | ["","","한글"]`이어야 합니다. 실제 2번째 줄은 `["","한","글"]`입니다.
+- `stream: true`가 결과를 바꾸지 않는다고 생각하면 출력이 `["�","��","��"] | ["�","��","��"]`이어야 합니다. 실제 2번째 줄은 `["","한","글"]`입니다.
+- 글자가 잘린 조각마다 � 하나가 들어간다고 생각하면 출력이 `["�","�","�"] | ["","한","글"]`이어야 합니다. 실제 1번째 줄은 `["�","��","��"]`입니다.
+- 잘린 바이트가 버려진다고 생각하면 출력이 `["","",""] | ["","한","글"]`이어야 합니다. 실제 1번째 줄은 `["�","��","��"]`입니다.
+- 읽을 수 없는 바이트마다 � 하나가 들어간다고 생각하면 출력이 `["��","��","��"] | ["","한","글"]`이어야 합니다. 실제 1번째 줄은 `["�","��","��"]`입니다.
+
+### 예제 6
+
+출력 1번째 줄은 10행입니다. 9행에서 디코드할 때 255가 U+FFFD가 되었고, 인코드하면 `239 191 189`입니다. 출력 2번째 줄은 13행입니다. 11행과 12행은 디코드 없이 바이트를 base64로 적고 풀어 `72 105 255`가 그대로입니다. 출력 3번째 줄은 17행입니다. 15행의 `fatal: true` 디코더가 255에서 `TypeError`를 던집니다.
+
+- 글자로 바꿨다가 되돌리면 원래 바이트라고 생각하면 출력이 `72 105 255 | 72 105 255 | TypeError`이어야 합니다. 실제 1번째 줄은 `72 105 239 191 189`입니다.
+- base64를 거쳐도 글자로 읽을 수 없는 바이트는 바뀐다고 생각하면 출력이 `72 105 239 191 189 | 72 105 239 191 189 | TypeError`이어야 합니다. 실제 2번째 줄은 `72 105 255`입니다.
+- `fatal`이 결과를 바꾸지 않는다고 생각하면 출력이 `72 105 239 191 189 | 72 105 255 | Hi�`이어야 합니다. 실제 3번째 줄은 `TypeError`입니다.
+- 읽을 수 없는 바이트가 `?`가 된다고 생각하면 출력이 `72 105 63 | 72 105 255 | TypeError`이어야 합니다. 실제 1번째 줄은 `72 105 239 191 189`입니다.
+- 255가 글자 `ÿ`로 읽힌다고 생각하면 출력이 `72 105 195 191 | 72 105 255 | TypeError`이어야 합니다. 실제 1번째 줄은 `72 105 239 191 189`입니다.
+
+### 흔한 오해
+
+<Callout type="misconception" title="btoa에 글자를 넘기면 UTF-8로 바꿔 준다">
+
+`btoa`는 글자의 코드 포인트를 그대로 바이트 값으로 씁니다. U+00FF보다 큰 글자가 있으면 오류입니다(예제 1).
+
+</Callout>
+
+<Callout type="misconception" title="오류가 나지 않았으면 결과도 UTF-8이다">
+
+`btoa('é')`는 `6Q==`이고, `é`의 UTF-8 바이트를 적은 것은 `w6k=`입니다(글자와 두 가지 base64를 비교한 표).
+
+</Callout>
+
+<Callout type="misconception" title="base64로 바꾸면 내용을 숨길 수 있다">
+
+누구나 `atob`로 되돌립니다. base64는 암호화가 아닙니다.
+
+</Callout>
+
+<Callout type="misconception" title="바이트는 TextDecoder로 글자로 바꿔 두었다가 되돌리면 된다">
+
+UTF-8로 읽을 수 없는 바이트는 U+FFFD가 되어 원래 값으로 돌아오지 않습니다(예제 6).
+
+</Callout>

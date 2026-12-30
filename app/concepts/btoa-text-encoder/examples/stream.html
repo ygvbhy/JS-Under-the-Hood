@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const bytes = new TextEncoder().encode('한글');
+const parts = [bytes.slice(0, 2), bytes.slice(2, 4), bytes.slice(4)];
+const plain = new TextDecoder();
+console.log(JSON.stringify(parts.map((part) => plain.decode(part))));
+const stream = new TextDecoder();
+const texts = [
+  stream.decode(parts[0], { stream: true }),
+  stream.decode(parts[1], { stream: true }),
+  stream.decode(parts[2]),
+];
+console.log(JSON.stringify(texts));
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+</head>
+<body>
+<script>
+const bytes = new Uint8Array([72, 105, 255]);
+const viaText = new TextEncoder().encode(new TextDecoder().decode(bytes));
+console.log(viaText.join(' '));
+const base64 = btoa(String.fromCharCode(...bytes));
+const viaBase64 = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+console.log(viaBase64.join(' '));
+try {
+  console.log(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+} catch (e) {
+  console.log(e.name);
+}
+</script>
+</body>
+</html>
