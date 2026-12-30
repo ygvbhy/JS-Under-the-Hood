@@ -2552,6 +2552,21 @@ describe('시뮬레이터 프리렌더 (async-await)', () => {
   })
 })
 
+// indexed-db: 표 region 3개와 퀴즈 정답이 프리렌더 HTML에 정적으로 있어야 한다.
+describe('프리렌더 (indexed-db)', () => {
+  const html = read('concepts/indexed-db/index.html')
+
+  it('표 region 3개가 HTML에 있다', () => {
+    for (const name of ['예제 결과 표', '기다린 것과 다음 put 표', '트랜잭션이 끝나는 방식 표']) {
+      expect(html).toContain(`aria-label="${name}(좁은 화면에서는 가로로 스크롤할 수 있습니다)"`)
+    }
+  })
+
+  it('퀴즈 정답이 <details>로 6개 프리렌더된다', () => {
+    expect(html.match(/<details/g)?.length).toBe(6)
+  })
+})
+
 // 43~48장 로드맵 6번(error-handling): try/catch/finally 시뮬레이터의 첫 단계와 퀴즈가 프리렌더 HTML에 정적으로 있어야 한다.
 describe('시뮬레이터 프리렌더 (error-handling)', () => {
   const html = read('concepts/error-handling/index.html')

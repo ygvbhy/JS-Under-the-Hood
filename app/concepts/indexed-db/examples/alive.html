@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="/db.js"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const db = await openDB();
+  const tx = db.transaction('s', 'readwrite');
+  const store = tx.objectStore('s');
+  let state = '진행 중';
+  const end = done(tx).then((how) => { state = how; });
+  let fired = false;
+  function repeat() {
+    if (!fired) store.get('a').onsuccess = repeat;
+    else store.put('요청 안', 'b');
+  }
+  repeat();
+  await wait(20);
+  try {
+    store.put('타이머 안', 'a');
+  } catch (e) {
+    console.log(state, e.name);
+  }
+  fired = true;
+  await end;
+  const read = db.transaction('s').objectStore('s');
+  console.log(state, JSON.stringify(await result(read.getAll())));
+}
+main();
+</script>
+</body>
+</html>

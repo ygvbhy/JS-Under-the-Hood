@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="/db.js"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const db = await openDB();
+  async function move(undo) {
+    const tx = db.transaction('s', 'readwrite');
+    const end = done(tx);
+    try {
+      const key = await result(tx.objectStore('s').put('새 값', 'a'));
+      throw new Error(key + ' 다음에 실패');
+    } catch (e) {
+      if (undo) tx.abort();
+      console.log(e.message, await end);
+    }
+    const after = db.transaction('s', 'readwrite').objectStore('s');
+    console.log(await result(after.get('a')));
+    after.clear();
+  }
+  await move(false);
+  await move(true);
+}
+main();
+</script>
+</body>
+</html>

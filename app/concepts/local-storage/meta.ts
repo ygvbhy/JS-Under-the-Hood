@@ -42,6 +42,7 @@ export const concept = {
     'error-handling',
     'dom-exception',
     'document-cookie',
+    'indexed-db',
   ],
   examples: [
     {
@@ -97,6 +98,7 @@ export const concept = {
     '표준은 Storage 객체를 창이 아니라 문서마다 둡니다. 이 페이지의 예제에서는 창과 문서가 하나씩 짝이라 구분하지 않았습니다.',
     'DOMException의 종류를 name으로 가리는 방법은 DOMException 개념에서, try...catch와 e.name은 try/catch/finally 개념에서 다룹니다. QuotaExceededError는 DOMException을 잇는 파생 인터페이스라는 것까지만 적습니다.',
     '쿠키는 document.cookie 개념에서 다룹니다.',
+    'IndexedDB의 트랜잭션은 IndexedDB 개념에서 다룹니다.',
     'localStorage, sessionStorage, storage 이벤트, console은 ECMAScript가 아니라 호스트(브라우저)가 제공하는 API이며, 책 범위 밖의 주제입니다.',
   ],
   references: [

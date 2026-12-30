@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="/db.js"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const db = await openDB();
+  const write = db.transaction('s', 'readwrite');
+  const early = db.transaction('s').objectStore('s');
+  write.objectStore('s').put('하나', 'a');
+  console.log(await done(write));
+  try {
+    console.log(await result(early.get('a')));
+  } catch (e) {
+    console.log(e.name);
+  }
+  const late = db.transaction('s').objectStore('s');
+  console.log(await result(late.get('a')));
+}
+main();
+</script>
+</body>
+</html>

@@ -30,7 +30,7 @@
 | 2 | 상대 주소: `new URL('c', 'http://example.test/a/b')`는 왜 `/a/b/c`가 아니라 `/a/c`일까 | 책 범위 밖 | 기준이 `/a/b/`면 `/a/b/c`. `'?q=1'`은 `/a/b?q=1`, `''`은 해시만 빠짐, `'../../../c'`는 `/c`. 기준이 없거나 기준도 상대 주소면 `TypeError`. `<base>`는 `a.href`만 바꾸고 `new URL('c', location.href)`는 그대로 | browser | 412 (`web-worker` 411과 `json` 420 사이) | 완료 |
 | 3 | btoa와 TextEncoder: `btoa('한글')`은 왜 오류일까 | 책 범위 밖(32장 String, `string-utf16` 전제) | `InvalidCharacterError`. `btoa('é')`는 `6Q==`. UTF-8 6바이트로 바꾸면 `7ZWc6riA`이고 `atob`의 결과는 길이 6으로 `'한글'`과 다름. 4바이트에서 나눠 디코드하면 `한���`, `{ stream: true }`면 `한글` | browser | 413 | 완료 |
 | 4 | window.postMessage: 받는 쪽 주소가 틀리면 왜 오류 없이 사라질까 | 책 범위 밖(42장 비동기 전제) | `targetOrigin`이 다르면 예외도 이벤트도 없음. 주소 형식이 틀리면 `SyntaxError`. sandbox iframe이 보낸 메시지의 `origin`은 `"null"`이고, 그 iframe에는 `'*'`로 보낸 것만 도착 | browser | 414 | 완료 |
-| 5 | IndexedDB: 트랜잭션 도중 `setTimeout`을 기다리면 왜 다음 `put`이 실패할까 | 책 범위 밖(45장 프로미스, 46장 async/await 전제) | 요청의 결과와 `await null`을 이어 가면 성공하고, `setTimeout`을 기다리면 `TransactionInactiveError`. 앞의 `put`은 남음. `abort()`하면 그 트랜잭션의 `put`은 남지 않음 | browser | 462 (`async-await` 460과 `error-handling` 470 사이) | 대기 |
+| 5 | IndexedDB: 트랜잭션 도중 `setTimeout`을 기다리면 왜 다음 `put`이 실패할까 | 책 범위 밖(45장 프로미스, 46장 async/await 전제) | 요청의 결과와 `await null`을 이어 가면 성공하고, `setTimeout`을 기다리면 `TransactionInactiveError`. 앞의 `put`은 남음. `abort()`하면 그 트랜잭션의 `put`은 남지 않음 | browser | 462 (`async-await` 460과 `error-handling` 470 사이) | 완료 |
 
 ## 결정 (2026-12-29, 사용자 확정)
 
@@ -69,3 +69,4 @@
 - 2026-12-30: 2번 상대 주소 완료(계획 `.claude/plans/relative-url.md`). 제목은 "상대 주소: 기준이 /a/b일 때 c는 왜 /a/b/c가 아니라 /a/c일까"로 바꿨다. 다음은 3번 btoa와 TextEncoder의 계획(시작 전 사용자 확인).
 - 2026-12-30: 3번 btoa와 TextEncoder 완료(계획 `.claude/plans/btoa-text-encoder.md`). `toBase64`와 `fromBase64`도 짧게 다뤘다. 다음은 4번 window.postMessage의 계획(시작 전 사용자 확인).
 - 2026-12-30: 4번 window.postMessage 완료(계획 `.claude/plans/window-post-message.md`). 보안 조언은 받는 쪽의 `origin`·`source`·데이터 모양 확인과, 비밀이 든 메시지에 `'*'`를 쓰지 않는 데까지 다뤘다. 다음은 5번 IndexedDB의 계획(시작 전 사용자 확인).
+- 2026-12-30: 5번 IndexedDB 완료(계획 `.claude/plans/indexed-db.md`). 트랜잭션이 요청을 받는 때와 되돌리기로 범위를 좁혔고, 예제가 함께 쓰는 도우미 파일을 두었다. 로드맵 16 완료. 다음 범위는 사용자 확인 후 정한다.

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="/db.js"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const db = await openDB();
+  async function add(prevent) {
+    const tx = db.transaction('s', 'readwrite');
+    const end = done(tx);
+    const store = tx.objectStore('s');
+    store.put('처음', 'a');
+    const request = store.add('또', 'a');
+    request.addEventListener('error', (e) => {
+      if (prevent) e.preventDefault();
+    });
+    try {
+      await result(request);
+    } catch (e) {
+      console.log(e.name, await end);
+    }
+    const read = db.transaction('s').objectStore('s');
+    console.log(await result(read.get('a')));
+  }
+  await add(false);
+  await add(true);
+}
+main();
+</script>
+</body>
+</html>

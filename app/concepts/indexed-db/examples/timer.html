@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="/db.js"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const db = await openDB();
+  const tx = db.transaction('s', 'readwrite');
+  const store = tx.objectStore('s');
+  store.put('하나', 'a');
+  await wait(0);
+  try {
+    store.put('둘', 'b');
+    console.log('오류 없음');
+  } catch (e) {
+    console.log(e.name);
+  }
+  const read = db.transaction('s').objectStore('s');
+  console.log(await result(read.get('a')), await result(read.get('b')));
+}
+main();
+</script>
+</body>
+</html>

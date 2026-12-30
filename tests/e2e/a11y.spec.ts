@@ -156,6 +156,7 @@ import {
   GENERATOR_SIMULATOR_NAME,
   ASYNC_AWAIT_PATH,
   ASYNC_AWAIT_SIMULATOR_NAME,
+  INDEXED_DB_PATH,
   ERROR_HANDLING_PATH,
   ERROR_HANDLING_SIMULATOR_NAME,
   ASYNC_GENERATOR_PATH,
@@ -1693,6 +1694,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (let i = 0; i < 7; i++) await next.click()
       await expect(region).toBeVisible()
       await expect(region.getByText(/^단계 8 \/ 14$/)).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
+    test('개념 페이지: IndexedDB', async ({ page }) => {
+      await page.goto(INDEXED_DB_PATH)
+      await waitForHydration(page)
+      await expect(page.getByRole('button', { name: '정답 확인' }).first()).toBeVisible()
       await expectNoSeriousViolations(page)
     })
 
